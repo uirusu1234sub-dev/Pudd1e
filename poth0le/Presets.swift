@@ -43,7 +43,7 @@ enum Presets {
                         "37NVydb//GP/GrhuTN+exg": NSNumber(value: 1),
                         "QHxt+hGLaBPbQJbXiUJX3w": NSNumber(value: 1)],
                caution: true),
-        Preset(id: "packAI", category: "パック", title: "Apple Intelligenceパック",
+        Preset(id: "packAI", category: "パック", title: "AIパック",
                detail: "生成モデルシステム＋機能フラグ＋Siri AIモード＋地域コードLLをまとめて有効にします。モデルのダウンロードが始まることがあります。",
                symbol: "sparkles",
                values: ["I3lidq+FVH2CeOi/ARa0tg": NSNumber(value: true),
@@ -192,7 +192,7 @@ enum Presets {
                detail: "iPhoneでiPadアプリの互換タイプを許可します。",
                symbol: "ipad", values: ["9MZ5AdH43csAUajl/dU+IQ": [1, 2]]),
         // MARK: Intelligence
-        Preset(id: "ai", category: "インテリジェンス", title: "Apple Intelligence フラグ",
+        Preset(id: "ai", category: "インテリジェンス", title: "AI機能フラグ",
                detail: "生成モデル能力のフラグを立てます。使えるかどうかはハードウェア・地域・Appleのサービス次第です。",
                symbol: "sparkles", values: ["A62OafQ85EJAiiqKn4agtg": NSNumber(value: 1)]),
         Preset(id: "generative", category: "インテリジェンス", title: "生成モデルシステム",
@@ -214,7 +214,7 @@ enum Presets {
         Preset(id: "internalBuild", category: "上級者向け", title: "InternalBuild",
                detail: "システム全体のInternalBuildフラグを変更します。元に戻すときは記録された元の値が復元されます。",
                symbol: "hammer.fill", values: ["LBJfwOEzExRxzlAnSuI7eg": NSNumber(value: 1)], caution: true),
-        Preset(id: "srd", category: "上級者向け", title: "Security Research Device",
+        Preset(id: "srd", category: "上級者向け", title: "SRDフラグ",
                detail: "SRD能力フラグを変更します。AppleのSRD端末になるわけではありません。",
                symbol: "shield.fill", values: ["XYlJKKkj2hztRP1NWWnhlw": NSNumber(value: 1)], caution: true),
     ]
