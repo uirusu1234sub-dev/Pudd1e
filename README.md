@@ -70,3 +70,10 @@ UI とアプリ本体は新規実装です。MobileGestalt へのアクセス層
   "releasedAt": "2027-01-05"
 }
 ```
+
+
+### GitHub候補の選定
+
+- 採用: jhao941/IconKit（MIT、設定項目アイコン）、rryam/ErabiKit（MIT、設定行）、GonzaloFuentes28/LiquidGlassCheatsheet（MIT、公式APIパターン）、sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT、公式APIパターン）。
+- 配置の参考のみ（コード・アセット不使用）: zhrispineda/Settings-iOS（ライセンス未提示・private API使用のため流用不可）、dambertmunoz/dm-swift-swiftui-liquid-glass（公式APIのラッパー例として参考）。
+- 不採用: rguillen-dev/LiquidGlass（iOS 17/18向け疑似フォールバックとネイティブGlassEffectContainerの無効化があるため、公式API優先の原則に反する）、Saivion/SwiftPieces（MIT＋Commons Clauseで再配布制限がありGPL配布と両立しない）。

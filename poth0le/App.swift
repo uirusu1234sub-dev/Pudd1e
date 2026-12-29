@@ -776,7 +776,7 @@ struct AboutView: View {
                 HStack(spacing: 8) {
                     Text("クレジット").frame(maxWidth: .infinity, alignment: .leading)
                     InfoButton(title: "クレジット",
-                               message: "UIとアプリ本体は新規実装です。MobileGestaltへのアクセス層はGestaltX（GPL-3.0、huamidev）の実装を参考に組み込んでいます。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンはGonzaloFuentes28/LiquidGlassCheatsheet（MIT）とsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装し、設定行コンポーネントはrryam/ErabiKit（MIT）を適応し、設定項目のアイコンはjhao941/IconKit（MIT）のSymbolIconでiOS純正の設定アプリ風に描いています。")
+                               message: "UIとアプリ本体は新規実装です。MobileGestaltへのアクセス層はGestaltX（GPL-3.0、huamidev）の実装を参考に組み込んでいます。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンはGonzaloFuentes28/LiquidGlassCheatsheet（MIT）とsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装し、設定行コンポーネントはrryam/ErabiKit（MIT）を適応し、設定項目のアイコンはjhao941/IconKit（MIT）のSymbolIconでiOS純正の設定アプリ風に描いています。配置はzhrispineda/Settings-iOSを参考にしました（コード・アセットは不使用）。")
                 }
                 SettingsValueRow(title: "バージョン", symbol: "info.circle.fill", color: .gray, value: version)
                 SettingsValueRow(title: "ライセンス", symbol: "doc.text.fill", color: .gray, value: "GNU GPL v3")
