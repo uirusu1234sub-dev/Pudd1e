@@ -220,6 +220,52 @@ extension Store {
         }
     }
 
+    /// Manual backup of the current MobileGestalt, in addition to
+    /// the automatic backup taken before every apply. Saved in
+    /// this app's container; export is via the share sheet in
+    /// BackupsView (the plist contains device identifiers, so the
+    /// UI warns never to share it externally).
+    func createManualBackup() {
+        guard !busy else { return }
+        busy = true; message = nil
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            do {
+                let name = try self.withAccess { () throws -> String in
+                    let data = try Data(contentsOf: URL(fileURLWithPath: Self.devicePath))
+                    guard (try? PropertyListSerialization.propertyList(
+                        from: data, options: [], format: nil)) is [String: Any] else {
+                        throw NSError(domain: "poth0le", code: -9, userInfo: [
+                            NSLocalizedDescriptionKey: "現在のMobileGestaltが読み取れなかったため、バックアップを作成していません。"])
+                    }
+                    let dir = Self.backupsDirectory
+                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                    let stamp = ISO8601DateFormatter().string(from: Date())
+                        .replacingOccurrences(of: ":", with: "-")
+                    let name = "manual-backup-" + stamp + ".plist"
+                    try data.write(to: dir.appendingPathComponent(name))
+                    return name
+                }
+                await MainActor.run {
+                    self.busy = false
+                    self.refreshBackups()
+                    self.recordHistory(title: "バックアップ作成", detail: name)
+                    self.show("バックアップを作成しました",
+                              "現在のMobileGestaltを保存しました。「ツール」＞「バックアップ」から復元や書き出しができます。")
+                }
+            } catch {
+                await MainActor.run {
+                    self.busy = false
+                    self.show("バックアップを作成できませんでした", error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func backupURL(named name: String) -> URL {
+        Self.backupsDirectory.appendingPathComponent(name)
+    }
+
     func deleteBackup(named name: String) {
         try? FileManager.default.removeItem(at: Self.backupsDirectory.appendingPathComponent(name))
         refreshBackups()

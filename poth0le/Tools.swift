@@ -24,7 +24,7 @@ struct ToolsView: View {
         Item(route: .files, section: "閲覧", title: "ファイルブラウザ", symbol: "folder.fill", color: .blue, detail: "読み取り専用"),
         Item(route: .apps, section: "閲覧", title: "アプリとキャッシュ", symbol: "app.badge.fill", color: .indigo, detail: "キャッシュ整理"),
         Item(route: .profiles, section: "管理", title: "プロファイル", symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: "保存と共有"),
-        Item(route: .backups, section: "管理", title: "バックアップ", symbol: "clock.arrow.circlepath", color: .green, detail: "復元と削除"),
+        Item(route: .backups, section: "管理", title: "バックアップ", symbol: "clock.arrow.circlepath", color: .green, detail: "作成、復元、書き出し"),
         Item(route: .history, section: "管理", title: "変更履歴", symbol: "list.bullet.clipboard.fill", color: .orange, detail: "適用と復元の記録"),
         Item(route: .diff, section: "管理", title: "変更の差分", symbol: "arrow.left.arrow.right", color: .teal, detail: "適用前の確認"),
         Item(route: .device, section: "端末", title: "デバイス情報", symbol: "iphone", color: .gray, detail: "機種、OS、容量"),
@@ -208,17 +208,21 @@ struct BackupsView: View {
     var body: some View {
         List {
             Section {
+                Button { store.createManualBackup() } label: {
+                    Label("今すぐバックアップを作成", systemImage: "clock.arrow.circlepath")
+                }
+                .disabled(store.busy)
                 Button { store.refreshBackups() } label: {
                     Label("一覧を更新", systemImage: "arrow.clockwise")
                 }
             } footer: {
-                Text("外部に共有しないでください。")
+                Text("変更を適用する際にも、適用前の状態が自動で保存されます。バックアップには端末の識別子が含まれるため、外部に共有しないでください。書き出す場合は、ご自身の保管用として「ファイル」などに保存してください。")
             }
             Section {
                 if store.backups.isEmpty {
                     ContentUnavailableView("バックアップはありません",
                                            systemImage: "clock.arrow.circlepath",
-                                           description: Text("変更を適用すると、適用前の状態が自動で保存されます。"))
+                                           description: Text("「今すぐバックアップを作成」をタップすると、現在のMobileGestaltが保存されます。変更を適用する際にも、適用前の状態が自動で保存されます。"))
                         .listRowBackground(Color.clear)
                 }
                 ForEach(store.backups) { backup in
@@ -230,6 +234,10 @@ struct BackupsView: View {
                             Button("この状態に復元") { restoring = backup }
                                 .primaryAction()
                                 .disabled(store.busy)
+                            ShareLink(item: store.backupURL(named: backup.name)) {
+                                Label("書き出す", systemImage: "square.and.arrow.up")
+                            }
+                            .secondaryAction()
                             Spacer()
                             Button(role: .destructive) { deleting = backup } label: {
                                 Image(systemName: "trash")

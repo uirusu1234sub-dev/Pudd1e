@@ -79,7 +79,7 @@ enum AICatalog {
             (.files, "ファイルブラウザ", "Library / Media / Containers を読み取り専用で閲覧", "folder.fill", .blue, "ファイル フォルダ 中身 見る"),
             (.apps, "アプリとキャッシュ", "アプリ一覧とキャッシュ整理で空き容量を増やす", "app.badge.fill", .indigo, "容量 空き ストレージ 整理 消す 軽く"),
             (.profiles, "プロファイル", "変更の組み合わせを保存と共有・読み込み", "person.crop.rectangle.stack.fill", .purple, "保存 共有 組み合わせ セット"),
-            (.backups, "バックアップ", "適用前バックアップの一覧・復元と削除", "clock.arrow.circlepath", .green, "戻す 復元 元に戻す 失敗"),
+            (.backups, "バックアップ", "バックアップの作成、復元、書き出し", "clock.arrow.circlepath", .green, "戻す 復元 元に戻す 失敗"),
             (.history, "変更履歴", "適用・復元などの記録", "list.bullet.clipboard.fill", .orange, "履歴 記録 何した"),
             (.diff, "変更の差分", "予約中の変更を適用前に最終確認", "arrow.left.arrow.right", .teal, "確認 差分 適用前"),
             (.device, "デバイス情報", "機種・OS・ストレージ・画面などの情報", "iphone", .gray, "機種 モデル 情報 スペック"),

@@ -420,6 +420,10 @@ struct HomeView: View {
                 }
                 SettingsActionRow(title: "再読み込み", symbol: "arrow.clockwise",
                                   color: .blue) { store.load() }
+                SettingsActionRow(title: "今すぐバックアップを作成",
+                                  symbol: "clock.arrow.circlepath",
+                                  color: .green) { store.createManualBackup() }
+                    .disabled(store.busy)
                 SettingsActionRow(title: "最新のバックアップから復元",
                                   symbol: "clock.arrow.circlepath", color: .green,
                                   role: .destructive) { confirmingRestore = true }
