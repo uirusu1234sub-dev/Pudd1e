@@ -5,7 +5,6 @@
 // icon, title, optional detail, trailing value or chevron.
 // Adapted to poth0le's Japanese UI, Dynamic Type and VoiceOver.
 import SwiftUI
-import IconKit
 
 /// One design system for every screen, so lengths, text positions
 /// and corner radii match everywhere like Apple's own apps:

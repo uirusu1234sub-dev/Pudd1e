@@ -22,8 +22,8 @@ enum AccentChoice: String, CaseIterable {
     }
     var label: String {
         switch self {
-        case .cyan: return "シアン（穴の光）"
-        case .orange: return "オレンジ（工事の縁）"
+        case .cyan: return "シアン"
+        case .orange: return "オレンジ"
         case .pink: return "ピンク"
         case .green: return "グリーン"
         case .purple: return "パープル"
@@ -124,7 +124,7 @@ struct FPSView: View {
                 .padding(.vertical, 10)
                 .listRowBackground(Color.clear)
             } footer: {
-                Text("描画fpsの実測です。パネルは60Hz固定。")
+                Text("描画フレームレートの実測です。パネルは60Hz固定。")
             }
 
             if meter.history.count > 1 {
@@ -154,7 +154,7 @@ struct FPSView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("画面の更新を測る")
+        .navigationTitle("画面更新の測定")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { meter.start() }
         .onDisappear { meter.stop() }
@@ -281,14 +281,14 @@ struct HealthCheckView: View {
                     }
                 }
                 Button { store.load(); store.refreshBackups() } label: {
-                    Label("読み直す", systemImage: "arrow.clockwise")
+                    Label("再読み込み", systemImage: "arrow.clockwise")
                 }
             } footer: {
                 Text("読み取り専用です。")
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("状態チェック")
+        .navigationTitle("状態の確認")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { store.refreshBackups() }
     }

@@ -4,7 +4,6 @@
 // Settings-style grouped lists; Liquid Glass from the system bars and
 // the .glass / .glassProminent button styles.
 import SwiftUI
-import IconKit
 import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
@@ -65,7 +64,7 @@ struct DirectoryView: View {
                     Label(errorText, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote).foregroundStyle(.orange)
                     Button { retry() } label: {
-                        Label("もう一度開く", systemImage: "arrow.clockwise")
+                        Label("再試行", systemImage: "arrow.clockwise")
                     }
                 }
                 ForEach(shown) { entry in
@@ -83,7 +82,7 @@ struct DirectoryView: View {
                     ContentUnavailableView(
                         query.isEmpty ? "空のフォルダです" : "見つかりません",
                         systemImage: query.isEmpty ? "folder" : "magnifyingglass",
-                        description: Text(query.isEmpty ? "中身はありません。" : "検索語を変えてみてください。"))
+                        description: Text(query.isEmpty ? "項目はありません。" : "検索条件を変更してください。"))
                         .listRowBackground(Color.clear)
                 }
             } header: {
@@ -93,7 +92,7 @@ struct DirectoryView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle(title)
-        .searchable(text: $query, prompt: "名前で絞り込む")
+        .searchable(text: $query, prompt: "名前で検索")
         .onAppear(perform: load)
     }
 
@@ -207,7 +206,7 @@ struct AppsView: View {
                         systemImage: "app.badge",
                         description: Text(query.isEmpty
                             ? "一覧を取得できませんでした。"
-                            : "検索語を変えてみてください。"))
+                            : "検索条件を変更してください。"))
                         .listRowBackground(Color.clear)
                 }
                 ForEach(shown) { app in
@@ -247,7 +246,7 @@ struct AppsView: View {
                     }
                 }
             } footer: {
-                Text("Cachesとtmpだけを空にします。")
+                Text("Cachesとtmpのみを削除します。")
             }
         }
         .listStyle(.insetGrouped)
@@ -255,7 +254,7 @@ struct AppsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "アプリを検索")
         .onAppear(perform: load)
-        .confirmationDialog("キャッシュを空にしますか？",
+        .confirmationDialog("キャッシュを削除しますか？",
                             isPresented: Binding(get: { confirmClean != nil },
                                                  set: { if !$0 { confirmClean = nil } }),
                             titleVisibility: .visible) {
@@ -265,9 +264,9 @@ struct AppsView: View {
                 }
                 confirmClean = nil
             }
-            Button("やめる", role: .cancel) { confirmClean = nil }
+            Button("キャンセル", role: .cancel) { confirmClean = nil }
         } message: {
-            Text("\(confirmClean?.name ?? "") の Library/Caches と tmp だけを空にします。")
+            Text("\(confirmClean?.name ?? "") の Library/Caches と tmp のみを削除します。")
         }
     }
 
@@ -448,7 +447,7 @@ struct IconMakerView: View {
     @State private var style = 0
     @State private var rendered: UIImage?
     @State private var iconURL: URL?
-    private let styles = ["ガラス枠", "オーロラ", "モノクロ", "ネオン"]
+    private let styles = ["ガラスのフレーム", "オーロラ", "モノクロ", "ネオン"]
 
     private func rerender() {
         guard let source else { rendered = nil; iconURL = nil; return }
@@ -489,7 +488,7 @@ struct IconMakerView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("アイコンメーカー")
+        .navigationTitle("アイコン作成")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: photoItem) { _, item in
             guard let item else { return }

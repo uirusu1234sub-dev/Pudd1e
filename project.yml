@@ -3,24 +3,18 @@ options:
   bundleIdPrefix: com.poth0le
   deploymentTarget:
     iOS: "26.0"
-packages:
-  IconKit:
-    url: https://github.com/jhao941/IconKit
-    branch: main
 targets:
   poth0le:
     type: application
     platform: iOS
     sources:
       - path: poth0le
-    dependencies:
-      - package: IconKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.poth0le.app
         PRODUCT_NAME: poth0le
-        MARKETING_VERSION: "2.4.0"
-        CURRENT_PROJECT_VERSION: "4"
+        MARKETING_VERSION: "2.5.0"
+        CURRENT_PROJECT_VERSION: "5"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

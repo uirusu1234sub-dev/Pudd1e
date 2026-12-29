@@ -4,7 +4,6 @@
 // system background; Liquid Glass comes from the system bars and the
 // in-list buttons use bordered styles.
 import SwiftUI
-import IconKit
 import UIKit
 import UniformTypeIdentifiers
 
@@ -22,25 +21,25 @@ struct ToolsView: View {
         var id: ToolRoute { route }
     }
     private let items: [Item] = [
-        Item(route: .files, section: "探す", title: "ファイルブラウザ", symbol: "folder.fill", color: .blue, detail: "読み取り専用"),
-        Item(route: .apps, section: "探す", title: "アプリとキャッシュ", symbol: "app.badge.fill", color: .indigo, detail: "キャッシュ整理"),
-        Item(route: .profiles, section: "管理", title: "プロファイル", symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: "保存・共有"),
-        Item(route: .backups, section: "管理", title: "バックアップ", symbol: "clock.arrow.circlepath", color: .green, detail: "復元・削除"),
-        Item(route: .history, section: "管理", title: "変更履歴", symbol: "list.bullet.clipboard.fill", color: .orange, detail: "適用・復元の記録"),
+        Item(route: .files, section: "閲覧", title: "ファイルブラウザ", symbol: "folder.fill", color: .blue, detail: "読み取り専用"),
+        Item(route: .apps, section: "閲覧", title: "アプリとキャッシュ", symbol: "app.badge.fill", color: .indigo, detail: "キャッシュ整理"),
+        Item(route: .profiles, section: "管理", title: "プロファイル", symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: "保存と共有"),
+        Item(route: .backups, section: "管理", title: "バックアップ", symbol: "clock.arrow.circlepath", color: .green, detail: "復元と削除"),
+        Item(route: .history, section: "管理", title: "変更履歴", symbol: "list.bullet.clipboard.fill", color: .orange, detail: "適用と復元の記録"),
         Item(route: .diff, section: "管理", title: "変更の差分", symbol: "arrow.left.arrow.right", color: .teal, detail: "適用前の確認"),
-        Item(route: .device, section: "端末", title: "デバイス情報", symbol: "iphone", color: .gray, detail: "機種・OS・容量"),
-        Item(route: .battery, section: "端末", title: "電池と熱", symbol: "battery.75percent", color: .green, detail: "残量・発熱"),
-        Item(route: .fps, section: "端末", title: "画面の更新を測る", symbol: "gauge.with.dots.needle.67percent", color: .blue, detail: "描画fpsの実測"),
-        Item(route: .health, section: "端末", title: "状態チェック", symbol: "heart.text.square.fill", color: .pink, detail: "読み取り専用"),
-        Item(route: .wallpaper, section: "作る", title: "壁紙とPosterBoard", symbol: "photo.on.rectangle.angled", color: .cyan, detail: "中身確認・壁紙作成"),
-        Item(route: .icon, section: "作る", title: "アイコンメーカー", symbol: "app.gift.fill", color: .orange, detail: "画像を書き出し"),
-        Item(route: .ai, section: "その他", title: "AIに聞く", symbol: "sparkles", color: .purple, detail: "やりたいことを言うだけ"),
-        Item(route: .daemons, section: "その他", title: "デーモン図鑑", symbol: "gearshape.2.fill", color: .gray, detail: "解説のみ"),
+        Item(route: .device, section: "端末", title: "デバイス情報", symbol: "iphone", color: .gray, detail: "機種、OS、容量"),
+        Item(route: .battery, section: "端末", title: "バッテリーと温度", symbol: "battery.75percent", color: .green, detail: "残量と温度"),
+        Item(route: .fps, section: "端末", title: "画面更新の測定", symbol: "gauge.with.dots.needle.67percent", color: .blue, detail: "描画フレームレートの実測"),
+        Item(route: .health, section: "端末", title: "状態の確認", symbol: "heart.text.square.fill", color: .pink, detail: "読み取り専用"),
+        Item(route: .wallpaper, section: "作成", title: "壁紙とPosterBoard", symbol: "photo.on.rectangle.angled", color: .cyan, detail: "内容の確認と壁紙の作成"),
+        Item(route: .icon, section: "作成", title: "アイコン作成", symbol: "app.gift.fill", color: .orange, detail: "画像を書き出し"),
+        Item(route: .ai, section: "その他", title: "AIに相談", symbol: "sparkles", color: .purple, detail: "ご希望を入力してください"),
+        Item(route: .daemons, section: "その他", title: "デーモン一覧", symbol: "gearshape.2.fill", color: .gray, detail: "解説を表示"),
         Item(route: .diagnostics, section: "その他", title: "診断と設定", symbol: "stethoscope", color: .red, detail: "経路・接続診断"),
         Item(route: .appearance, section: "その他", title: "外観", symbol: "paintbrush.fill", color: .purple, detail: "アクセントカラー"),
         Item(route: .log, section: "その他", title: "ログ", symbol: "terminal.fill", color: .gray, detail: "アクセス層の記録"),
     ]
-    private let sections = ["探す", "管理", "端末", "作る", "その他"]
+    private let sections = ["閲覧", "管理", "端末", "作成", "その他"]
     private func shown(_ section: String) -> [Item] {
         items.filter {
             $0.section == section &&
@@ -172,7 +171,7 @@ struct ProfilesView: View {
                 if let deleting { store.deleteProfile(deleting) }
                 deleting = nil
             }
-            Button("やめる", role: .cancel) { deleting = nil }
+            Button("キャンセル", role: .cancel) { deleting = nil }
         } message: {
             Text(deleting?.name ?? "")
         }
@@ -228,7 +227,7 @@ struct BackupsView: View {
                         Text(ByteCountFormatter.string(fromByteCount: backup.size, countStyle: .file))
                             .font(.footnote).foregroundStyle(.secondary)
                         HStack(spacing: DS.rowSpacing) {
-                            Button("この状態に戻す") { restoring = backup }
+                            Button("この状態に復元") { restoring = backup }
                                 .primaryAction()
                                 .disabled(store.busy)
                             Spacer()
@@ -247,17 +246,17 @@ struct BackupsView: View {
         .navigationTitle("バックアップ")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { store.refreshBackups() }
-        .confirmationDialog("このバックアップに戻しますか？",
+        .confirmationDialog("このバックアップから復元しますか？",
                             isPresented: Binding(get: { restoring != nil },
                                                  set: { if !$0 { restoring = nil } }),
                             titleVisibility: .visible) {
-            Button("戻す", role: .destructive) {
+            Button("復元", role: .destructive) {
                 if let restoring { store.restoreBackup(named: restoring.name) }
                 restoring = nil
             }
-            Button("やめる", role: .cancel) { restoring = nil }
+            Button("キャンセル", role: .cancel) { restoring = nil }
         } message: {
-            Text("いまの状態は上書きされます。反映には再起動が必要です。")
+            Text("現在の状態は上書きされます。変更を反映するには、再起動が必要です。")
         }
         .confirmationDialog("バックアップを削除しますか？",
                             isPresented: Binding(get: { deleting != nil },
@@ -267,7 +266,7 @@ struct BackupsView: View {
                 if let deleting { store.deleteBackup(named: deleting.name) }
                 deleting = nil
             }
-            Button("やめる", role: .cancel) { deleting = nil }
+            Button("キャンセル", role: .cancel) { deleting = nil }
         }
     }
 }
@@ -305,8 +304,8 @@ struct HistoryView: View {
         }
         .confirmationDialog("履歴を消しますか？",
                             isPresented: $confirmingClear, titleVisibility: .visible) {
-            Button("消す", role: .destructive) { store.clearHistory() }
-            Button("やめる", role: .cancel) {}
+            Button("削除", role: .destructive) { store.clearHistory() }
+            Button("キャンセル", role: .cancel) {}
         }
     }
 }
@@ -447,7 +446,7 @@ struct BatteryView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("電池と熱")
+        .navigationTitle("バッテリーと温度")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { UIDevice.current.isBatteryMonitoringEnabled = true; refresh() }
         .onReceive(timer) { _ in refresh() }
@@ -534,11 +533,11 @@ struct DaemonsView: View {
                     }
                 }
             } footer: {
-                Text("このアプリでは無効化できません。解説のみです。")
+                Text("このアプリでは無効化できません。解説を表示です。")
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("デーモン図鑑")
+        .navigationTitle("デーモン一覧")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "デーモンを検索")
     }

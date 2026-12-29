@@ -392,9 +392,9 @@ extension Store {
                         return size
                     }
                 }
-                result = "\(app.name) のキャッシュを空にしました（約 \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file))）。"
+                result = "\(app.name) のキャッシュを削除しました（約 \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file))）。"
             } catch {
-                result = "キャッシュを空にできませんでした。" + error.localizedDescription
+                result = "キャッシュを削除できませんでした。" + error.localizedDescription
             }
             await MainActor.run {
                 self.recordHistory(title: "キャッシュ整理", detail: app.name)

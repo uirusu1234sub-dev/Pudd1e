@@ -6,7 +6,6 @@
 // .glass / .glassProminent styles. Content sits on the plain system
 // grouped background — no custom backdrop, no imitation glass.
 import SwiftUI
-import IconKit
 
 @main
 struct Poth0leApp: App {
@@ -21,29 +20,77 @@ struct Poth0leApp: App {
 
 // MARK: - Shared design pieces (Settings-style)
 
-/// Liquid Glass rounded-square icon for every settings/toggle row:
-/// the real system material (.glassEffect with a color tint), same
-/// 29pt size and corner radius everywhere. Scales with Dynamic Type
-/// and is hidden from VoiceOver (the row title says what it is).
+/// Row icon: a ready-made iOS 27 system app icon (bundled asset,
+/// see Credits), never hand-drawn. Every icon is the same square
+/// size, centered in an identical square frame (alignment .center,
+/// no offset), so the center of the icon is the center of the
+/// frame and nothing overflows. Light/dark appearances are in the
+/// asset catalog and follow the system mode automatically.
+enum IconColor { case blue, brown, cyan, gray, green, indigo, orange, pink, purple, red, teal, yellow }
+
 struct RowIcon: View {
     let symbol: String
     var color: IconColor = .cyan
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = DS.rowIcon
-    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
-        // IconKit (jhao941/IconKit, MIT): SF Symbol + color rendered
-        // as a system Settings icon in the iOS 27 Liquid Glass look.
-        // Appearance is passed explicitly so light/dark always match
-        // the system mode. Exact fit: the icon is drawn into a
-        // size x size square, centered in an identical square frame
-        // (alignment .center, no offset, no scaling), so every icon
-        // is the same size with its center on the frame's center.
-        IconView(SymbolIcon(symbol, on: color),
-                 appearance: colorScheme == .dark ? .dark : .light)
+        Image(RowIcon.assetName(for: symbol))
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size, alignment: .center)
+            .clipShape(RoundedRectangle(cornerRadius: size * DS.rowIconRadiusRatio,
+                                        style: .continuous))
             .frame(width: size, height: size, alignment: .center)
             .fixedSize()
-            .frame(width: size, height: size, alignment: .center)
             .accessibilityHidden(true)
+    }
+
+    /// SF Symbol name (kept as the semantic key) -> bundled
+    /// ready-made iOS 27 icon asset.
+    static func assetName(for symbol: String) -> String {
+        let map: [String: String] = [
+            "leaf.fill": "fitness", "wand.and.stars": "appstore",
+            "sparkles": "podcasts", "sun.max.fill": "weather",
+            "heart.fill": "health", "capsule.fill": "messages",
+            "camera.aperture": "camera", "camera.fill": "camera",
+            "flask.fill": "books", "moon.zzz.fill": "clock",
+            "rectangle.stack.fill": "reminders", "number": "calculator",
+            "paintpalette.fill": "photos",
+            "sun.max.trianglebadge.exclamationmark.fill": "weather",
+            "drop.fill": "safari", "photo.fill": "photos",
+            "waveform": "voice_memos", "minus.rectangle.fill": "wallet",
+            "capsule.portrait.fill": "phone",
+            "rectangle.portrait.fill": "contacts",
+            "speaker.wave.2.fill": "music", "battery.75percent": "fitness",
+            "hand.tap.fill": "home", "button.programmable": "settings",
+            "car.fill": "maps", "rectangle.3.group.fill": "home",
+            "ipad": "tv", "brain.head.profile": "shazam",
+            "waveform.circle.fill": "shazam", "globe": "safari",
+            "globe.asia.australia.fill": "translate",
+            "wrench.and.screwdriver.fill": "settings",
+            "hammer.fill": "calculator", "shield.fill": "find_my",
+            "folder.fill": "files", "doc.fill": "notes",
+            "doc.text.fill": "notes", "app.badge.fill": "appstore",
+            "app.gift.fill": "appstore",
+            "person.crop.rectangle.stack.fill": "contacts",
+            "clock.arrow.circlepath": "clock",
+            "list.bullet.clipboard.fill": "reminders",
+            "arrow.left.arrow.right": "translate",
+            "arrow.clockwise": "clock", "iphone": "settings",
+            "gauge.with.dots.needle.67percent": "compass",
+            "heart.text.square.fill": "health",
+            "photo.on.rectangle.angled": "photos",
+            "gearshape.fill": "settings", "gearshape.2.fill": "settings",
+            "stethoscope": "health", "paintbrush.fill": "notes",
+            "terminal.fill": "calculator", "key.fill": "wallet",
+            "network": "compass", "star.fill": "appstore",
+            "checkmark.seal.fill": "reminders",
+            "exclamationmark.triangle.fill": "weather",
+            "info.circle.fill": "safari",
+            "books.vertical.fill": "books", "photo.stack.fill": "photos",
+            "shippingbox.fill": "files",
+        ]
+        return "ios27-" + (map[symbol] ?? "settings")
     }
 }
 
@@ -98,7 +145,7 @@ struct InfoButton: View {
     @State private var showing = false
     var body: some View {
         Button { showing = true } label: {
-            Image(systemName: caution ? "exclamationmark.circle.fill" : "info.circle")
+            Image(systemName: "info.circle")
                 .font(.system(size: 21))
                 .foregroundStyle(caution ? Color.orange : Color.accentColor)
                 .frame(width: DS.infoWidth, height: DS.tapTarget)
@@ -110,8 +157,7 @@ struct InfoButton: View {
             NavigationStack {
                 List {
                     Section {
-                        Label(title, systemImage: caution
-                              ? "exclamationmark.circle.fill" : "info.circle.fill")
+                        Label(title, systemImage: "info.circle.fill")
                             .font(.headline)
                             .foregroundStyle(caution ? Color.orange : Color.accentColor)
                         Text(message)
@@ -174,6 +220,22 @@ struct PresetToggleRow: View {
     }
 }
 
+/// Ready-made iOS 27 icon for the tab bar: fixed 25pt square,
+/// centered, identical for every tab.
+struct TabIcon: View {
+    let asset: String
+    init(_ asset: String) { self.asset = asset }
+    var body: some View {
+        Image(asset)
+            .renderingMode(.original)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: 25, height: 25, alignment: .center)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+}
+
 // MARK: - Main
 
 struct ContentView: View {
@@ -205,22 +267,41 @@ struct ContentView: View {
     }
 
     private var tabs: some View {
+        // The tab bar itself is the system Liquid Glass tab bar
+        // (native TabView): floating glass capsule, selected-tab
+        // glass pill, minimize on scroll, bottom accessory. No
+        // GitHub imitation can match the real material, so the
+        // patterns from GonzaloFuentes28/LiquidGlassCheatsheet
+        // (MIT) and sk1gl4a/LiquidGlass-SwiftUI-Showcase (MIT) are
+        // implemented with the official APIs only. Tab icons are
+        // the same ready-made iOS 27 icons as the rows, all the
+        // same size and centered.
         TabView(selection: $router.tab) {
-            Tab("ホーム", systemImage: "house.fill", value: 0) {
+            Tab(value: 0) {
                 NavigationStack { HomeView() }
+            } label: {
+                Label { Text("ホーム") } icon: { TabIcon("ios27-home") }
             }
-            Tab("プリセット", systemImage: "slider.horizontal.3", value: 1) {
+            Tab(value: 1) {
                 NavigationStack { PresetsView() }
+            } label: {
+                Label { Text("プリセット") } icon: { TabIcon("ios27-reminders") }
             }
             .badge(store.staged.count)
-            Tab("キー編集", systemImage: "list.bullet.rectangle", value: 2) {
+            Tab(value: 2) {
                 NavigationStack { FieldsView() }
+            } label: {
+                Label { Text("キー編集") } icon: { TabIcon("ios27-wallet") }
             }
-            Tab("ツール", systemImage: "wrench.and.screwdriver.fill", value: 3) {
+            Tab(value: 3) {
                 ToolsView()
+            } label: {
+                Label { Text("ツール") } icon: { TabIcon("ios27-settings") }
             }
-            Tab("情報", systemImage: "info.circle.fill", value: 4) {
+            Tab(value: 4) {
                 NavigationStack { AboutView() }
+            } label: {
+                Label { Text("情報") } icon: { TabIcon("ios27-compass") }
             }
             .badge(updates.available == nil ? 0 : 1)
         }
@@ -271,7 +352,7 @@ struct ApplyBar: View {
         .confirmationDialog("変更を適用しますか？",
                             isPresented: $confirming, titleVisibility: .visible) {
             Button("\(store.staged.count) 件を適用する") { store.apply() }
-            Button("やめる", role: .cancel) {}
+            Button("キャンセル", role: .cancel) {}
         } message: {
             Text("適用前に自動でバックアップします。反映には再起動が必要です。")
         }
@@ -304,8 +385,8 @@ struct HomeView: View {
 
             Section {
                 NavigationLink(destination: AIGuideView()) {
-                    RowLabel(title: "AIに聞く",
-                             detail: "やりたいことを言うだけ",
+                    RowLabel(title: "AIに相談",
+                             detail: "ご希望を入力してください",
                              symbol: "sparkles", color: .purple)
                 }
             }
@@ -316,9 +397,9 @@ struct HomeView: View {
                                               set: { _ in store.togglePreset(hero) }),
                                 disabled: !store.loaded)
             } header: {
-                Text("おすすめ")
+                Text("おすすめの設定")
             } footer: {
-                Text("液晶は60Hz固定。減らせるのは描画更新だけです。")
+                Text("液晶パネルは60Hzに固定されています。低減できるのは、描画の更新のみです。")
             }
 
             Section {
@@ -326,10 +407,10 @@ struct HomeView: View {
                     RowIcon(symbol: store.loaded ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
                             color: store.loaded ? .green : .orange)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(store.loaded ? "読み込み済み" : "まだ読み込めていません")
+                        Text(store.loaded ? "読み込み済み" : "読み込めていません")
                         Text(store.loaded
-                             ? "キー \(store.extra.count) 件 · 適用後は再起動"
-                             : "署名にApp Groupが必要です")
+                             ? "キー \(store.extra.count) 件 · 適用後は再起動が必要です"
+                             : "署名にはApp Groupが必要です")
                             .font(.footnote).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.tail)
                     }
@@ -337,9 +418,9 @@ struct HomeView: View {
                     .layoutPriority(1)
                     if store.busy { ProgressView() }
                 }
-                SettingsActionRow(title: "読み直す", symbol: "arrow.clockwise",
+                SettingsActionRow(title: "再読み込み", symbol: "arrow.clockwise",
                                   color: .blue) { store.load() }
-                SettingsActionRow(title: "最新のバックアップに戻す",
+                SettingsActionRow(title: "最新のバックアップから復元",
                                   symbol: "clock.arrow.circlepath", color: .green,
                                   role: .destructive) { confirmingRestore = true }
                     .disabled(store.backups.isEmpty)
@@ -359,18 +440,18 @@ struct HomeView: View {
                 LabeledContent("プリセット", value: "\(Presets.all.count)件")
                 LabeledContent("バックアップ", value: "\(store.backups.count)件")
             } footer: {
-                Text("plistは外部に共有しないでください。")
+                Text("MobileGestaltのplistは、外部に共有しないでください。")
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("poth0le")
         .refreshable { await store.loadAndWait() }
-        .confirmationDialog("最新のバックアップに戻しますか？",
+        .confirmationDialog("最新のバックアップから復元しますか？",
                             isPresented: $confirmingRestore, titleVisibility: .visible) {
-            Button("戻す", role: .destructive) { store.restoreLatestBackup() }
-            Button("やめる", role: .cancel) {}
+            Button("復元", role: .destructive) { store.restoreLatestBackup() }
+            Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("いまの状態は上書きされます。反映には再起動が必要です。")
+            Text("現在の状態は上書きされます。変更を反映するには、再起動が必要です。")
         }
     }
 }
@@ -415,14 +496,14 @@ struct PresetsView: View {
         .searchable(text: $router.presetQuery, prompt: "プリセットを検索")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("全て外す", role: .destructive) { confirmingClear = true }
+                Button("すべて解除", role: .destructive) { confirmingClear = true }
                     .disabled(!store.loaded)
             }
         }
         .confirmationDialog("全てのプリセットを外しますか？",
                             isPresented: $confirmingClear, titleVisibility: .visible) {
-            Button("全て外す", role: .destructive) { store.stageRemoveAllPresets() }
-            Button("やめる", role: .cancel) {}
+            Button("すべて解除", role: .destructive) { store.stageRemoveAllPresets() }
+            Button("キャンセル", role: .cancel) {}
         } message: {
             Text("予約として積まれます。適用するまでは変わりません。")
         }
@@ -477,7 +558,7 @@ struct FieldsView: View {
                 }
             } footer: {
                 if !store.loaded {
-                    Text("まだ読み込めていません。ホームで「読み直す」を押してください。")
+                    Text("読み込めていません。ホームで「再読み込み」を押してください。")
                 }
             }
 
@@ -487,7 +568,7 @@ struct FieldsView: View {
                     systemImage: favoritesOnly ? "star" : "magnifyingglass",
                     description: Text(favoritesOnly
                         ? "行の星をタップすると追加できます。"
-                        : "検索語を変えてみてください。"))
+                        : "検索条件を変更してください。"))
                     .listRowBackground(Color.clear)
             }
 
@@ -641,7 +722,7 @@ struct FieldsView: View {
                 Button("削除を予約", role: .destructive) {
                     store.stage(key: key, value: .remove); editingKey = nil
                 }
-                Button("やめる", role: .cancel) {}
+                Button("キャンセル", role: .cancel) {}
             }
         }
         .presentationDetents([.medium, .large])
@@ -703,10 +784,10 @@ struct LogView: View {
                 .disabled(store.log.isEmpty)
             }
         }
-        .confirmationDialog("ログを消しますか？",
+        .confirmationDialog("記録を削除しますか？",
                             isPresented: $confirmingClear, titleVisibility: .visible) {
-            Button("消す", role: .destructive) { store.log.removeAll() }
-            Button("やめる", role: .cancel) {}
+            Button("削除", role: .destructive) { store.log.removeAll() }
+            Button("キャンセル", role: .cancel) {}
         }
     }
 }
@@ -730,7 +811,7 @@ struct AboutView: View {
                         .background(Color.accentColor.opacity(0.12), in: .circle)
                         .accessibilityHidden(true)
                     Text("poth0le").font(.title3.bold())
-                    Text("道路の穴ぼこから、端末を掘り直す。")
+                    Text("iPhoneのためのカスタマイズアプリです。")
                         .font(.footnote).foregroundStyle(.secondary)
                     Text("バージョン \(version)")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -758,17 +839,17 @@ struct AboutView: View {
                 HStack(spacing: 8) {
                     Text("名前の由来").frame(maxWidth: .infinity, alignment: .leading)
                     InfoButton(title: "名前の由来",
-                               message: "potholeは道路の穴ぼこ。誰もが避けて通る日常の嫌なものですが、脱獄界では「穴」こそが入口です。hotd0gやworse_queryのようなexploitの穴を通って端末を掘り直すアプリで、oを0に置き換える脱獄界のノリで名付けました。")
+                               message: "potholeは、道路の穴ぼこを意味します。脱獄の世界では、「穴」は入口を表します。hotd0gやworse_queryといったexploitの穴を通り、端末をカスタマイズするアプリであることから、oを0に置き換えて名付けました。")
                 }
                 HStack(spacing: 8) {
-                    Text("できること").frame(maxWidth: .infinity, alignment: .leading)
-                    InfoButton(title: "できること",
-                               message: "プリセット\(Presets.all.count)件、全キー編集、プロファイル、バックアップ、ファイルブラウザ、キャッシュ整理、電池・熱、FPS実測、AI案内など。すべてiPhone上だけで完結します。")
+                    Text("ご利用いただける機能").frame(maxWidth: .infinity, alignment: .leading)
+                    InfoButton(title: "ご利用いただける機能",
+                               message: "プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、ファイルの閲覧、キャッシュの削除、バッテリーと温度の確認、画面更新の測定、AIによるご案内などをご利用いただけます。すべてiPhone上で完結します。")
                 }
                 HStack(spacing: 8) {
-                    Text("できないこと").frame(maxWidth: .infinity, alignment: .leading)
-                    InfoButton(title: "できないこと",
-                               message: "液晶パネルのリフレッシュレートは下げられません（60Hz固定・LTPOなし）。デーモン無効化とPosterBoardへの壁紙直接インストールは未対応です。電池の最大容量・サイクル数は取得できません。", caution: true)
+                    Text("ご利用いただけない機能").frame(maxWidth: .infinity, alignment: .leading)
+                    InfoButton(title: "ご利用いただけない機能",
+                               message: "液晶パネルのリフレッシュレートは変更できません（60Hz固定、LTPO非搭載）。デーモンの無効化と、PosterBoardへの壁紙の直接インストールには対応していません。バッテリーの最大容量とサイクル数も取得できません。", caution: true)
                 }
             }
 
@@ -776,13 +857,13 @@ struct AboutView: View {
                 HStack(spacing: 8) {
                     Text("クレジット").frame(maxWidth: .infinity, alignment: .leading)
                     InfoButton(title: "クレジット",
-                               message: "UIとアプリ本体は新規実装です。MobileGestaltへのアクセス層はGestaltX（GPL-3.0、huamidev）の実装を参考に組み込んでいます。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンはGonzaloFuentes28/LiquidGlassCheatsheet（MIT）とsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装し、設定行コンポーネントはrryam/ErabiKit（MIT）を適応し、設定項目のアイコンはjhao941/IconKit（MIT）のSymbolIconでiOS純正の設定アプリ風に描いています。配置はzhrispineda/Settings-iOSを参考にしました（コード・アセットは不使用）。")
+                               message: "UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目のアイコンは、SysAdminDoc/iOSIconPack（MIT）収録のiOS 27既製アイコンを使用しています。Appleおよび各アイコンの権利は、それぞれの権利者に帰属します。")
                 }
                 SettingsValueRow(title: "バージョン", symbol: "info.circle.fill", color: .gray, value: version)
                 SettingsValueRow(title: "ライセンス", symbol: "doc.text.fill", color: .gray, value: "GNU GPL v3")
                 SettingsValueRow(title: "対応", symbol: "iphone", color: .gray, value: "iOS 26以降")
             } footer: {
-                Text("自分の端末でのみ、自己責任で。plistは共有しないでください。")
+                Text("ご自身の端末でのみご利用ください。MobileGestaltのplistは、外部に共有しないでください。")
             }
         }
         .listStyle(.insetGrouped)
