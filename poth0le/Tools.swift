@@ -121,7 +121,10 @@ struct ProfilesView: View {
 
             Section {
                 if store.profiles.isEmpty {
-                    Text("まだプロファイルがありません。").foregroundStyle(.secondary)
+                    ContentUnavailableView("プロファイルはありません",
+                                           systemImage: "person.crop.rectangle.stack",
+                                           description: Text("変更を予約してから保存すると、組み合わせを再利用できます。"))
+                        .listRowBackground(Color.clear)
                 }
                 ForEach(store.profiles) { profile in
                     VStack(alignment: .leading, spacing: 8) {
@@ -183,7 +186,10 @@ struct BackupsView: View {
             }
             Section {
                 if store.backups.isEmpty {
-                    Text("まだバックアップがありません。").foregroundStyle(.secondary)
+                    ContentUnavailableView("バックアップはありません",
+                                           systemImage: "clock.arrow.circlepath",
+                                           description: Text("変更を適用すると、適用前の状態が自動で保存されます。"))
+                        .listRowBackground(Color.clear)
                 }
                 ForEach(store.backups) { backup in
                     VStack(alignment: .leading, spacing: 8) {
@@ -215,7 +221,9 @@ struct HistoryView: View {
     var body: some View {
         List {
             if store.history.isEmpty {
-                Text("まだ履歴がありません。").foregroundStyle(.secondary)
+                ContentUnavailableView("履歴はありません", systemImage: "list.bullet.clipboard",
+                                       description: Text("適用や復元の記録がここに残ります。"))
+                    .listRowBackground(Color.clear)
             }
             ForEach(store.history) { entry in
                 VStack(alignment: .leading, spacing: 2) {

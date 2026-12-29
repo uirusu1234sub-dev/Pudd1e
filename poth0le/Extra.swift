@@ -161,8 +161,10 @@ struct DiffView: View {
         List {
             if keys.isEmpty {
                 Section {
-                    Text("予約中の変更はありません。プリセットやキー編集で変更を予約すると、ここに差分が出ます。")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView("予約中の変更はありません",
+                                           systemImage: "arrow.left.arrow.right",
+                                           description: Text("プリセットやキー編集で変更を予約すると、ここに差分が出ます。"))
+                        .listRowBackground(Color.clear)
                 }
             } else {
                 Section {

@@ -130,6 +130,7 @@ struct ApplyBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 56)
+        .sensoryFeedback(.selection, trigger: store.staged.count)
     }
 }
 
@@ -214,6 +215,7 @@ struct HomeView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("poth0le")
+        .refreshable { store.load() }
     }
 }
 
@@ -246,6 +248,7 @@ struct PresetsView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("プリセット")
+        .refreshable { store.load() }
         .searchable(text: $router.presetQuery, prompt: "プリセットを検索")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -360,6 +363,7 @@ struct FieldsView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("キー編集")
+        .refreshable { store.load() }
         .searchable(text: $router.fieldQuery, prompt: "キー名・日本語名で検索")
         .sheet(item: Binding(get: { editingKey.map { KeyItem(id: $0) } },
                              set: { editingKey = $0?.id })) { item in
@@ -426,7 +430,9 @@ struct LogView: View {
     var body: some View {
         List {
             if store.log.isEmpty {
-                Text("まだログはありません。").foregroundStyle(.secondary)
+                ContentUnavailableView("ログはありません", systemImage: "terminal",
+                                       description: Text("アクセス層の動作がここに記録されます。"))
+                    .listRowBackground(Color.clear)
             }
             ForEach(Array(store.log.enumerated()), id: \.offset) { _, line in
                 Text(line).font(.system(.caption, design: .monospaced))
