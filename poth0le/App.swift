@@ -20,9 +20,10 @@ struct Poth0leApp: App {
 
 // MARK: - Shared design pieces (Settings-style)
 
-/// Colored rounded-square icon, like the rows in the Settings app.
-/// Scales with Dynamic Type instead of staying a fixed 29pt, and is
-/// hidden from VoiceOver (the row title already says what it is).
+/// Liquid Glass rounded-square icon for every settings/toggle row:
+/// the real system material (.glassEffect with a color tint), same
+/// 29pt size and corner radius everywhere. Scales with Dynamic Type
+/// and is hidden from VoiceOver (the row title says what it is).
 struct RowIcon: View {
     let symbol: String
     var color: Color = .accentColor
@@ -32,7 +33,9 @@ struct RowIcon: View {
             .font(.system(size: size * 0.52, weight: .medium))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(color, in: RoundedRectangle(cornerRadius: size * DS.rowIconRadiusRatio, style: .continuous))
+            .glassEffect(.regular.tint(color),
+                         in: RoundedRectangle(cornerRadius: size * DS.rowIconRadiusRatio,
+                                              style: .continuous))
             .accessibilityHidden(true)
     }
 }

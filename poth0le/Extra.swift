@@ -40,7 +40,11 @@ struct AppearanceView: View {
                 ForEach(AccentChoice.allCases, id: \.rawValue) { choice in
                     Button { accentRaw = choice.rawValue } label: {
                         HStack(spacing: 12) {
-                            Circle().fill(choice.color).frame(width: DS.rowIcon, height: DS.rowIcon)
+                            Image(systemName: "circle.fill")
+                                .font(.system(size: 1))
+                                .foregroundStyle(.clear)
+                                .frame(width: DS.rowIcon, height: DS.rowIcon)
+                                .glassEffect(.regular.tint(choice.color), in: .circle)
                                 .accessibilityHidden(true)
                             Text(choice.label).foregroundStyle(.primary)
                             Spacer()
