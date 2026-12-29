@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Software update, modeled on Settings > General > Software Update.
+//
+// Weekly builds are published to a public release place (no auth, no
+// embedded credentials). The app checks a small JSON manifest on
+// launch (throttled) and on demand:
+//
+//   { "version": "2.5.0", "build": 5, "notes": "…",
+//     "ipaURL": "https://…/poth0le-2.5.0.ipa",
+//     "releasedAt": "2027-01-05" }
+//
+// A GitHub Releases "latest" API URL also works: tag_name / body /
+// the .ipa asset's browser_download_url are read from it.
+// The source URL is user-configurable in the update screen.
+import SwiftUI
+
+struct UpdateInfo: Codable, Equatable {
+    var version: String
+    var build: Int?
+    var notes: String
+    var ipaURL: String
+    var releasedAt: String?
+}
+
+@MainActor
+final class UpdateChecker: ObservableObject {
+    static let shared = UpdateChecker()
+
+    /// Public release manifest. No token needed; the weekly build
+    /// publishes update.json + the IPA to this public repository.
+    static let defaultSource =
+        "https://raw.githubusercontent.com/uirusu1234sub-dev/poth0le-releases/main/update.json"
+
+    @Published var available: UpdateInfo?
+    @Published var checking = false
+    @Published var lastChecked: Date?
+    @Published var checkError: String?
+    @Published var downloadProgress: Double?
+    @Published var downloadedFile: URL?
+
+    var source: String {
+        get {
+            let saved = UserDefaults.standard.string(forKey: "poth0le.updateSource") ?? ""
+            return saved.isEmpty ? Self.defaultSource : saved
+        }
+        set { UserDefaults.standard.set(newValue, forKey: "poth0le.updateSource") }
+    }
+
+    var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+    }
+    var currentBuild: Int {
+        Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0") ?? 0
+    }
+
+    /// Numeric dotted-version compare: is `candidate` newer?
+    static func isNewer(_ candidate: String, than current: String) -> Bool {
+        let a = candidate.split(separator: ".").map { Int($0) ?? 0 }
+        let b = current.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(a.count, b.count) {
+            let x = i < a.count ? a[i] : 0
+            let y = i < b.count ? b[i] : 0
+            if x != y { return x > y }
+        }
+        return false
+    }
+
+    func checkOnLaunch() async {
+        let last = UserDefaults.standard.double(forKey: "poth0le.updateLastCheck")
+        if Date().timeIntervalSince1970 - last < 6 * 3600, available == nil {
+            // Still surface a previously found update.
+            if let data = UserDefaults.standard.data(forKey: "poth0le.updateCached"),
+               let cached = try? JSONDecoder().decode(UpdateInfo.self, from: data),
+               Self.isNewer(cached.version, than: currentVersion) {
+                available = cached
+            }
+            return
+        }
+        await check()
+    }
+
+    func check() async {
+        guard !checking, let url = URL(string: source) else { return }
+        checking = true
+        checkError = nil
+        defer { checking = false }
+        do {
+            var request = URLRequest(url: url)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.timeoutInterval = 20
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                throw URLError(.badServerResponse)
+            }
+            let info = try Self.parse(data)
+            lastChecked = Date()
+            UserDefaults.standard.set(Date().timeIntervalSince1970,
+                                      forKey: "poth0le.updateLastCheck")
+            if Self.isNewer(info.version, than: currentVersion)
+                || (info.version == currentVersion && (info.build ?? 0) > currentBuild) {
+                available = info
+                if let encoded = try? JSONEncoder().encode(info) {
+                    UserDefaults.standard.set(encoded, forKey: "poth0le.updateCached")
+                }
+            } else {
+                available = nil
+                UserDefaults.standard.removeObject(forKey: "poth0le.updateCached")
+            }
+        } catch {
+            checkError = "アップデートを確認できませんでした。公開先がまだ用意されていないか、通信できません。"
+        }
+    }
+
+    /// Accepts our manifest, or a GitHub Releases latest-API payload.
+    static func parse(_ data: Data) throws -> UpdateInfo {
+        if let manifest = try? JSONDecoder().decode(UpdateInfo.self, from: data) {
+            return manifest
+        }
+        struct Release: Decodable {
+            struct Asset: Decodable { let name: String; let browser_download_url: String }
+            let tag_name: String
+            let body: String?
+            let published_at: String?
+            let assets: [Asset]
+        }
+        let release = try JSONDecoder().decode(Release.self, from: data)
+        let version = release.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+        guard let ipa = release.assets.first(where: { $0.name.hasSuffix(".ipa") }) else {
+            throw URLError(.cannotParseResponse)
+        }
+        return UpdateInfo(version: version, build: nil,
+                          notes: release.body ?? "",
+                          ipaURL: ipa.browser_download_url,
+                          releasedAt: release.published_at)
+    }
+
+    /// Downloads the IPA into Documents so it can be handed to
+    /// SideStore / LiveContainer through the share sheet. iOS does
+    /// not let an app install an IPA by itself.
+    func download() async {
+        guard let info = available, let url = URL(string: info.ipaURL),
+              downloadProgress == nil else { return }
+        downloadProgress = 0
+        downloadedFile = nil
+        do {
+            let (bytes, response) = try await URLSession.shared.bytes(from: url)
+            let total = Double(response.expectedContentLength)
+            var data = Data()
+            data.reserveCapacity(total > 0 ? Int(total) : 8_000_000)
+            var received = 0
+            for try await byte in bytes {
+                data.append(byte)
+                received += 1
+                if received % 262_144 == 0, total > 0 {
+                    downloadProgress = min(1, Double(received) / total)
+                }
+            }
+            let name = url.lastPathComponent.isEmpty
+                ? "poth0le-\(info.version).ipa" : url.lastPathComponent
+            let dest = FileManager.default.urls(for: .documentDirectory,
+                                                in: .userDomainMask)[0]
+                .appendingPathComponent(name)
+            try data.write(to: dest, options: .atomic)
+            downloadedFile = dest
+            downloadProgress = nil
+        } catch {
+            downloadProgress = nil
+            checkError = "ダウンロードできませんでした。通信を確認してください。"
+        }
+    }
+}
+
+/// Settings > General > Software Update, faithfully: gear emblem,
+/// "poth0le X.Y.Z" headline, notes, one prominent download button,
+/// and the up-to-date state when there is nothing new.
+struct SoftwareUpdateView: View {
+    @ObservedObject private var checker = UpdateChecker.shared
+    @State private var sourceText = ""
+    @State private var editingSource = false
+
+    var body: some View {
+        List {
+            if let info = checker.available {
+                Section {
+                    VStack(spacing: 8) {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 40))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(width: 76, height: 76)
+                            .background(Color.accentColor.opacity(0.12), in: .circle)
+                            .accessibilityHidden(true)
+                        Text("poth0le \(info.version)")
+                            .font(.title2.bold())
+                        if let released = info.releasedAt, !released.isEmpty {
+                            Text(released)
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Text("新しいバージョンが利用可能です。")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
+                }
+
+                if !info.notes.isEmpty {
+                    Section("変更点") {
+                        Text(info.notes)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Section {
+                    if let progress = checker.downloadProgress {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("ダウンロード中…")
+                            ProgressView(value: progress)
+                            Text("\(Int(progress * 100))%")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } else if let file = checker.downloadedFile {
+                        ShareLink(item: file) {
+                            Label("IPAを共有してインストール", systemImage: "square.and.arrow.up")
+                        }
+                        Text("SideStore / LiveContainer などに渡して入れてください。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Button {
+                            Task { await checker.download() }
+                        } label: {
+                            Text("ダウンロード").bold()
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    }
+                } footer: {
+                    Text("毎週、新しいバージョンが公開されます。")
+                }
+            } else {
+                Section {
+                    VStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 44))
+                            .foregroundStyle(.green)
+                            .accessibilityHidden(true)
+                        Text("poth0le \(checker.currentVersion)")
+                            .font(.title3.bold())
+                        Text(checker.checking
+                             ? "アップデートを確認しています…"
+                             : "お使いのバージョンは最新です。")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        if checker.checking { ProgressView() }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 16, leading: 0, bottom: 8, trailing: 0))
+                }
+            }
+
+            if let error = checker.checkError {
+                Section {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Section {
+                Button {
+                    Task { await checker.check() }
+                } label: {
+                    if checker.checking {
+                        HStack { ProgressView(); Text("確認中…") }
+                    } else {
+                        Text("アップデートを確認")
+                    }
+                }
+                .disabled(checker.checking)
+                LabeledContent("現在のバージョン",
+                               value: "\(checker.currentVersion) (\(checker.currentBuild))")
+                if let last = checker.lastChecked {
+                    LabeledContent("最後の確認",
+                                   value: last.formatted(date: .abbreviated, time: .shortened))
+                }
+            }
+
+            Section {
+                if editingSource {
+                    TextField("アップデート公開先URL", text: $sourceText, axis: .vertical)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        .font(.system(.footnote, design: .monospaced))
+                    Button("保存して確認") {
+                        checker.source = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        editingSource = false
+                        Task { await checker.check() }
+                    }
+                    Button("既定に戻す") {
+                        checker.source = ""
+                        sourceText = UpdateChecker.defaultSource
+                        editingSource = false
+                        Task { await checker.check() }
+                    }
+                } else {
+                    Button("公開先を変更") {
+                        sourceText = checker.source
+                        editingSource = true
+                    }
+                }
+            } header: {
+                Text("アップデート公開先")
+            } footer: {
+                Text("認証なしで読める公開URLです。update.json か GitHub Releases の latest API が使えます。")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("ソフトウェアアップデート")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await checker.checkOnLaunch() }
+        .refreshable { await checker.check() }
+    }
+}

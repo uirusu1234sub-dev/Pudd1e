@@ -167,6 +167,7 @@ struct PresetToggleRow: View {
 // MARK: - Main
 
 struct ContentView: View {
+    @ObservedObject private var updates = UpdateChecker.shared
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @AppStorage("poth0le.accent") private var accentRaw = AccentChoice.cyan.rawValue
@@ -186,6 +187,7 @@ struct ContentView: View {
         }
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
         .onAppear { store.loadExtras(); if !store.loaded { store.load() } }
+        .task { await UpdateChecker.shared.checkOnLaunch() }
         .alert(store.alertTitle, isPresented: Binding(get: { store.message != nil },
                                               set: { if !$0 { store.message = nil } })) {
             Button("OK") { store.message = nil }
@@ -210,6 +212,7 @@ struct ContentView: View {
             Tab("情報", systemImage: "info.circle.fill", value: 4) {
                 NavigationStack { AboutView() }
             }
+            .badge(updates.available == nil ? 0 : 1)
         }
         // Patterns from sk1gl4a/LiquidGlass-SwiftUI-Showcase (MIT),
         // implemented with the official APIs: sidebar on iPad,
@@ -268,6 +271,7 @@ struct ApplyBar: View {
 // MARK: - Home
 
 struct HomeView: View {
+    @ObservedObject private var updates = UpdateChecker.shared
     @EnvironmentObject var store: Store
     @State private var confirmingRestore = false
     // The recommended preset is AOD low-update — not Presets.all[0]
@@ -294,6 +298,16 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 2, trailing: 0))
+            }
+
+            if let update = updates.available {
+                Section {
+                    NavigationLink(destination: SoftwareUpdateView()) {
+                        RowLabel(title: "poth0le \(update.version) が利用可能です",
+                                 detail: "ソフトウェアアップデート",
+                                 symbol: "gearshape.fill", color: .red)
+                    }
+                }
             }
 
             Section {
@@ -706,6 +720,7 @@ struct LogView: View {
 }
 
 struct AboutView: View {
+    @ObservedObject private var updates = UpdateChecker.shared
     @EnvironmentObject var store: Store
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
@@ -731,6 +746,20 @@ struct AboutView: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 2, trailing: 0))
+            }
+
+            Section {
+                NavigationLink(destination: SoftwareUpdateView()) {
+                    HStack(spacing: 12) {
+                        RowIcon(symbol: "gearshape.fill", color: .gray)
+                        Text("ソフトウェアアップデート")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if updates.available != nil {
+                            Circle().fill(.red).frame(width: 10, height: 10)
+                                .accessibilityLabel("新しいバージョンがあります")
+                        }
+                    }
+                }
             }
 
             Section {
