@@ -91,7 +91,7 @@ struct InfoButton: View {
             Image(systemName: caution ? "exclamationmark.circle.fill" : "info.circle")
                 .font(.system(size: 21))
                 .foregroundStyle(caution ? Color.orange : Color.accentColor)
-                .frame(width: 36, height: 44)
+                .frame(width: 40, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -242,6 +242,7 @@ struct ApplyBar: View {
                 .disabled(store.busy)
             } else {
                 Button("取り消す") { store.clearStaged() }
+                    .buttonStyle(.glass)
                     .disabled(store.busy)
             }
             Button {
