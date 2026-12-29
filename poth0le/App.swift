@@ -6,6 +6,7 @@
 // .glass / .glassProminent styles. Content sits on the plain system
 // grouped background — no custom backdrop, no imitation glass.
 import SwiftUI
+import IconKit
 
 @main
 struct Poth0leApp: App {
@@ -26,16 +27,14 @@ struct Poth0leApp: App {
 /// and is hidden from VoiceOver (the row title says what it is).
 struct RowIcon: View {
     let symbol: String
-    var color: Color = .accentColor
+    var color: IconColor = .cyan
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = DS.rowIcon
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.52, weight: .medium))
-            .foregroundStyle(.white)
+        // IconKit (jhao941/IconKit, MIT): SF Symbol + color rendered
+        // as a system Settings icon in the iOS 27 Liquid Glass look,
+        // following light/dark automatically.
+        IconView(SymbolIcon(symbol, on: color))
             .frame(width: size, height: size)
-            .glassEffect(.regular.tint(color),
-                         in: RoundedRectangle(cornerRadius: size * DS.rowIconRadiusRatio,
-                                              style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -45,7 +44,7 @@ struct RowLabel: View {
     let title: String
     var detail: String? = nil
     var symbol: String? = nil
-    var color: Color = .accentColor
+    var color: IconColor = .cyan
     var body: some View {
         HStack(spacing: 12) {
             if let symbol { RowIcon(symbol: symbol, color: color) }
@@ -66,7 +65,7 @@ struct RowLabel: View {
 }
 
 /// Stable, system-palette color for a preset category / tool group.
-func categoryColor(_ category: String) -> Color {
+func categoryColor(_ category: String) -> IconColor {
     switch category {
     case "パック": return .indigo
     case "常時表示": return .purple
@@ -74,7 +73,7 @@ func categoryColor(_ category: String) -> Color {
     case "デバイス": return .gray
     case "インテリジェンス": return .pink
     case "上級者向け": return .red
-    default: return .accentColor
+    default: return .cyan
     }
 }
 
@@ -769,7 +768,7 @@ struct AboutView: View {
                 HStack(spacing: 8) {
                     Text("クレジット").frame(maxWidth: .infinity, alignment: .leading)
                     InfoButton(title: "クレジット",
-                               message: "UIとアプリ本体は新規実装です。MobileGestaltへのアクセス層はGestaltX（GPL-3.0、huamidev）の実装を参考に組み込んでいます。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンはGonzaloFuentes28/LiquidGlassCheatsheet（MIT）とsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装し、設定行コンポーネントはrryam/ErabiKit（MIT）を適応しています。")
+                               message: "UIとアプリ本体は新規実装です。MobileGestaltへのアクセス層はGestaltX（GPL-3.0、huamidev）の実装を参考に組み込んでいます。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンはGonzaloFuentes28/LiquidGlassCheatsheet（MIT）とsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装し、設定行コンポーネントはrryam/ErabiKit（MIT）を適応し、設定項目のアイコンはjhao941/IconKit（MIT）のSymbolIconでiOS純正の設定アプリ風に描いています。")
                 }
                 SettingsValueRow(title: "バージョン", symbol: "info.circle.fill", color: .gray, value: version)
                 SettingsValueRow(title: "ライセンス", symbol: "doc.text.fill", color: .gray, value: "GNU GPL v3")

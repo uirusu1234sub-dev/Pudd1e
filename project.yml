@@ -3,12 +3,18 @@ options:
   bundleIdPrefix: com.poth0le
   deploymentTarget:
     iOS: "26.0"
+packages:
+  IconKit:
+    url: https://github.com/jhao941/IconKit
+    branch: main
 targets:
   poth0le:
     type: application
     platform: iOS
     sources:
       - path: poth0le
+    dependencies:
+      - package: IconKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.poth0le.app

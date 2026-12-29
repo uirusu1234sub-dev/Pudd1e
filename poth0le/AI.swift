@@ -11,6 +11,7 @@
 // If neither model is available, a plain keyword search is used and
 // clearly labelled as such (not presented as AI).
 import SwiftUI
+import IconKit
 import FoundationModels
 import Security
 
@@ -57,7 +58,7 @@ struct AIDestination: Identifiable {
     let title: String
     let detail: String
     let symbol: String
-    let color: Color
+    let color: IconColor
     let kind: Kind
     var keywords: String = ""
 }

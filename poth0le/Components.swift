@@ -5,6 +5,7 @@
 // icon, title, optional detail, trailing value or chevron.
 // Adapted to poth0le's Japanese UI, Dynamic Type and VoiceOver.
 import SwiftUI
+import IconKit
 
 /// One design system for every screen, so lengths, text positions
 /// and corner radii match everywhere like Apple's own apps:
@@ -43,7 +44,7 @@ struct SettingsValueRow: View {
     let title: String
     var detail: String? = nil
     var symbol: String? = nil
-    var color: Color = .accentColor
+    var color: IconColor = .cyan
     let value: String
 
     var body: some View {
@@ -72,7 +73,7 @@ struct SettingsActionRow: View {
     let title: String
     var detail: String? = nil
     var symbol: String? = nil
-    var color: Color = .accentColor
+    var color: IconColor = .cyan
     var role: ButtonRole? = nil
     var showChevron = false
     let action: () -> Void

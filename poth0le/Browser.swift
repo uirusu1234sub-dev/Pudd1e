@@ -4,6 +4,7 @@
 // Settings-style grouped lists; Liquid Glass from the system bars and
 // the .glass / .glassProminent button styles.
 import SwiftUI
+import IconKit
 import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
@@ -11,7 +12,7 @@ import UniformTypeIdentifiers
 // MARK: - File browser
 
 struct FileBrowserView: View {
-    private let roots: [(String, String, String, Color)] = [
+    private let roots: [(String, String, String, IconColor)] = [
         ("Library", "/private/var/mobile/Library", "books.vertical.fill", .blue),
         ("Media", "/private/var/mobile/Media", "photo.stack.fill", .pink),
         ("Containers", "/private/var/mobile/Containers", "shippingbox.fill", .orange),
@@ -96,7 +97,7 @@ struct DirectoryView: View {
         .onAppear(perform: load)
     }
 
-    private func row(_ entry: FileEntry, symbol: String, color: Color) -> some View {
+    private func row(_ entry: FileEntry, symbol: String, color: IconColor) -> some View {
         HStack(spacing: 12) {
             RowIcon(symbol: symbol, color: color)
             VStack(alignment: .leading, spacing: 2) {

@@ -2,7 +2,7 @@
 
 道路の穴ぼこから、端末を掘り直す。
 
-iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。プリセット40件（パック8種、常時表示の低更新モード、Dynamic Island、Liquid Glass 低電力、充電上限、Apple Intelligence 機能フラグなど）、CacheExtra の全キー編集、プロファイル、ファイルブラウザ、キャッシュ整理、画面更新の実測まで、すべて iPhone 上だけで完結します。UI は日本語で、設定アプリのようなグループ化リストを基調に、背景はシステムのまま余計な装飾を排したデザインです。Liquid Glass は iOS 26 の公式 API（タブバー・ツールバー・検索欄の自動採用、タブバー下部アクセサリの適用バー、`.glassEffect()` / `GlassEffectContainer`、`.glass` / `.glassProminent` ボタンスタイル、タブバー最小化・iPadサイドバー適応）による本物のシステム素材で、カスタムの疑似ガラスは使っていません。UIパターンは GonzaloFuentes28/LiquidGlassCheatsheet（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装しています。
+iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。プリセット40件（パック8種、常時表示の低更新モード、Dynamic Island、Liquid Glass 低電力、充電上限、Apple Intelligence 機能フラグなど）、CacheExtra の全キー編集、プロファイル、ファイルブラウザ、キャッシュ整理、画面更新の実測まで、すべて iPhone 上だけで完結します。UI は日本語で、設定アプリのようなグループ化リストを基調に、背景はシステムのまま余計な装飾を排したデザインです。Liquid Glass は iOS 26 の公式 API（タブバー・ツールバー・検索欄の自動採用、タブバー下部アクセサリの適用バー、`.glassEffect()` / `GlassEffectContainer`、`.glass` / `.glassProminent` ボタンスタイル、タブバー最小化・iPadサイドバー適応）による本物のシステム素材で、カスタムの疑似ガラスは使っていません。設定項目のアイコンは jhao941/IconKit（MIT）の SymbolIcon で、SF Symbol＋色から iOS 純正の設定アプリ風 Liquid Glass アイコン（iOS 27 の見た目、ライト／ダーク自動）を描いています。UIパターンは GonzaloFuentes28/LiquidGlassCheatsheet（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装しています。
 
 ## 名前の由来
 
@@ -49,7 +49,7 @@ iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。
 
 ## クレジットとライセンス
 
-UI とアプリ本体は新規実装です。MobileGestalt へのアクセス層は [GestaltX](https://github.com/huami1314/GestaltX)（huamidev）の実装を参考に組み込んでいます。hotd0g は [lostfnm](https://github.com/lostfnm/hotd0g)、worse_query は forcequitOS / Taj C、キー対応表は MGKeys / Nugget を参照しました。Liquid Glass のUIパターンは [GonzaloFuentes28/LiquidGlassCheatsheet](https://github.com/GonzaloFuentes28/LiquidGlassCheatsheet)（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装し、設定行コンポーネントは [rryam/ErabiKit](https://github.com/rryam/ErabiKit)（MIT）を適応しています。
+UI とアプリ本体は新規実装です。MobileGestalt へのアクセス層は [GestaltX](https://github.com/huami1314/GestaltX)（huamidev）の実装を参考に組み込んでいます。hotd0g は [lostfnm](https://github.com/lostfnm/hotd0g)、worse_query は forcequitOS / Taj C、キー対応表は MGKeys / Nugget を参照しました。Liquid Glass の設定項目のアイコンは jhao941/IconKit（MIT）の SymbolIcon で、SF Symbol＋色から iOS 純正の設定アプリ風 Liquid Glass アイコン（iOS 27 の見た目、ライト／ダーク自動）を描いています。UIパターンは [GonzaloFuentes28/LiquidGlassCheatsheet](https://github.com/GonzaloFuentes28/LiquidGlassCheatsheet)（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装し、設定行コンポーネントは [rryam/ErabiKit](https://github.com/rryam/ErabiKit)（MIT）を適応しています。
 
 ライセンス：[GNU GPL v3](LICENSE)
 

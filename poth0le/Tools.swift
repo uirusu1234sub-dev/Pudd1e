@@ -4,6 +4,7 @@
 // system background; Liquid Glass comes from the system bars and the
 // in-list buttons use bordered styles.
 import SwiftUI
+import IconKit
 import UIKit
 import UniformTypeIdentifiers
 
@@ -16,7 +17,7 @@ struct ToolsView: View {
         let section: String
         let title: String
         let symbol: String
-        let color: Color
+        let color: IconColor
         let detail: String
         var id: ToolRoute { route }
     }
