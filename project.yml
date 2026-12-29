@@ -11,6 +11,10 @@ targets:
       - path: poth0le
     settings:
       base:
+        # Fixed across all versions so updates reuse the same App ID
+        # instead of consuming a new one. Do not change per release.
+        # The app has no app extensions (no .appex), so signing only
+        # ever needs this single App ID.
         PRODUCT_BUNDLE_IDENTIFIER: com.poth0le.app
         PRODUCT_NAME: poth0le
         MARKETING_VERSION: "2.7.0"
