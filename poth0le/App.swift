@@ -26,13 +26,13 @@ struct Poth0leApp: App {
 struct RowIcon: View {
     let symbol: String
     var color: Color = .accentColor
-    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 29
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = DS.rowIcon
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: size * 0.52, weight: .medium))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(color, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+            .background(color, in: RoundedRectangle(cornerRadius: size * DS.rowIconRadiusRatio, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -91,7 +91,7 @@ struct InfoButton: View {
             Image(systemName: caution ? "exclamationmark.circle.fill" : "info.circle")
                 .font(.system(size: 21))
                 .foregroundStyle(caution ? Color.orange : Color.accentColor)
-                .frame(width: 40, height: 44)
+                .frame(width: DS.infoWidth, height: DS.tapTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -136,9 +136,9 @@ struct PresetToggleRow: View {
     @Binding var isOn: Bool
     var disabled = false
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.rowSpacing) {
             RowIcon(symbol: preset.symbol, color: categoryColor(preset.category))
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: DS.textSpacing) {
                 Text(preset.title)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 // Subtitle stays secondary even for cautions: orange
@@ -231,7 +231,7 @@ struct ApplyBar: View {
     @State private var confirming = false
     private var inline: Bool { placement == .inline }
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DS.rowSpacing) {
             Text(inline ? "\(store.staged.count) 件" : "変更 \(store.staged.count) 件")
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
@@ -282,24 +282,6 @@ struct HomeView: View {
 
     var body: some View {
         List {
-            Section {
-                VStack(spacing: 6) {
-                    Image(systemName: "circle.dashed.inset.filled")
-                        .font(.system(size: 34))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 64, height: 64)
-                        .background(Color.accentColor.opacity(0.12), in: .circle)
-                        .accessibilityHidden(true)
-                    Text("道路の穴ぼこから、端末を掘り直す。")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    Text(store.deviceSummary).font(.footnote).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 2, trailing: 0))
-            }
-
             if let update = updates.available {
                 Section {
                     NavigationLink(destination: SoftwareUpdateView()) {
@@ -734,7 +716,7 @@ struct AboutView: View {
                     Image(systemName: "circle.dashed.inset.filled")
                         .font(.system(size: 34))
                         .foregroundStyle(Color.accentColor)
-                        .frame(width: 64, height: 64)
+                        .frame(width: DS.emblem, height: DS.emblem)
                         .background(Color.accentColor.opacity(0.12), in: .circle)
                         .accessibilityHidden(true)
                     Text("poth0le").font(.title3.bold())

@@ -6,6 +6,37 @@
 // Adapted to poth0le's Japanese UI, Dynamic Type and VoiceOver.
 import SwiftUI
 
+/// One design system for every screen, so lengths, text positions
+/// and corner radii match everywhere like Apple's own apps:
+/// 29pt row icons (Settings), 12pt icon-to-text, 2pt title-to-detail,
+/// 44pt tap targets, 16pt image corners, capsule buttons.
+enum DS {
+    static let rowIcon: CGFloat = 29
+    static let rowIconRadiusRatio: CGFloat = 0.24
+    static let rowSpacing: CGFloat = 12
+    static let textSpacing: CGFloat = 2
+    static let tapTarget: CGFloat = 44
+    static let infoWidth: CGFloat = 40
+    static let imageRadius: CGFloat = 16
+    static let emblem: CGFloat = 64
+}
+
+extension View {
+    /// The one primary-action look: prominent capsule. Standalone
+    /// calls add .controlSize(.large); in-row calls stay regular,
+    /// matching Apple's button sizes in each context.
+    func primaryAction() -> some View {
+        buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+    }
+    /// The one secondary-action look: bordered capsule, regular.
+    func secondaryAction() -> some View {
+        buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.regular)
+    }
+}
+
 /// ErabiKit-style settings row: colored icon, title, detail,
 /// trailing value text. Used for version / license / status rows.
 struct SettingsValueRow: View {

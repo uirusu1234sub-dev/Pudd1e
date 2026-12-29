@@ -58,7 +58,7 @@ struct DirectoryView: View {
         List {
             Section {
                 if loading {
-                    HStack(spacing: 10) { ProgressView(); Text("読み込み中…").foregroundStyle(.secondary) }
+                    HStack(spacing: DS.rowSpacing) { ProgressView(); Text("読み込み中…").foregroundStyle(.secondary) }
                 }
                 if let errorText {
                     Label(errorText, systemImage: "exclamationmark.triangle.fill")
@@ -191,7 +191,7 @@ struct AppsView: View {
         List {
             Section {
                 if loading {
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.rowSpacing) {
                         ProgressView()
                         Text("アプリ一覧を取得中…（最大15秒ほど）").foregroundStyle(.secondary)
                     }
@@ -322,7 +322,7 @@ struct WallpaperView: View {
                 }
                 if let dimmed {
                     Image(uiImage: dimmed).resizable().scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: DS.imageRadius, style: .continuous))
                         .listRowInsets(EdgeInsets())
                     if let wallpaperURL {
                         ShareLink(item: wallpaperURL) {

@@ -40,7 +40,7 @@ struct AppearanceView: View {
                 ForEach(AccentChoice.allCases, id: \.rawValue) { choice in
                     Button { accentRaw = choice.rawValue } label: {
                         HStack(spacing: 12) {
-                            Circle().fill(choice.color).frame(width: 29, height: 29)
+                            Circle().fill(choice.color).frame(width: DS.rowIcon, height: DS.rowIcon)
                                 .accessibilityHidden(true)
                             Text(choice.label).foregroundStyle(.primary)
                             Spacer()
@@ -198,7 +198,7 @@ struct DiffView: View {
                 }
                 Section {
                     ForEach(keys, id: \.self) { key in
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: DS.textSpacing) {
                             if let name = KnownKeys.names[key] {
                                 Text(name)
                             }
@@ -263,7 +263,7 @@ struct HealthCheckView: View {
         List {
             Section {
                 ForEach(rows, id: \.0) { row in
-                    HStack(spacing: 10) {
+                    HStack(spacing: DS.rowSpacing) {
                         Image(systemName: row.2 == true ? "checkmark.circle.fill"
                               : row.2 == false ? "exclamationmark.circle.fill" : "info.circle.fill")
                             .foregroundStyle(row.2 == true ? Color.green

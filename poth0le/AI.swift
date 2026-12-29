@@ -378,7 +378,7 @@ struct AIGuideView: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .primaryAction()
                 .disabled(asking || question.trimmingCharacters(in: .whitespaces).isEmpty)
             } header: {
                 Text("やりたいことを言うだけ")

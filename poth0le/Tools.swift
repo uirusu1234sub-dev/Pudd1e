@@ -115,7 +115,7 @@ struct ProfilesView: View {
                         store.saveProfile(name: newName.isEmpty ? "無題のプロファイル" : newName)
                         newName = ""
                     }
-                    .buttonStyle(.borderedProminent)
+                    .primaryAction()
                     .disabled(store.staged.isEmpty)
                 }
                 Button { importing = true } label: {
@@ -137,20 +137,20 @@ struct ProfilesView: View {
                         Text(profile.name)
                         Text("\(profile.values.count) 件のキー · \(profile.date.formatted(date: .abbreviated, time: .shortened))")
                             .font(.footnote).foregroundStyle(.secondary)
-                        HStack(spacing: 10) {
+                        HStack(spacing: DS.rowSpacing) {
                             Button("予約する") { store.applyProfile(profile) }
-                                .buttonStyle(.borderedProminent)
+                                .primaryAction()
                             if let url = exportURLs[profile.id] {
                                 ShareLink(item: url) {
                                     Label("共有", systemImage: "square.and.arrow.up")
                                 }
-                                .buttonStyle(.bordered)
+                                .secondaryAction()
                             }
                             Spacer()
                             Button(role: .destructive) { deleting = profile } label: {
                                 Image(systemName: "trash")
                             }
-                            .buttonStyle(.bordered)
+                            .secondaryAction()
                             .accessibilityLabel("プロファイルを削除")
                         }
                     }
@@ -226,15 +226,15 @@ struct BackupsView: View {
                         Text(backup.date.formatted(date: .abbreviated, time: .shortened))
                         Text(ByteCountFormatter.string(fromByteCount: backup.size, countStyle: .file))
                             .font(.footnote).foregroundStyle(.secondary)
-                        HStack(spacing: 10) {
+                        HStack(spacing: DS.rowSpacing) {
                             Button("この状態に戻す") { restoring = backup }
-                                .buttonStyle(.borderedProminent)
+                                .primaryAction()
                                 .disabled(store.busy)
                             Spacer()
                             Button(role: .destructive) { deleting = backup } label: {
                                 Image(systemName: "trash")
                             }
-                            .buttonStyle(.bordered)
+                            .secondaryAction()
                             .accessibilityLabel("バックアップを削除")
                         }
                     }

@@ -216,7 +216,7 @@ struct SoftwareUpdateView: View {
                         Image(systemName: "gearshape.fill")
                             .font(.system(size: 40))
                             .foregroundStyle(Color.accentColor)
-                            .frame(width: 76, height: 76)
+                            .frame(width: DS.emblem, height: DS.emblem)
                             .background(Color.accentColor.opacity(0.12), in: .circle)
                             .accessibilityHidden(true)
                         Text("poth0le \(info.version)")
@@ -262,7 +262,7 @@ struct SoftwareUpdateView: View {
                             Text("ダウンロード").bold()
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .primaryAction()
                         .controlSize(.large)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
