@@ -762,7 +762,8 @@ struct AppIDView: View {
                 Button { importingProfile = true } label: {
                     Label(L(".mobileprovisionを確認"), systemImage: "person.text.rectangle")
                 }
-                if let profile = profile {
+                if profile != nil {
+                    let profile = profile!
                     if !profile.name.isEmpty { LabeledContent(L("名前"), value: profile.name) }
                     if !profile.team.isEmpty { LabeledContent(L("チーム"), value: profile.team) }
                     if !profile.appID.isEmpty {
@@ -785,7 +786,8 @@ struct AppIDView: View {
                 Button { importingPairing = true } label: {
                     Label(L("ペアリングファイルを保管"), systemImage: "link")
                 }
-                if let pairingName = pairingName {
+                if pairingName != nil {
+                    let pairingName = pairingName ?? ""
                     LabeledContent(L("保管中"), value: pairingName)
                     Button(role: .destructive) {
                         try? FileManager.default.removeItem(at: pairingURL)
