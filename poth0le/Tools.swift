@@ -1,67 +1,69 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // poth0le — tools hub: profiles, history, backups, device, battery,
-// daemons catalog, diagnostics. Japanese UI, Liquid Glass style.
+// daemons catalog, diagnostics. Settings-style grouped lists on the
+// system background; Liquid Glass comes from the system bars and the
+// .glass / .glassProminent button styles.
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
 struct ToolsView: View {
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("ツール").font(.largeTitle.bold()).padding(.top, 16)
-                    toolLink("ファイルブラウザ", "folder.fill", "Library / Media / Containers を読み取り専用で閲覧") { FileBrowserView() }
-                    toolLink("アプリとキャッシュ", "app.badge.fill", "インストール済みアプリ一覧とキャッシュ整理") { AppsView() }
-                    toolLink("プロファイル", "person.crop.rectangle.stack.fill", "変更の組み合わせを保存・共有・読み込み") { ProfilesView() }
-                    toolLink("バックアップ", "clock.arrow.circlepath", "適用前バックアップの一覧・復元・削除") { BackupsView() }
-                    toolLink("変更履歴", "list.bullet.clipboard.fill", "適用・復元などの記録") { HistoryView() }
-                    toolLink("デバイス情報", "iphone", "機種・OS・ストレージ・画面などの情報") { DeviceInfoView() }
-                    toolLink("電池と熱", "battery.75percent", "電池残量・充電状態・発熱状態をライブ表示") { BatteryView() }
-                    toolLink("壁紙とPosterBoard", "photo.on.rectangle.angled", ".tendies の中身確認と壁紙画像メーカー") { WallpaperView() }
-                    toolLink("アイコンメーカー", "app.gift.fill", "ガラス風アイコン画像を作って書き出し") { IconMakerView() }
-                    toolLink("デーモン図鑑", "gearshape.2.fill", "止められる／止められないデーモンの解説") { DaemonsView() }
-                    toolLink("診断と設定", "stethoscope", "アクセス経路の切り替えと接続診断") { DiagnosticsView() }
-                    toolLink("画面の更新を測る", "gauge.with.dots.needle.67percent", "描画fpsの実測とフレーム時間") { FPSView() }
-                    toolLink("変更の差分", "arrow.left.arrow.right", "予約中の変更を適用前に最終確認") { DiffView() }
-                    toolLink("状態チェック", "heart.text.square.fill", "いまの端末の状態を読み取り専用で確認") { HealthCheckView() }
-                    toolLink("外観", "paintbrush.fill", "Liquid Glassのアクセントカラー") { AppearanceView() }
-                    toolLink("ログ", "terminal.fill", "アクセス層のログ") { LogView() }
-                }
-                .padding(.horizontal, 18).padding(.bottom, 120)
+        List {
+            Section("探す") {
+                toolLink("ファイルブラウザ", "folder.fill", .blue,
+                         "Library / Media / Containers を読み取り専用で閲覧") { FileBrowserView() }
+                toolLink("アプリとキャッシュ", "app.badge.fill", .indigo,
+                         "インストール済みアプリ一覧とキャッシュ整理") { AppsView() }
             }
-            .navigationBarHidden(true)
+            Section("管理") {
+                toolLink("プロファイル", "person.crop.rectangle.stack.fill", .purple,
+                         "変更の組み合わせを保存・共有・読み込み") { ProfilesView() }
+                toolLink("バックアップ", "clock.arrow.circlepath", .green,
+                         "適用前バックアップの一覧・復元・削除") { BackupsView() }
+                toolLink("変更履歴", "list.bullet.clipboard.fill", .orange,
+                         "適用・復元などの記録") { HistoryView() }
+                toolLink("変更の差分", "arrow.left.arrow.right", .teal,
+                         "予約中の変更を適用前に最終確認") { DiffView() }
+            }
+            Section("端末") {
+                toolLink("デバイス情報", "iphone", .gray,
+                         "機種・OS・ストレージ・画面などの情報") { DeviceInfoView() }
+                toolLink("電池と熱", "battery.75percent", .green,
+                         "電池残量・充電状態・発熱状態をライブ表示") { BatteryView() }
+                toolLink("画面の更新を測る", "gauge.with.dots.needle.67percent", .blue,
+                         "描画fpsの実測とフレーム時間") { FPSView() }
+                toolLink("状態チェック", "heart.text.square.fill", .pink,
+                         "いまの端末の状態を読み取り専用で確認") { HealthCheckView() }
+            }
+            Section("作る") {
+                toolLink("壁紙とPosterBoard", "photo.on.rectangle.angled", .cyan,
+                         ".tendies の中身確認と壁紙画像メーカー") { WallpaperView() }
+                toolLink("アイコンメーカー", "app.gift.fill", .orange,
+                         "ガラス風アイコン画像を作って書き出し") { IconMakerView() }
+            }
+            Section("その他") {
+                toolLink("デーモン図鑑", "gearshape.2.fill", .gray,
+                         "止められる／止められないデーモンの解説") { DaemonsView() }
+                toolLink("診断と設定", "stethoscope", .red,
+                         "アクセス経路の切り替えと接続診断") { DiagnosticsView() }
+                toolLink("外観", "paintbrush.fill", .purple,
+                         "アクセントカラー") { AppearanceView() }
+                toolLink("ログ", "terminal.fill", .black,
+                         "アクセス層のログ") { LogView() }
+            }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("ツール")
     }
 
-    private func toolLink<Destination: View>(_ title: String, _ symbol: String, _ detail: String,
+    private func toolLink<Destination: View>(_ title: String, _ symbol: String,
+                                             _ color: Color, _ detail: String,
                                              @ViewBuilder destination: @escaping () -> Destination) -> some View {
         NavigationLink(destination: destination) {
-            HStack(spacing: 14) {
-                Image(systemName: symbol).font(.title3).foregroundStyle(.cyan).frame(width: 34)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline).foregroundStyle(.primary)
-                    Text(detail).font(.footnote).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
-            }
-            .padding(16).glassCard(corner: 20)
+            RowLabel(title: title, detail: detail, symbol: symbol, color: color)
         }
-        .buttonStyle(.plain)
     }
-}
-
-func toolScreen<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-    ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.largeTitle.bold()).padding(.top, 8)
-            content()
-        }
-        .padding(.horizontal, 18).padding(.bottom, 120)
-    }
-    .background(AuroraBackground())
-    .navigationBarTitleDisplayMode(.inline)
 }
 
 // MARK: - Profiles
@@ -72,43 +74,54 @@ struct ProfilesView: View {
     @State private var importing = false
 
     var body: some View {
-        toolScreen("プロファイル") {
-            Text("いま予約中の変更をプロファイルとして保存できます。共有用JSONには端末を特定するキーは含まれません。")
-                .font(.footnote).foregroundStyle(.secondary)
-            HStack {
-                TextField("プロファイル名", text: $newName).textFieldStyle(.roundedBorder)
-                Button("保存") {
-                    store.saveProfile(name: newName.isEmpty ? "無題のプロファイル" : newName)
-                    newName = ""
-                }.buttonStyle(.borderedProminent).tint(.cyan)
-            }
-            Button { importing = true } label: { Label("JSONを読み込む", systemImage: "square.and.arrow.down") }
-                .buttonStyle(.bordered)
-            if store.profiles.isEmpty {
-                Text("まだプロファイルがありません。").foregroundStyle(.secondary)
-            }
-            ForEach(store.profiles) { profile in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(profile.name).font(.headline)
-                    Text("\(profile.values.count) 件のキー · \(profile.date.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
-                    HStack {
-                        Button("予約する") { store.applyProfile(profile) }
-                            .buttonStyle(.borderedProminent).tint(.cyan)
-                        if let url = exportURL(for: profile) {
-                            ShareLink(item: url) {
-                                Label("共有", systemImage: "square.and.arrow.up")
-                            }.buttonStyle(.bordered)
-                        }
-                        Spacer()
-                        Button(role: .destructive) { store.deleteProfile(profile) } label: {
-                            Image(systemName: "trash")
-                        }.buttonStyle(.bordered)
+        List {
+            Section {
+                HStack {
+                    TextField("プロファイル名", text: $newName)
+                    Button("保存") {
+                        store.saveProfile(name: newName.isEmpty ? "無題のプロファイル" : newName)
+                        newName = ""
                     }
+                    .buttonStyle(.glassProminent)
                 }
-                .padding(16).glassCard(corner: 20)
+                Button { importing = true } label: {
+                    Label("JSONを読み込む", systemImage: "square.and.arrow.down")
+                }
+            } footer: {
+                Text("いま予約中の変更をプロファイルとして保存できます。共有用JSONには端末を特定するキーは含まれません。")
+            }
+
+            Section {
+                if store.profiles.isEmpty {
+                    Text("まだプロファイルがありません。").foregroundStyle(.secondary)
+                }
+                ForEach(store.profiles) { profile in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(profile.name)
+                        Text("\(profile.values.count) 件のキー · \(profile.date.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            Button("予約する") { store.applyProfile(profile) }
+                                .buttonStyle(.glassProminent)
+                            if let url = exportURL(for: profile) {
+                                ShareLink(item: url) {
+                                    Label("共有", systemImage: "square.and.arrow.up")
+                                }
+                                .buttonStyle(.glass)
+                            }
+                            Spacer()
+                            Button(role: .destructive) { store.deleteProfile(profile) } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.glass)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
             }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("プロファイル")
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             if case .success(let url) = result,
                url.startAccessingSecurityScopedResource() {
@@ -132,29 +145,39 @@ struct ProfilesView: View {
 struct BackupsView: View {
     @EnvironmentObject var store: Store
     var body: some View {
-        toolScreen("バックアップ") {
-            Text("適用のたびに自動で取るMobileGestaltのバックアップです。端末の識別子を含むため、外部に共有しないでください。")
-                .font(.footnote).foregroundStyle(.secondary)
-            Button { store.refreshBackups() } label: { Label("一覧を更新", systemImage: "arrow.clockwise") }
-                .buttonStyle(.bordered)
-            if store.backups.isEmpty { Text("まだバックアップがありません。").foregroundStyle(.secondary) }
-            ForEach(store.backups) { backup in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(backup.name).font(.system(.footnote, design: .monospaced)).lineLimit(2)
-                    Text("\(backup.date.formatted(date: .abbreviated, time: .standard)) · \(ByteCountFormatter.string(fromByteCount: backup.size, countStyle: .file))")
-                        .font(.caption).foregroundStyle(.secondary)
-                    HStack {
-                        Button("この状態に戻す") { store.restoreBackup(named: backup.name) }
-                            .buttonStyle(.borderedProminent).tint(.cyan)
-                        Spacer()
-                        Button(role: .destructive) { store.deleteBackup(named: backup.name) } label: {
-                            Image(systemName: "trash")
-                        }.buttonStyle(.bordered)
-                    }
+        List {
+            Section {
+                Button { store.refreshBackups() } label: {
+                    Label("一覧を更新", systemImage: "arrow.clockwise")
                 }
-                .padding(16).glassCard(corner: 20)
+            } footer: {
+                Text("適用のたびに自動で取るMobileGestaltのバックアップです。端末の識別子を含むため、外部に共有しないでください。")
+            }
+            Section {
+                if store.backups.isEmpty {
+                    Text("まだバックアップがありません。").foregroundStyle(.secondary)
+                }
+                ForEach(store.backups) { backup in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(backup.name).font(.system(.footnote, design: .monospaced)).lineLimit(2)
+                        Text("\(backup.date.formatted(date: .abbreviated, time: .standard)) · \(ByteCountFormatter.string(fromByteCount: backup.size, countStyle: .file))")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            Button("この状態に戻す") { store.restoreBackup(named: backup.name) }
+                                .buttonStyle(.glassProminent)
+                            Spacer()
+                            Button(role: .destructive) { store.deleteBackup(named: backup.name) } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.glass)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
             }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("バックアップ")
         .onAppear { store.refreshBackups() }
     }
 }
@@ -162,23 +185,28 @@ struct BackupsView: View {
 struct HistoryView: View {
     @EnvironmentObject var store: Store
     var body: some View {
-        toolScreen("変更履歴") {
-            HStack {
-                Spacer()
-                Button("履歴を消す") { store.clearHistory() }.buttonStyle(.bordered)
+        List {
+            if store.history.isEmpty {
+                Text("まだ履歴がありません。").foregroundStyle(.secondary)
             }
-            if store.history.isEmpty { Text("まだ履歴がありません。").foregroundStyle(.secondary) }
             ForEach(store.history) { entry in
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(entry.title).font(.headline)
+                        Text(entry.title)
                         Spacer()
                         Text(entry.date.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                     Text(entry.detail).font(.footnote).foregroundStyle(.secondary)
                 }
-                .padding(14).glassCard(corner: 18)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("変更履歴")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("履歴を消す") { store.clearHistory() }
+                    .disabled(store.history.isEmpty)
             }
         }
     }
@@ -189,11 +217,20 @@ struct HistoryView: View {
 struct DeviceInfoView: View {
     @EnvironmentObject var store: Store
     var body: some View {
-        toolScreen("デバイス情報") {
-            infoCard(rows)
-            Text("MobileGestaltの値はこの端末の中だけで表示しています。スクリーンショットを共有するときは識別子に注意してください。")
-                .font(.caption).foregroundStyle(.secondary)
+        List {
+            Section {
+                ForEach(rows, id: \.0) { row in
+                    LabeledContent(row.0) {
+                        Text(row.1).font(.subheadline.monospaced())
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+            } footer: {
+                Text("MobileGestaltの値はこの端末の中だけで表示しています。スクリーンショットを共有するときは識別子に注意してください。")
+            }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("デバイス情報")
     }
 
     private var rows: [(String, String)] {
@@ -249,20 +286,6 @@ struct DeviceInfoView: View {
     }
 }
 
-func infoCard(_ rows: [(String, String)]) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
-        ForEach(rows, id: \.0) { row in
-            HStack(alignment: .top) {
-                Text(row.0).font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-                Text(row.1).font(.subheadline.monospaced()).multilineTextAlignment(.trailing)
-            }
-            if row.0 != rows.last?.0 { Divider().opacity(0.4) }
-        }
-    }
-    .padding(18).glassCard()
-}
-
 struct BatteryView: View {
     @State private var level: Float = -1
     @State private var state: UIDevice.BatteryState = .unknown
@@ -272,36 +295,45 @@ struct BatteryView: View {
     private let timer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        toolScreen("電池と熱") {
-            VStack(spacing: 10) {
-                Image(systemName: batterySymbol).font(.system(size: 54)).foregroundStyle(.cyan)
-                Text(level >= 0 ? "\(Int(level * 100))%" : "取得できません")
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
-                Text(stateText).foregroundStyle(.secondary)
+        List {
+            Section {
+                VStack(spacing: 6) {
+                    Image(systemName: batterySymbol)
+                        .font(.system(size: 44))
+                        .foregroundStyle(level < 0.2 && state != .charging ? Color.red : Color.green)
+                    Text(level >= 0 ? "\(Int(level * 100))%" : "取得できません")
+                        .font(.system(size: 44, weight: .bold, design: .rounded))
+                    Text(stateText).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .listRowBackground(Color.clear)
             }
-            .frame(maxWidth: .infinity).padding(22).glassCard()
-            infoCard([
-                ("発熱状態", thermalText),
-                ("省電力モード", lowPower ? "オン" : "オフ"),
-                ("画面の最大Hz", "\(UIScreen.main.maximumFramesPerSecond)Hz"),
-            ])
+
+            Section {
+                LabeledContent("発熱状態", value: thermalText)
+                LabeledContent("省電力モード", value: lowPower ? "オン" : "オフ")
+                LabeledContent("画面の最大Hz", value: "\(UIScreen.main.maximumFramesPerSecond)Hz")
+            } footer: {
+                Text("電池の劣化具合（最大容量）やサイクル数は、非脱獄ではアプリから取得できません。設定＞バッテリーで確認してください。")
+            }
+
             if samples.count > 1 {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("この画面での推移").font(.headline)
+                Section("この画面での推移") {
                     HStack(alignment: .bottom, spacing: 3) {
                         ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in
                             RoundedRectangle(cornerRadius: 2)
-                                .fill(Color.cyan.opacity(0.8))
+                                .fill(Color.accentColor.opacity(0.85))
                                 .frame(width: 6, height: max(4, CGFloat(sample.1) * 80))
                         }
                     }
                     .frame(height: 84, alignment: .bottom)
+                    .padding(.vertical, 6)
                 }
-                .padding(18).glassCard()
             }
-            Text("電池の劣化具合（最大容量）やサイクル数は、非脱獄ではアプリから取得できません。設定＞バッテリーで確認してください。")
-                .font(.caption).foregroundStyle(.secondary)
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("電池と熱")
         .onAppear { UIDevice.current.isBatteryMonitoringEnabled = true; refresh() }
         .onReceive(timer) { _ in refresh() }
     }
@@ -364,23 +396,27 @@ struct DaemonsView: View {
         ("thermalmonitord", "発熱監視と保護。止める手段はPC経由のGoldenNugget等に限られ、このアプリでは止められません。過熱保護を切ると端末を傷めるおそれがあります。", false),
     ]
     var body: some View {
-        toolScreen("デーモン図鑑") {
-            Text("デーモンの無効化は、launchdのdisabled.plistを書き換える方式です。iPhone単体ではblobswap＋ペアリング（minimuxer）経由の別経路が必要で、このアプリにはその仕組みが入っていません。できるように見せかけるトグルは付けていません。")
-                .font(.footnote).foregroundStyle(.yellow)
-            ForEach(daemons, id: \.0) { daemon in
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Text(daemon.0).font(.headline)
-                        Spacer()
-                        Text(daemon.2 ? "他ツールで無効化可" : "無効化不可")
-                            .font(.caption.bold())
-                            .foregroundStyle(daemon.2 ? .cyan : .red)
+        List {
+            Section {
+                ForEach(daemons, id: \.0) { daemon in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(daemon.0)
+                            Spacer()
+                            Text(daemon.2 ? "他ツールで無効化可" : "無効化不可")
+                                .font(.caption.bold())
+                                .foregroundStyle(daemon.2 ? Color.secondary : Color.red)
+                        }
+                        Text(daemon.1).font(.footnote).foregroundStyle(.secondary)
                     }
-                    Text(daemon.1).font(.footnote).foregroundStyle(.secondary)
+                    .padding(.vertical, 2)
                 }
-                .padding(16).glassCard(corner: 20)
+            } footer: {
+                Text("デーモンの無効化は、launchdのdisabled.plistを書き換える方式です。iPhone単体ではblobswap＋ペアリング（minimuxer）経由の別経路が必要で、このアプリにはその仕組みが入っていません。できるように見せかけるトグルは付けていません。")
             }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("デーモン図鑑")
     }
 }
 
@@ -390,9 +426,8 @@ struct DiagnosticsView: View {
     @EnvironmentObject var store: Store
     @State private var text = ""
     var body: some View {
-        toolScreen("診断と設定") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("アクセス経路").font(.headline)
+        List {
+            Section {
                 Picker("アクセス経路", selection: Binding(
                     get: { store.accessRoute },
                     set: { store.accessRoute = $0; text = store.diagnosticsText() })) {
@@ -401,36 +436,35 @@ struct DiagnosticsView: View {
                     Text("worse_query（〜27.2）").tag(2)
                 }
                 .pickerStyle(.segmented)
+            } header: {
+                Text("アクセス経路")
+            } footer: {
                 Text("iOS 27.3以降はworse_queryが塞がれているため、自動またはhotd0gを使ってください。")
-                    .font(.caption).foregroundStyle(.secondary)
             }
-            .padding(18).glassCard()
 
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("接続診断").font(.headline)
-                    Spacer()
-                    Button("再診断") { text = store.diagnosticsText() }.buttonStyle(.bordered)
-                }
+            Section {
                 Text(text.isEmpty ? "「再診断」を押してください。" : text)
                     .font(.system(.caption, design: .monospaced))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("再診断") { text = store.diagnosticsText() }
+            } header: {
+                Text("接続診断")
             }
-            .padding(18).glassCard()
 
-            VStack(alignment: .leading, spacing: 10) {
-                Text("その他").font(.headline)
+            Section {
                 Button { store.openApp("com.apple.Preferences") } label: {
                     Label("設定アプリを開く", systemImage: "gearshape.fill")
-                }.buttonStyle(.bordered)
+                }
                 Button(role: .destructive) { store.clearStaged() } label: {
                     Label("予約中の変更をすべて取り消す", systemImage: "arrow.uturn.backward")
-                }.buttonStyle(.bordered)
+                }
+            } header: {
+                Text("その他")
+            } footer: {
                 Text("適用した変更は再起動で反映されます。再起動は電源ボタン＋音量ボタンから行ってください。")
-                    .font(.caption).foregroundStyle(.secondary)
             }
-            .padding(18).glassCard()
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("診断と設定")
         .onAppear { text = store.diagnosticsText() }
     }
 }

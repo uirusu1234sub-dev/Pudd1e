@@ -2,7 +2,7 @@
 
 道路の穴ぼこから、端末を掘り直す。
 
-iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。プリセット40件（パック8種、常時表示の低更新モード、Dynamic Island、Liquid Glass 低電力、充電上限、Apple Intelligence 機能フラグなど）、CacheExtra の全キー編集、プロファイル、ファイルブラウザ、キャッシュ整理、画面更新の実測まで、すべて iPhone 上だけで完結します。UI は日本語、iPhone 純正アプリのような Liquid Glass デザインです。
+iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。プリセット40件（パック8種、常時表示の低更新モード、Dynamic Island、Liquid Glass 低電力、充電上限、Apple Intelligence 機能フラグなど）、CacheExtra の全キー編集、プロファイル、ファイルブラウザ、キャッシュ整理、画面更新の実測まで、すべて iPhone 上だけで完結します。UI は日本語で、設定アプリのようなグループ化リストを基調に、背景はシステムのまま余計な装飾を排したデザインです。Liquid Glass は iOS 26 の公式 API（タブバー・ツールバー・検索欄の自動採用、`.glassEffect()` / `GlassEffectContainer`、`.glass` / `.glassProminent` ボタンスタイル）による本物のシステム素材で、カスタムの疑似ガラスは使っていません。
 
 ## 名前の由来
 
@@ -36,7 +36,7 @@ iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。
 
 **PCは不要です。** 導入から適用、バックアップ、復元まで、すべて iPhone 上だけで完結します。IPA を siboot / SideInstaller / SideStore / LiveContainer で入れるだけで使えます。
 
-- iOS / iPadOS 17.0 以降（27.3 以降は hotd0g 経由、27.2 以前は worse_query 経由。ツール＞診断と設定で切り替え可能）
+- iOS / iPadOS 26.0 以降（本物の Liquid Glass を使うため。27.3 以降は hotd0g 経由、27.2 以前は worse_query 経由。ツール＞診断と設定で切り替え可能）
 - 署名には使用可能な **App Group が最低1つ** 必要です。IPA にはエンタイトルメント入りの ad-hoc 署名がされているため、再署名時に App Group を登録できます。
 - **LiveContainer**（iOS 27.3 以降）：未使用の追加 App Group が最低1つ必要です。ない場合は単体インストールしてください。
 - 適用後は **再起動** してください。元に戻すときはプリセットをオフにして適用するか、バックアップから復元してください。

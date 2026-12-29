@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // poth0le — extra tools: FPS meter, staged diff, health check, appearance.
+// Settings-style grouped lists; Liquid Glass from the system bars and
+// the .glass / .glassProminent button styles.
 import SwiftUI
 import UIKit
 import QuartzCore
 
-// MARK: - Accent color (Liquid Glass tint)
+// MARK: - Accent color
 
 enum AccentChoice: String, CaseIterable {
     case cyan, orange, pink, green, purple
@@ -28,31 +30,34 @@ enum AccentChoice: String, CaseIterable {
     }
 }
 
+
 struct AppearanceView: View {
     @AppStorage("poth0le.accent") private var accentRaw = AccentChoice.cyan.rawValue
     var body: some View {
-        toolScreen("外観") {
-            Text("アプリ全体のアクセントカラー（Liquid Glassの色味）を選べます。すぐに反映されます。")
-                .font(.footnote).foregroundStyle(.secondary)
-            ForEach(AccentChoice.allCases, id: \.rawValue) { choice in
-                Button { accentRaw = choice.rawValue } label: {
-                    HStack(spacing: 14) {
-                        Circle().fill(choice.color).frame(width: 30, height: 30)
-                            .overlay(Circle().strokeBorder(.white.opacity(0.5)))
-                        Text(choice.label).font(.headline).foregroundStyle(.primary)
-                        Spacer()
-                        if accentRaw == choice.rawValue {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(choice.color)
+        List {
+            Section {
+                ForEach(AccentChoice.allCases, id: \.rawValue) { choice in
+                    Button { accentRaw = choice.rawValue } label: {
+                        HStack(spacing: 12) {
+                            Circle().fill(choice.color).frame(width: 29, height: 29)
+                            Text(choice.label).foregroundStyle(.primary)
+                            Spacer()
+                            if accentRaw == choice.rawValue {
+                                Image(systemName: "checkmark")
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(choice.color)
+                            }
                         }
                     }
-                    .padding(16).glassCard(corner: 20)
                 }
-                .buttonStyle(.plain)
+            } header: {
+                Text("アクセントカラー")
+            } footer: {
+                Text("アプリ全体のアクセントカラーを選べます。タブバーやボタンなど、Liquid Glassの色味にもすぐに反映されます。アプリアイコンは通常／ダーク／tinted（色合い）の3種入りです。ホーム画面の編集からアイコンの見た目を切り替えられます。")
             }
-            Text("アプリアイコンは通常／ダーク／tinted（色合い）の3種入りです。ホーム画面の編集からアイコンの見た目を切り替えられます。")
-                .font(.caption).foregroundStyle(.secondary)
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("外観")
     }
 }
 
@@ -91,33 +96,44 @@ final class FPSMeter: ObservableObject {
     }
 }
 
+
 struct FPSView: View {
     @StateObject private var meter = FPSMeter()
     var body: some View {
-        toolScreen("画面の更新を測る") {
-            VStack(spacing: 8) {
-                Text(String(format: "%.1f", meter.fps))
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
-                Text("fps（実測）").foregroundStyle(.secondary)
-                Text(String(format: "1フレーム %.2f ms · 画面の最大 %dHz",
-                            meter.frameMS, UIScreen.main.maximumFramesPerSecond))
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity).padding(24).glassCard()
-            if meter.history.count > 1 {
-                HStack(alignment: .bottom, spacing: 3) {
-                    ForEach(Array(meter.history.enumerated()), id: \.offset) { _, v in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Color.cyan.opacity(0.85))
-                            .frame(width: 6, height: max(4, CGFloat(v) / 120 * 90))
-                    }
+        List {
+            Section {
+                VStack(spacing: 4) {
+                    Text(String(format: "%.1f", meter.fps))
+                        .font(.system(size: 72, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                    Text("fps（実測）").foregroundStyle(.secondary)
+                    Text(String(format: "1フレーム %.2f ms · 画面の最大 %dHz",
+                                meter.frameMS, UIScreen.main.maximumFramesPerSecond))
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
-                .frame(height: 94, alignment: .bottom)
-                .padding(18).glassCard()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .listRowBackground(Color.clear)
+            } footer: {
+                Text("これはアプリの描画フレームレートの実測です。SEの液晶パネルは60Hz固定でLTPOがないため、パネル自体のリフレッシュレートは下げられません。AOD低更新モードで減らせるのはロック画面の描画更新だけです。スクロール中と静止中で数値がどう変わるか見てみてください。")
             }
-            Text("これはアプリの描画フレームレートの実測です。SEの液晶パネルは60Hz固定でLTPOがないため、パネル自体のリフレッシュレートは下げられません。AOD低更新モードで減らせるのはロック画面の描画更新だけです。スクロール中と静止中で数値がどう変わるか見てみてください。")
-                .font(.footnote).foregroundStyle(.yellow)
+
+            if meter.history.count > 1 {
+                Section("推移") {
+                    HStack(alignment: .bottom, spacing: 3) {
+                        ForEach(Array(meter.history.enumerated()), id: \.offset) { _, v in
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(Color.accentColor.opacity(0.85))
+                                .frame(width: 6, height: max(4, CGFloat(v) / 120 * 90))
+                        }
+                    }
+                    .frame(height: 94, alignment: .bottom)
+                    .padding(.vertical, 6)
+                }
+            }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("画面の更新を測る")
         .onAppear { meter.start() }
         .onDisappear { meter.stop() }
     }
@@ -142,37 +158,46 @@ struct DiffView: View {
         }.joined(separator: "\n")
     }
     var body: some View {
-        toolScreen("変更の差分") {
+        List {
             if keys.isEmpty {
-                Text("予約中の変更はありません。プリセットやキー編集で変更を予約すると、ここに差分が出ます。")
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("\(keys.count) 件の変更を予約中です。適用前にここで最終確認できます。")
-                    .font(.footnote).foregroundStyle(.secondary)
-                ShareLink(item: shareText) {
-                    Label("差分を共有", systemImage: "square.and.arrow.up")
-                }.buttonStyle(.bordered)
-                ForEach(keys, id: \.self) { key in
-                    VStack(alignment: .leading, spacing: 5) {
-                        if let name = KnownKeys.names[key] {
-                            Text(name).font(.headline)
-                        }
-                        Text(key).font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(.secondary).lineLimit(1)
-                        HStack(spacing: 8) {
-                            Text(Store.describe(store.extra[key]))
-                                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                            Image(systemName: "arrow.right").font(.caption).foregroundStyle(.cyan)
-                            Text(newDescription(key)).font(.footnote.bold()).lineLimit(1)
-                        }
-                    }
-                    .padding(16).glassCard(corner: 20)
+                Section {
+                    Text("予約中の変更はありません。プリセットやキー編集で変更を予約すると、ここに差分が出ます。")
+                        .foregroundStyle(.secondary)
                 }
-                Button(role: .destructive) { store.clearStaged() } label: {
-                    Label("予約をすべて取り消す", systemImage: "arrow.uturn.backward")
-                }.buttonStyle(.bordered)
+            } else {
+                Section {
+                    ShareLink(item: shareText) {
+                        Label("差分を共有", systemImage: "square.and.arrow.up")
+                    }
+                    Button(role: .destructive) { store.clearStaged() } label: {
+                        Label("予約をすべて取り消す", systemImage: "arrow.uturn.backward")
+                    }
+                } footer: {
+                    Text("\(keys.count) 件の変更を予約中です。適用前にここで最終確認できます。")
+                }
+                Section {
+                    ForEach(keys, id: \.self) { key in
+                        VStack(alignment: .leading, spacing: 3) {
+                            if let name = KnownKeys.names[key] {
+                                Text(name)
+                            }
+                            Text(key).font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(.secondary).lineLimit(1)
+                            HStack(spacing: 8) {
+                                Text(Store.describe(store.extra[key]))
+                                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                                Image(systemName: "arrow.right").font(.caption)
+                                    .foregroundStyle(Color.accentColor)
+                                Text(newDescription(key)).font(.footnote.bold()).lineLimit(1)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
             }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("変更の差分")
     }
     private func newDescription(_ key: String) -> String {
         switch store.staged[key] {
@@ -210,29 +235,30 @@ struct HealthCheckView: View {
         return r
     }
     var body: some View {
-        toolScreen("状態チェック") {
-            Text("いまの端末の状態を読み取り専用でまとめます。何も書き換えません。")
-                .font(.footnote).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 10) {
+        List {
+            Section {
                 ForEach(rows, id: \.0) { row in
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(spacing: 10) {
                         Image(systemName: row.2 == true ? "checkmark.circle.fill"
                               : row.2 == false ? "exclamationmark.circle.fill" : "info.circle.fill")
-                            .foregroundStyle(row.2 == true ? .green
-                                             : row.2 == false ? .orange : .cyan)
-                        Text(row.0).font(.subheadline).foregroundStyle(.secondary)
+                            .foregroundStyle(row.2 == true ? Color.green
+                                             : row.2 == false ? Color.orange : Color.accentColor)
+                        Text(row.0)
                         Spacer()
                         Text(row.1).font(.subheadline.monospaced())
+                            .foregroundStyle(.secondary)
                             .multilineTextAlignment(.trailing)
                     }
-                    if row.0 != rows.last?.0 { Divider().opacity(0.4) }
                 }
+                Button { store.load(); store.refreshBackups() } label: {
+                    Label("読み直す", systemImage: "arrow.clockwise")
+                }
+            } footer: {
+                Text("いまの端末の状態を読み取り専用でまとめます。何も書き換えません。")
             }
-            .padding(18).glassCard()
-            Button { store.load(); store.refreshBackups() } label: {
-                Label("読み直す", systemImage: "arrow.clockwise")
-            }.buttonStyle(.borderedProminent).tint(.cyan)
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("状態チェック")
         .onAppear { store.refreshBackups() }
     }
 }
