@@ -527,6 +527,7 @@ struct RemoteAISettingsView: View {
     @State private var model = RemoteAI.model
     @State private var apiKey = ""
     @State private var savedNote = ""
+    @State private var confirmingDelete = false
 
     var body: some View {
         List {
@@ -556,12 +557,7 @@ struct RemoteAISettingsView: View {
             }
             if RemoteAI.isConfigured {
                 Section {
-                    Button(role: .destructive) {
-                        RemoteAI.endpoint = ""; RemoteAI.model = ""
-                        endpoint = ""; model = ""
-                        Keychain.delete()
-                        savedNote = "接続先を消しました。"
-                    } label: {
+                    Button(role: .destructive) { confirmingDelete = true } label: {
                         Label("接続先を消す", systemImage: "trash")
                     }
                 }
@@ -570,5 +566,15 @@ struct RemoteAISettingsView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("リモートAI")
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("接続先を消しますか？",
+                            isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("消す", role: .destructive) {
+                RemoteAI.endpoint = ""; RemoteAI.model = ""
+                endpoint = ""; model = ""
+                Keychain.delete()
+                savedNote = "接続先を消しました。"
+            }
+            Button("やめる", role: .cancel) {}
+        }
     }
 }
