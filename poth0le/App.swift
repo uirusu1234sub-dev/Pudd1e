@@ -119,15 +119,13 @@ struct RowLabel: View {
 
 /// Stable, system-palette color for a preset category / tool group.
 func categoryColor(_ category: String) -> IconColor {
-    switch category {
-    case L("パック"): return .indigo
-    case L("常時表示"): return .purple
-    case L("ディスプレイ"): return .blue
-    case L("デバイス"): return .gray
-    case L("インテリジェンス"): return .pink
-    case L("上級者向け"): return .red
-    default: return .cyan
-    }
+    if category == L("パック") { return .indigo }
+    if category == L("常時表示") { return .purple }
+    if category == L("ディスプレイ") { return .blue }
+    if category == L("デバイス") { return .gray }
+    if category == L("インテリジェンス") { return .pink }
+    if category == L("上級者向け") { return .red }
+    return .cyan
 }
 
 /// "!" / "i" in a circle, like Erosion's PlainToggle info button.
