@@ -787,8 +787,8 @@ struct AppIDView: View {
                     Label(L("ペアリングファイルを保管"), systemImage: "link")
                 }
                 if pairingName != nil {
-                    let pairingName = pairingName ?? ""
-                    LabeledContent(L("保管中"), value: pairingName)
+                    let storedName = pairingName ?? ""
+                    LabeledContent(L("保管中"), value: storedName)
                     Button(role: .destructive) {
                         try? FileManager.default.removeItem(at: pairingURL)
                         pairingName = nil
