@@ -95,7 +95,7 @@ enum Presets {
                caution: true),
         // MARK: AOD
         Preset(id: "aodLowUpdate", category: "常時表示",
-               title: "AOD低更新モード（SE向け）",
+               title: "AOD低更新モード",
                detail: "常時表示を有効にし、フリップブックを最小限（1件）にしてロック画面の描画更新を減らします。壁紙の視差効果を止め、Liquid Glassの低電力レンダリングも使います。",
                symbol: "moon.zzz.fill",
                values: ["2OOJf1VhaM7NxfRok3HbWQ": NSNumber(value: 1),
@@ -130,10 +130,10 @@ enum Presets {
         Preset(id: "dynamicIsland", category: "ディスプレイ", title: "Dynamic Island",
                detail: "Dynamic Islandの機能を有効にします。形は機種のサブタイプ設定に依存します。",
                symbol: "capsule.fill", values: ["YlEtTtHlNesRBMal1CqRaA": NSNumber(value: 1)]),
-        Preset(id: "liquidGlass", category: "ディスプレイ", title: "Liquid Glass 低電力レンダリング",
+        Preset(id: "liquidGlass", category: "ディスプレイ", title: "Liquid Glass 低電力",
                detail: "iOS 26以降の低性能レンダリング能力を使い、描画負荷を下げます。",
                symbol: "drop.fill", values: ["SAGvsp6O6kAQ4fEfDJpC4Q": NSNumber(value: 1)]),
-        Preset(id: "parallaxOff", category: "ディスプレイ", title: "壁紙の視差効果を止める",
+        Preset(id: "parallaxOff", category: "ディスプレイ", title: "視差効果を止める",
                detail: "端末の動きに合わせて壁紙が動くのを止めます。",
                symbol: "photo.fill", values: ["UIParallaxCapability": NSNumber(value: 0)]),
         Preset(id: "hdrPhoto", category: "ディスプレイ", title: "HDR写真表示",
@@ -149,17 +149,17 @@ enum Presets {
         Preset(id: "aodFlipbookCount5", category: "常時表示", title: "フリップブック件数 5",
                detail: "フリップブックのエントリー数を5件にします。受け付けられる範囲はビルドにより異なります。",
                symbol: "number", values: ["qqrspu7CpuPdZwSDxNY+Fg": NSNumber(value: 5)], caution: true),
-        Preset(id: "homeBar2436", category: "ディスプレイ", title: "ホームバー（サブタイプ2436）",
+        Preset(id: "homeBar2436", category: "ディスプレイ", title: "ホームバー 2436",
                detail: "ArtworkDeviceSubtypeを2436（iPhone X系）にします。SEでもホームバーが出ることがあります。表示が崩れたらオフに戻してください。",
                symbol: "minus.rectangle.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2436)]],
                caution: true, merge: true),
-        Preset(id: "subtype2556", category: "ディスプレイ", title: "サブタイプ2556（島系）",
+        Preset(id: "subtype2556", category: "ディスプレイ", title: "サブタイプ 2556",
                detail: "ArtworkDeviceSubtypeを2556にします。SE 3ではDynamic Islandが丸くならないことが確認されています。",
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2556)]],
                caution: true, merge: true),
-        Preset(id: "subtype2736", category: "ディスプレイ", title: "サブタイプ2736（Air系）",
+        Preset(id: "subtype2736", category: "ディスプレイ", title: "サブタイプ 2736",
                detail: "ArtworkDeviceSubtypeを2736にします。ホームバーと干渉することがあります。",
                symbol: "rectangle.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2736)]],
@@ -171,7 +171,7 @@ enum Presets {
         Preset(id: "chargeLimit", category: "デバイス", title: "充電上限",
                detail: "充電上限の設定を出します。実際の制御はハードウェア次第です。",
                symbol: "battery.75percent", values: ["37NVydb//GP/GrhuTN+exg": NSNumber(value: 1)]),
-        Preset(id: "tapToWake", category: "デバイス", title: "タップしてスリープ解除",
+        Preset(id: "tapToWake", category: "デバイス", title: "タップでスリープ解除",
                detail: "隠れている機種でタップウェイクの設定を出します。",
                symbol: "hand.tap.fill", values: ["yZf3GTRMGTuwSV/lD7Cagw": NSNumber(value: 1)]),
         Preset(id: "actionButton", category: "デバイス", title: "アクションボタン設定",
@@ -182,7 +182,7 @@ enum Presets {
                symbol: "camera.aperture",
                values: ["CwvKxM2cEogD3p+HYgaW0Q": NSNumber(value: 1),
                         "oOV1jhJbdV3AddkcCg0AEA": NSNumber(value: 1)]),
-        Preset(id: "collisionSOS", category: "デバイス", title: "衝突事故検出SOS",
+        Preset(id: "collisionSOS", category: "デバイス", title: "衝突検出SOS",
                detail: "緊急SOSに衝突検出を出します。ハードウェア対応が別途必要です。",
                symbol: "car.fill", values: ["HCzWusHQwZDea6nNhaKndw": NSNumber(value: 1)]),
         Preset(id: "stageManager", category: "デバイス", title: "ステージマネージャ",
@@ -192,7 +192,7 @@ enum Presets {
                detail: "iPhoneでiPadアプリの互換タイプを許可します。",
                symbol: "ipad", values: ["9MZ5AdH43csAUajl/dU+IQ": [1, 2]]),
         // MARK: Intelligence
-        Preset(id: "ai", category: "インテリジェンス", title: "Apple Intelligence機能フラグ",
+        Preset(id: "ai", category: "インテリジェンス", title: "Apple Intelligence フラグ",
                detail: "生成モデル能力のフラグを立てます。使えるかどうかはハードウェア・地域・Appleのサービス次第です。",
                symbol: "sparkles", values: ["A62OafQ85EJAiiqKn4agtg": NSNumber(value: 1)]),
         Preset(id: "generative", category: "インテリジェンス", title: "生成モデルシステム",
@@ -201,10 +201,10 @@ enum Presets {
         Preset(id: "siriAIMode", category: "インテリジェンス", title: "Siri AIモード",
                detail: "ハードウェアを偽装せずSiriModeを2にします。実験的で、リソースのダウンロードは保証されません。",
                symbol: "waveform.circle.fill", values: ["a3n5T9sFtlyQ74NEp9ESxg": NSNumber(value: 2)], caution: true),
-        Preset(id: "regionUS", category: "インテリジェンス", title: "地域コードを米国（LL）に",
+        Preset(id: "regionUS", category: "インテリジェンス", title: "地域コード 米国（LL）",
                detail: "地域コードをLLに変更します。販売地域のサフィックスはそのままです。",
                symbol: "globe", values: ["h63QSdBCiT/z0WU6rdQv6Q": "LL"], caution: true),
-        Preset(id: "regionJP", category: "インテリジェンス", title: "地域コードを日本（J）に",
+        Preset(id: "regionJP", category: "インテリジェンス", title: "地域コード 日本（J）",
                detail: "地域コードをJに戻します。",
                symbol: "globe.asia.australia.fill", values: ["h63QSdBCiT/z0WU6rdQv6Q": "J"]),
         // MARK: Advanced
@@ -233,7 +233,7 @@ extension Preset {
         case "packIslandHomeBar": return "島とホームバーを表示"
         case "packCamera": return "カメラ設定＋HDR写真"
         case "packExperiment": return "内部機能などの実験用"
-        case "aodLowUpdate": return "ロック画面の更新を最小に"
+        case "aodLowUpdate": return "SE向け・更新を最小に"
         case "aod": return "ロック画面を常時点灯"
         case "aodFlipbook": return "AODウィジェットを有効化"
         case "aodFlipbookCount1": return "更新は最も少ない"

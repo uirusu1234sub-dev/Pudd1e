@@ -14,35 +14,35 @@ struct ToolsView: View {
         List {
             Section("探す") {
                 toolLink("ファイルブラウザ", "folder.fill", .blue,
-                         "Library / Media / Containers を読み取り専用で閲覧") { FileBrowserView() }
+                         "読み取り専用で閲覧") { FileBrowserView() }
                 toolLink("アプリとキャッシュ", "app.badge.fill", .indigo,
-                         "インストール済みアプリ一覧とキャッシュ整理") { AppsView() }
+                         "アプリ一覧とキャッシュ整理") { AppsView() }
             }
             Section("管理") {
                 toolLink("プロファイル", "person.crop.rectangle.stack.fill", .purple,
-                         "変更の組み合わせを保存・共有・読み込み") { ProfilesView() }
+                         "保存・共有・読み込み") { ProfilesView() }
                 toolLink("バックアップ", "clock.arrow.circlepath", .green,
-                         "適用前バックアップの一覧・復元・削除") { BackupsView() }
+                         "一覧・復元・削除") { BackupsView() }
                 toolLink("変更履歴", "list.bullet.clipboard.fill", .orange,
                          "適用・復元などの記録") { HistoryView() }
                 toolLink("変更の差分", "arrow.left.arrow.right", .teal,
-                         "予約中の変更を適用前に最終確認") { DiffView() }
+                         "適用前に最終確認") { DiffView() }
             }
             Section("端末") {
                 toolLink("デバイス情報", "iphone", .gray,
-                         "機種・OS・ストレージ・画面などの情報") { DeviceInfoView() }
+                         "機種・OS・ストレージ") { DeviceInfoView() }
                 toolLink("電池と熱", "battery.75percent", .green,
-                         "電池残量・充電状態・発熱状態をライブ表示") { BatteryView() }
+                         "残量・発熱をライブ表示") { BatteryView() }
                 toolLink("画面の更新を測る", "gauge.with.dots.needle.67percent", .blue,
                          "描画fpsの実測とフレーム時間") { FPSView() }
                 toolLink("状態チェック", "heart.text.square.fill", .pink,
-                         "いまの端末の状態を読み取り専用で確認") { HealthCheckView() }
+                         "読み取り専用で確認") { HealthCheckView() }
             }
             Section("作る") {
                 toolLink("壁紙とPosterBoard", "photo.on.rectangle.angled", .cyan,
-                         ".tendies の中身確認と壁紙画像メーカー") { WallpaperView() }
+                         "中身確認と壁紙メーカー") { WallpaperView() }
                 toolLink("アイコンメーカー", "app.gift.fill", .orange,
-                         "ガラス風アイコン画像を作って書き出し") { IconMakerView() }
+                         "アイコン画像を書き出し") { IconMakerView() }
             }
             Section("その他") {
                 NavigationLink(destination: AIGuideView()) {
@@ -51,9 +51,9 @@ struct ToolsView: View {
                              symbol: "sparkles", color: .purple)
                 }
                 toolLink("デーモン図鑑", "gearshape.2.fill", .gray,
-                         "止められる／止められないデーモンの解説") { DaemonsView() }
+                         "デーモンの解説") { DaemonsView() }
                 toolLink("診断と設定", "stethoscope", .red,
-                         "アクセス経路の切り替えと接続診断") { DiagnosticsView() }
+                         "経路切り替えと診断") { DiagnosticsView() }
                 toolLink("外観", "paintbrush.fill", .purple,
                          "アクセントカラー") { AppearanceView() }
                 toolLink("ログ", "terminal.fill", .black,
