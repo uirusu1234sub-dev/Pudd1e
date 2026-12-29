@@ -2,7 +2,7 @@
 
 道路の穴ぼこから、端末を掘り直す。
 
-iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。プリセット40件（パック8種、常時表示の低更新モード、Dynamic Island、Liquid Glass 低電力、充電上限、Apple Intelligence 機能フラグなど）、CacheExtra の全キー編集、プロファイル、ファイルブラウザ、キャッシュ整理、画面更新の実測まで、すべて iPhone 上だけで完結します。UI は日本語で、設定アプリのようなグループ化リストを基調に、背景はシステムのまま余計な装飾を排したデザインです。Liquid Glass は iOS 26 の公式 API（タブバー・ツールバー・検索欄の自動採用、タブバー下部アクセサリの適用バー、`.glassEffect()` / `GlassEffectContainer`、`.glass` / `.glassProminent` ボタンスタイル、タブバー最小化・iPadサイドバー適応）による本物のシステム素材で、カスタムの疑似ガラスは使っていません。設定項目とタブのアイコンは、SysAdminDoc/iOSIconPack（MIT）収録の iOS 27 既製アイコンを使用しています（自作描画はしていません）。すべてのアイコンは同じ大きさで、中心が枠の中心に一致するよう配置し、ライト／ダーク両方のアピアランスをアセットカタログに登録しています。タブバーは純正の Liquid Glass タブバー（浮遊するガラスのカプセル、選択タブのガラスピル、スクロール時の最小化、下部アクセサリ）です。UIパターンは GonzaloFuentes28/LiquidGlassCheatsheet（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装しています。
+iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。プリセット40件（パック8種、常時表示の低更新モード、Dynamic Island、Liquid Glass 低電力、充電上限、Apple Intelligence 機能フラグなど）、CacheExtra の全キー編集、プロファイル、ファイルブラウザ、キャッシュ整理、画面更新の実測まで、すべて iPhone 上だけで完結します。UI は日本語で、設定アプリのようなグループ化リストを基調に、背景はシステムのまま余計な装飾を排したデザインです。Liquid Glass は iOS 26 の公式 API（タブバー・ツールバー・検索欄の自動採用、タブバー下部アクセサリの適用バー、`.glassEffect()` / `GlassEffectContainer`、`.glass` / `.glassProminent` ボタンスタイル、タブバー最小化・iPadサイドバー適応）による本物のシステム素材で、カスタムの疑似ガラスは使っていません。設定項目とタブのアイコンは、Apple の SF Symbols（iOS 27 のシステムシンボル）そのものを使用しています（アプリのアイコンパック画像や自作描画は使っていません）。シンボルは Liquid Glass の角丸四角の中に配置し、すべてのアイコンは同じ大きさで、中心が枠の中心に一致するよう計算しています。配置の寸法は sparrowcode/SettingsIconGenerator（MIT）の iOS 27.1 設定アプリ実測値（プレート28pt・グリフ約17.4pt）を参考にし、シンボル名は Nirma/SFSymbol（MIT、SF Symbols 27.3 収録）と Rspoon3/SFSymbols（MIT）で確認しました。ライト／ダークはシステムモードに自動で追従します。タブバーは純正の Liquid Glass タブバー（浮遊するガラスのカプセル、選択タブのガラスピル、スクロール時の最小化、下部アクセサリ）です。UIパターンは GonzaloFuentes28/LiquidGlassCheatsheet（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装しています。
 
 ## 名前の由来
 
@@ -49,7 +49,7 @@ iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。
 
 ## クレジットとライセンス
 
-UI とアプリ本体は新規実装です。MobileGestalt へのアクセス層は [GestaltX](https://github.com/huami1314/GestaltX)（huamidev）の実装を参考に組み込んでいます。hotd0g は [lostfnm](https://github.com/lostfnm/hotd0g)、worse_query は forcequitOS / Taj C、キー対応表は MGKeys / Nugget を参照しました。Liquid Glass の設定項目とタブのアイコンは、SysAdminDoc/iOSIconPack（MIT）収録の iOS 27 既製アイコンを使用しています（自作描画はしていません）。すべてのアイコンは同じ大きさで、中心が枠の中心に一致するよう配置し、ライト／ダーク両方のアピアランスをアセットカタログに登録しています。タブバーは純正の Liquid Glass タブバー（浮遊するガラスのカプセル、選択タブのガラスピル、スクロール時の最小化、下部アクセサリ）です。UIパターンは [GonzaloFuentes28/LiquidGlassCheatsheet](https://github.com/GonzaloFuentes28/LiquidGlassCheatsheet)（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装し、設定行コンポーネントは [rryam/ErabiKit](https://github.com/rryam/ErabiKit)（MIT）を適応しています。
+UI とアプリ本体は新規実装です。MobileGestalt へのアクセス層は [GestaltX](https://github.com/huami1314/GestaltX)（huamidev）の実装を参考に組み込んでいます。hotd0g は [lostfnm](https://github.com/lostfnm/hotd0g)、worse_query は forcequitOS / Taj C、キー対応表は MGKeys / Nugget を参照しました。Liquid Glass の設定項目とタブのアイコンは、Apple の SF Symbols（iOS 27 のシステムシンボル）そのものを使用しています（アプリのアイコンパック画像や自作描画は使っていません）。シンボルは Liquid Glass の角丸四角の中に配置し、すべてのアイコンは同じ大きさで、中心が枠の中心に一致するよう計算しています。配置の寸法は sparrowcode/SettingsIconGenerator（MIT）の iOS 27.1 設定アプリ実測値（プレート28pt・グリフ約17.4pt）を参考にし、シンボル名は Nirma/SFSymbol（MIT、SF Symbols 27.3 収録）と Rspoon3/SFSymbols（MIT）で確認しました。ライト／ダークはシステムモードに自動で追従します。タブバーは純正の Liquid Glass タブバー（浮遊するガラスのカプセル、選択タブのガラスピル、スクロール時の最小化、下部アクセサリ）です。UIパターンは [GonzaloFuentes28/LiquidGlassCheatsheet](https://github.com/GonzaloFuentes28/LiquidGlassCheatsheet)（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装し、設定行コンポーネントは [rryam/ErabiKit](https://github.com/rryam/ErabiKit)（MIT）を適応しています。
 
 ライセンス：[GNU GPL v3](LICENSE)
 
@@ -63,10 +63,10 @@ UI とアプリ本体は新規実装です。MobileGestalt へのアクセス層
 
 ```json
 {
-  "version": "2.5.0",
-  "build": 5,
+  "version": "2.6.0",
+  "build": 6,
   "notes": "変更点",
-  "ipaURL": "https://…/poth0le-2.5.0.ipa",
+  "ipaURL": "https://…/poth0le-2.6.0.ipa",
   "releasedAt": "2027-01-05"
 }
 ```
@@ -74,6 +74,6 @@ UI とアプリ本体は新規実装です。MobileGestalt へのアクセス層
 
 ### GitHub候補の選定
 
-- 採用: SysAdminDoc/iOSIconPack（MIT、iOS 27既製アイコン）、rryam/ErabiKit（MIT、設定行）、GonzaloFuentes28/LiquidGlassCheatsheet（MIT、公式APIパターン）、sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT、公式APIパターン）。
+- 採用: Apple SF Symbols（iOS 27システムシンボルそのもの）、sparrowcode/SettingsIconGenerator（MIT、iOS 27.1設定アイコンの実測寸法を参考に適応）、Nirma/SFSymbol（MIT、SF Symbols 27.3のシンボル名確認）、Rspoon3/SFSymbols（MIT、同確認）、rryam/ErabiKit（MIT、設定行）、GonzaloFuentes28/LiquidGlassCheatsheet（MIT、公式APIパターン）、sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT、公式APIパターン）。
 - 配置の参考のみ（コード・アセット不使用）: zhrispineda/Settings-iOS（ライセンス未提示・private API使用のため流用不可）、dambertmunoz/dm-swift-swiftui-liquid-glass（公式APIのラッパー例として参考）。
-- 不採用: rguillen-dev/LiquidGlass（iOS 17/18向け疑似フォールバックとネイティブGlassEffectContainerの無効化があるため、公式API優先の原則に反する）、Saivion/SwiftPieces（MIT＋Commons Clauseで再配布制限がありGPL配布と両立しない）。
+- 不採用: SysAdminDoc/iOSIconPack（アプリのアイコンパック画像のため。設定アイコンはSF Symbolsそのものを使う方針に変更）、rguillen-dev/LiquidGlass（iOS 17/18向け疑似フォールバックとネイティブGlassEffectContainerの無効化があるため、公式API優先の原則に反する）、Saivion/SwiftPieces（MIT＋Commons Clauseで再配布制限がありGPL配布と両立しない）。

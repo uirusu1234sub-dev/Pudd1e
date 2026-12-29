@@ -20,77 +20,75 @@ struct Poth0leApp: App {
 
 // MARK: - Shared design pieces (Settings-style)
 
-/// Row icon: a ready-made iOS 27 system app icon (bundled asset,
-/// see Credits), never hand-drawn. Every icon is the same square
-/// size, centered in an identical square frame (alignment .center,
-/// no offset), so the center of the icon is the center of the
-/// frame and nothing overflows. Light/dark appearances are in the
-/// asset catalog and follow the system mode automatically.
-enum IconColor { case blue, brown, cyan, gray, green, indigo, orange, pink, purple, red, teal, yellow }
+/// Row icon: an SF Symbol itself (Apple's internal system symbol,
+/// the same glyphs shown in the SF Symbols app), centered in a
+/// Liquid Glass rounded square. No bundled app-icon pack, no
+/// hand-drawn artwork. Geometry follows the iOS 27.1 Settings
+/// measurements in sparrowcode/SettingsIconGenerator (MIT):
+/// a 28pt plate with a ~17.4pt glyph (glyph/plate = 0.62),
+/// scaled to DS.rowIcon so every row shares one size. The glyph
+/// frame is the same square for every icon, alignment .center,
+/// no offset, so the center of the symbol is the center of the
+/// plate and wide glyphs are optically scaled to stay inside.
+/// Light/dark follow the system: the glass material and the
+/// tint adapt automatically, the symbol stays white.
+enum IconColor {
+    case blue, brown, cyan, gray, green, indigo, orange, pink, purple, red, teal, yellow
+    var color: Color {
+        switch self {
+        case .blue: return .blue
+        case .brown: return .brown
+        case .cyan: return .cyan
+        case .gray: return .gray
+        case .green: return .green
+        case .indigo: return .indigo
+        case .orange: return .orange
+        case .pink: return .pink
+        case .purple: return .purple
+        case .red: return .red
+        case .teal: return .teal
+        case .yellow: return .yellow
+        }
+    }
+}
 
 struct RowIcon: View {
     let symbol: String
     var color: IconColor = .cyan
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = DS.rowIcon
     var body: some View {
-        Image(RowIcon.assetName(for: symbol))
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.62 * glyphScale, weight: .semibold))
+            .imageScale(.medium)
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(.white)
             .frame(width: size, height: size, alignment: .center)
-            .clipShape(RoundedRectangle(cornerRadius: size * DS.rowIconRadiusRatio,
-                                        style: .continuous))
+            .glassEffect(.regular.tint(color.color),
+                         in: RoundedRectangle(cornerRadius: size * DS.rowIconRadiusRatio,
+                                              style: .continuous))
             .frame(width: size, height: size, alignment: .center)
             .fixedSize()
             .accessibilityHidden(true)
     }
 
-    /// SF Symbol name (kept as the semantic key) -> bundled
-    /// ready-made iOS 27 icon asset.
-    static func assetName(for symbol: String) -> String {
-        let map: [String: String] = [
-            "leaf.fill": "fitness", "wand.and.stars": "appstore",
-            "sparkles": "podcasts", "sun.max.fill": "weather",
-            "heart.fill": "health", "capsule.fill": "messages",
-            "camera.aperture": "camera", "camera.fill": "camera",
-            "flask.fill": "books", "moon.zzz.fill": "clock",
-            "rectangle.stack.fill": "reminders", "number": "calculator",
-            "paintpalette.fill": "photos",
-            "sun.max.trianglebadge.exclamationmark.fill": "weather",
-            "drop.fill": "safari", "photo.fill": "photos",
-            "waveform": "voice_memos", "minus.rectangle.fill": "wallet",
-            "capsule.portrait.fill": "phone",
-            "rectangle.portrait.fill": "contacts",
-            "speaker.wave.2.fill": "music", "battery.75percent": "fitness",
-            "hand.tap.fill": "home", "button.programmable": "settings",
-            "car.fill": "maps", "rectangle.3.group.fill": "home",
-            "ipad": "tv", "brain.head.profile": "shazam",
-            "waveform.circle.fill": "shazam", "globe": "safari",
-            "globe.asia.australia.fill": "translate",
-            "wrench.and.screwdriver.fill": "settings",
-            "hammer.fill": "calculator", "shield.fill": "find_my",
-            "folder.fill": "files", "doc.fill": "notes",
-            "doc.text.fill": "notes", "app.badge.fill": "appstore",
-            "app.gift.fill": "appstore",
-            "person.crop.rectangle.stack.fill": "contacts",
-            "clock.arrow.circlepath": "clock",
-            "list.bullet.clipboard.fill": "reminders",
-            "arrow.left.arrow.right": "translate",
-            "arrow.clockwise": "clock", "iphone": "settings",
-            "gauge.with.dots.needle.67percent": "compass",
-            "heart.text.square.fill": "health",
-            "photo.on.rectangle.angled": "photos",
-            "gearshape.fill": "settings", "gearshape.2.fill": "settings",
-            "stethoscope": "health", "paintbrush.fill": "notes",
-            "terminal.fill": "calculator", "key.fill": "wallet",
-            "network": "compass", "star.fill": "appstore",
-            "checkmark.seal.fill": "reminders",
-            "exclamationmark.triangle.fill": "weather",
-            "info.circle.fill": "safari",
-            "books.vertical.fill": "books", "photo.stack.fill": "photos",
-            "shippingbox.fill": "files",
-        ]
-        return "ios27-" + (map[symbol] ?? "settings")
+    /// Optical corrections so wide SF Symbols stay inside the
+    /// plate at the shared glyph size (same idea as
+    /// SettingsIconGenerator's per-glyph scales, MIT).
+    private var glyphScale: CGFloat {
+        switch symbol {
+        case "capsule.fill", "rectangle.stack.fill", "waveform",
+             "battery.75percent", "car.fill", "speaker.wave.2.fill",
+             "rectangle.3.group.fill", "person.crop.rectangle.stack.fill",
+             "photo.on.rectangle.angled", "arrow.left.arrow.right",
+             "sun.max.trianglebadge.exclamationmark.fill":
+            return 0.82
+        case "key.fill", "house.fill":
+            return 0.9
+        case "gearshape.fill", "gearshape.2.fill":
+            return 1.05
+        default:
+            return 1
+        }
     }
 }
 
@@ -220,22 +218,6 @@ struct PresetToggleRow: View {
     }
 }
 
-/// Ready-made iOS 27 icon for the tab bar: fixed 25pt square,
-/// centered, identical for every tab.
-struct TabIcon: View {
-    let asset: String
-    init(_ asset: String) { self.asset = asset }
-    var body: some View {
-        Image(asset)
-            .renderingMode(.original)
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .frame(width: 25, height: 25, alignment: .center)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-    }
-}
-
 // MARK: - Main
 
 struct ContentView: View {
@@ -274,34 +256,34 @@ struct ContentView: View {
         // patterns from GonzaloFuentes28/LiquidGlassCheatsheet
         // (MIT) and sk1gl4a/LiquidGlass-SwiftUI-Showcase (MIT) are
         // implemented with the official APIs only. Tab icons are
-        // the same ready-made iOS 27 icons as the rows, all the
-        // same size and centered.
+        // SF Symbols (filled variants, as Apple uses in tab bars),
+        // rendered by the system at one size, centered.
         TabView(selection: $router.tab) {
             Tab(value: 0) {
                 NavigationStack { HomeView() }
             } label: {
-                Label { Text("ホーム") } icon: { TabIcon("ios27-home") }
+                Label("ホーム", systemImage: "house.fill")
             }
             Tab(value: 1) {
                 NavigationStack { PresetsView() }
             } label: {
-                Label { Text("プリセット") } icon: { TabIcon("ios27-reminders") }
+                Label("プリセット", systemImage: "slider.horizontal.3")
             }
             .badge(store.staged.count)
             Tab(value: 2) {
                 NavigationStack { FieldsView() }
             } label: {
-                Label { Text("キー編集") } icon: { TabIcon("ios27-wallet") }
+                Label("キー編集", systemImage: "key.fill")
             }
             Tab(value: 3) {
                 ToolsView()
             } label: {
-                Label { Text("ツール") } icon: { TabIcon("ios27-settings") }
+                Label("ツール", systemImage: "wrench.and.screwdriver.fill")
             }
             Tab(value: 4) {
                 NavigationStack { AboutView() }
             } label: {
-                Label { Text("情報") } icon: { TabIcon("ios27-compass") }
+                Label("情報", systemImage: "info.circle.fill")
             }
             .badge(updates.available == nil ? 0 : 1)
         }
@@ -808,7 +790,7 @@ struct AboutView: View {
         List {
             Section {
                 VStack(spacing: 6) {
-                    Image(systemName: "circle.dashed.inset.filled")
+                    Image(systemName: "circle.dashed.inset.fill")
                         .font(.system(size: 34))
                         .foregroundStyle(Color.accentColor)
                         .frame(width: DS.emblem, height: DS.emblem)
@@ -861,7 +843,7 @@ struct AboutView: View {
                 HStack(spacing: 8) {
                     Text("クレジット").frame(maxWidth: .infinity, alignment: .leading)
                     InfoButton(title: "クレジット",
-                               message: "UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目のアイコンは、SysAdminDoc/iOSIconPack（MIT）収録のiOS 27既製アイコンを使用しています。Appleおよび各アイコンの権利は、それぞれの権利者に帰属します。")
+                               message: "UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目とタブのアイコンは、AppleのSF Symbols（iOS 27のシステムシンボル）そのものを使用しています。配置の寸法は、sparrowcode/SettingsIconGenerator（MIT）のiOS 27.1設定アプリ実測値を参考にしています。シンボル名の確認には、Nirma/SFSymbol（MIT、SF Symbols 27.3収録）およびRspoon3/SFSymbols（MIT）を参照しました。")
                 }
                 SettingsValueRow(title: "バージョン", symbol: "info.circle.fill", color: .gray, value: version)
                 SettingsValueRow(title: "ライセンス", symbol: "doc.text.fill", color: .gray, value: "GNU GPL v3")

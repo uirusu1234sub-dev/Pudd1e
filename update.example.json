@@ -1,7 +1,7 @@
 {
-  "version": "2.5.0",
-  "build": 5,
+  "version": "2.6.0",
+  "build": 6,
   "notes": "変更点をここに書きます。",
-  "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/poth0le-releases/main/poth0le-2.5.0.ipa",
+  "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/poth0le-releases/main/poth0le-2.6.0.ipa",
   "releasedAt": "2027-01-05"
 }
