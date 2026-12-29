@@ -32,11 +32,11 @@ struct FileBrowserView: View {
                     }
                 }
             } footer: {
-                Text("読み取り専用です。")
+                Text(L("読み取り専用です。"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("ファイルブラウザ")
+        .navigationTitle(L("ファイルブラウザ"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -58,13 +58,13 @@ struct DirectoryView: View {
         List {
             Section {
                 if loading {
-                    HStack(spacing: DS.rowSpacing) { ProgressView(); Text("読み込み中…").foregroundStyle(.secondary) }
+                    HStack(spacing: DS.rowSpacing) { ProgressView(); Text(L("読み込み中…")).foregroundStyle(.secondary) }
                 }
                 if let errorText {
                     Label(errorText, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote).foregroundStyle(.orange)
                     Button { retry() } label: {
-                        Label("再試行", systemImage: "arrow.clockwise")
+                        Label(L("再試行"), systemImage: "arrow.clockwise")
                     }
                 }
                 ForEach(shown) { entry in
@@ -80,9 +80,9 @@ struct DirectoryView: View {
                 }
                 if !loading && shown.isEmpty && errorText == nil {
                     ContentUnavailableView(
-                        query.isEmpty ? "空のフォルダです" : "見つかりません",
+                        query.isEmpty ? L("空のフォルダです") : L("見つかりません"),
                         systemImage: query.isEmpty ? "folder" : "magnifyingglass",
-                        description: Text(query.isEmpty ? "項目はありません。" : "検索条件を変更してください。"))
+                        description: Text(query.isEmpty ? L("項目はありません。") : L("検索条件を変更してください。")))
                         .listRowBackground(Color.clear)
                 }
             } header: {
@@ -92,7 +92,7 @@ struct DirectoryView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle(title)
-        .searchable(text: $query, prompt: "名前で検索")
+        .searchable(text: $query, prompt: L("名前で検索"))
         .onAppear(perform: load)
     }
 
@@ -101,7 +101,7 @@ struct DirectoryView: View {
             RowIcon(symbol: symbol, color: color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name).lineLimit(1)
-                Text(entry.isDirectory ? "フォルダ"
+                Text(entry.isDirectory ? L("フォルダ")
                      : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file)
                        + (entry.modified.map { " · " + $0.formatted(date: .abbreviated, time: .omitted) } ?? ""))
                     .font(.footnote).foregroundStyle(.secondary)
@@ -125,7 +125,7 @@ struct DirectoryView: View {
                 await MainActor.run { entries = result; loading = false }
             } catch {
                 await MainActor.run {
-                    errorText = "開けませんでした。" + error.localizedDescription
+                    errorText = L("開けませんでした。") + error.localizedDescription
                     loading = false
                 }
             }
@@ -136,19 +136,19 @@ struct DirectoryView: View {
 struct FilePreviewView: View {
     @EnvironmentObject var store: Store
     let entry: FileEntry
-    @State private var text = "読み込み中…"
+    @State private var text = L("読み込み中…")
 
     var body: some View {
         List {
             Section {
-                LabeledContent("パス") {
+                LabeledContent(L("パス")) {
                     Text(entry.path).font(.system(.caption, design: .monospaced))
                         .multilineTextAlignment(.trailing)
                 }
-                LabeledContent("サイズ",
+                LabeledContent(L("サイズ"),
                                value: ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
             }
-            Section("内容") {
+            Section(L("内容")) {
                 Text(text).font(.system(.caption, design: .monospaced))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
@@ -163,7 +163,7 @@ struct FilePreviewView: View {
             Task.detached(priority: .userInitiated) {
                 let result: String
                 do { result = try store.previewFile(path) }
-                catch { result = "読めませんでした。" + error.localizedDescription }
+                catch { result = L("読めませんでした。") + error.localizedDescription }
                 await MainActor.run { text = result }
             }
         }
@@ -193,7 +193,7 @@ struct AppsView: View {
                 if loading {
                     HStack(spacing: DS.rowSpacing) {
                         ProgressView()
-                        Text("アプリ一覧を取得中…（最大15秒ほど）").foregroundStyle(.secondary)
+                        Text(L("アプリ一覧を取得中…（最大15秒ほど）")).foregroundStyle(.secondary)
                     }
                 }
                 if let message {
@@ -202,11 +202,11 @@ struct AppsView: View {
                 }
                 if !loading && shown.isEmpty {
                     ContentUnavailableView(
-                        query.isEmpty ? "アプリが見つかりません" : "見つかりません",
+                        query.isEmpty ? L("アプリが見つかりません") : L("見つかりません"),
                         systemImage: "app.badge",
                         description: Text(query.isEmpty
-                            ? "一覧を取得できませんでした。"
-                            : "検索条件を変更してください。"))
+                            ? L("一覧を取得できませんでした。")
+                            : L("検索条件を変更してください。")))
                         .listRowBackground(Color.clear)
                 }
                 ForEach(shown) { app in
@@ -217,7 +217,7 @@ struct AppsView: View {
                                 .foregroundStyle(.secondary).lineLimit(1)
                                 .truncationMode(.middle)
                             if let size = sizes[app.identifier] {
-                                Text("キャッシュ約 \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))")
+                                Text(L("キャッシュ約 \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"))
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                         }
@@ -225,15 +225,15 @@ struct AppsView: View {
                         .layoutPriority(1)
                         Menu {
                             Button { store.openApp(app.identifier) } label: {
-                                Label("開く", systemImage: "arrow.up.forward.app")
+                                Label(L("開く"), systemImage: "arrow.up.forward.app")
                             }
                             Button {
                                 store.cacheSize(for: app) { sizes[app.identifier] = $0 }
                             } label: {
-                                Label("容量を測る", systemImage: "gauge")
+                                Label(L("容量を測る"), systemImage: "gauge")
                             }
                             Button(role: .destructive) { confirmClean = app } label: {
-                                Label("キャッシュを空にする", systemImage: "trash")
+                                Label(L("キャッシュを空にする"), systemImage: "trash")
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle")
@@ -242,31 +242,31 @@ struct AppsView: View {
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
-                        .accessibilityLabel("\(app.name)の操作")
+                        .accessibilityLabel(L("\(app.name)の操作"))
                     }
                 }
             } footer: {
-                Text("Cachesとtmpのみを削除します。")
+                Text(L("Cachesとtmpのみを削除します。"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("アプリとキャッシュ")
+        .navigationTitle(L("アプリとキャッシュ"))
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, prompt: "アプリを検索")
+        .searchable(text: $query, prompt: L("アプリを検索"))
         .onAppear(perform: load)
-        .confirmationDialog("キャッシュを削除しますか？",
+        .confirmationDialog(L("キャッシュを削除しますか？"),
                             isPresented: Binding(get: { confirmClean != nil },
                                                  set: { if !$0 { confirmClean = nil } }),
                             titleVisibility: .visible) {
-            Button("空にする", role: .destructive) {
+            Button(L("空にする"), role: .destructive) {
                 if let app = confirmClean {
                     store.cleanCache(for: app) { message = $0; sizes[app.identifier] = 0 }
                 }
                 confirmClean = nil
             }
-            Button("キャンセル", role: .cancel) { confirmClean = nil }
+            Button(L("キャンセル"), role: .cancel) { confirmClean = nil }
         } message: {
-            Text("\(confirmClean?.name ?? "") の Library/Caches と tmp のみを削除します。")
+            Text(L("\(confirmClean?.name ?? "") の Library/Caches と tmp のみを削除します。"))
         }
     }
 
@@ -296,7 +296,7 @@ struct WallpaperView: View {
         List {
             Section {
                 Button { importing = true } label: {
-                    Label("パッケージを選ぶ", systemImage: "shippingbox.fill")
+                    Label(L("パッケージを選ぶ"), systemImage: "shippingbox.fill")
                 }
                 if !packageName.isEmpty {
                     Text(packageName).font(.subheadline.bold())
@@ -305,17 +305,17 @@ struct WallpaperView: View {
                     }
                 }
             } header: {
-                Text(".tendies / .batter を調べる")
+                Text(L(".tendies / .batter を調べる"))
             } footer: {
-                Text("直接インストールは27.3未対応です。")
+                Text(L("直接インストールは27.3未対応です。"))
             }
 
             Section {
                 PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label("写真を選ぶ", systemImage: "photo.fill")
+                    Label(L("写真を選ぶ"), systemImage: "photo.fill")
                 }
                 HStack {
-                    Text("暗さ").fixedSize()
+                    Text(L("暗さ")).fixedSize()
                     Slider(value: $dimAmount, in: 0.1...0.9)
                     Text("\(Int(dimAmount * 100))%").monospacedDigit()
                         .foregroundStyle(.secondary).fixedSize()
@@ -326,26 +326,26 @@ struct WallpaperView: View {
                         .listRowInsets(EdgeInsets())
                     if let wallpaperURL {
                         ShareLink(item: wallpaperURL) {
-                            Label("書き出す", systemImage: "square.and.arrow.up")
+                            Label(L("書き出す"), systemImage: "square.and.arrow.up")
                         }
                     }
                 }
             } header: {
-                Text("常時表示向け・暗い壁紙メーカー")
+                Text(L("常時表示向け・暗い壁紙メーカー"))
             } footer: {
-                Text("暗い壁紙画像を書き出します。")
+                Text(L("暗い壁紙画像を書き出します。"))
             }
 
             Section {
                 NavigationLink(destination: DirectoryView(
-                    path: "/private/var/mobile/Containers/Data/Application", title: "アプリ領域")) {
-                    RowLabel(title: "PosterBoard等のアプリ領域を見る",
+                    path: "/private/var/mobile/Containers/Data/Application", title: L("アプリ領域"))) {
+                    RowLabel(title: L("PosterBoard等のアプリ領域を見る"),
                              symbol: "folder.fill", color: .blue)
                 }
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("壁紙とPosterBoard")
+        .navigationTitle(L("壁紙とPosterBoard"))
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.zip, .data]) { result in
             if case .success(let url) = result, url.startAccessingSecurityScopedResource() {
@@ -399,7 +399,7 @@ struct WallpaperView: View {
     /// Lists entries of a zip-based package (.tendies / .batter) without extracting.
     static func inspectZip(_ url: URL) -> [String] {
         guard let data = try? Data(contentsOf: url), data.count > 22 else {
-            return ["読めませんでした。"]
+            return [L("読めませんでした。")]
         }
         let bytes = [UInt8](data)
         func u16(_ i: Int) -> Int { Int(bytes[i]) | Int(bytes[i + 1]) << 8 }
@@ -413,10 +413,10 @@ struct WallpaperView: View {
             }
             i -= 1
         }
-        guard eocd >= 0 else { return ["ZIP形式ではありませんでした。"] }
+        guard eocd >= 0 else { return [L("ZIP形式ではありませんでした。")] }
         let count = u16(eocd + 10)
         var offset = u32(eocd + 16)
-        var lines: [String] = ["エントリー \(count) 件"]
+        var lines: [String] = [L("エントリー \(count) 件")]
         for _ in 0..<count {
             guard offset + 46 <= bytes.count,
                   bytes[offset] == 0x50, bytes[offset + 1] == 0x4B,
@@ -428,12 +428,12 @@ struct WallpaperView: View {
             let nameStart = offset + 46
             guard nameStart + nameLen <= bytes.count else { break }
             let name = String(bytes: bytes[nameStart..<(nameStart + nameLen)], encoding: .utf8) ?? "?"
-            lines.append("\(name)  (\(size) バイト)")
+            lines.append(L("\(name)  (\(size) バイト)"))
             offset = nameStart + nameLen + extraLen + commentLen
-            if lines.count > 80 { lines.append("…以下省略"); break }
+            if lines.count > 80 { lines.append(L("…以下省略")); break }
         }
         let hasDescriptor = lines.contains { $0.contains("Descriptor") }
-        lines.append(hasDescriptor ? "PosterBoard用Descriptorが見つかりました。" : "Descriptorが見つかりません。PosterBoard用パッケージではない可能性があります。")
+        lines.append(hasDescriptor ? L("PosterBoard用Descriptorが見つかりました。") : L("Descriptorが見つかりません。PosterBoard用パッケージではない可能性があります。"))
         return lines
     }
 
@@ -447,7 +447,7 @@ struct IconMakerView: View {
     @State private var style = 0
     @State private var rendered: UIImage?
     @State private var iconURL: URL?
-    private let styles = ["ガラスのフレーム", "オーロラ", "モノクロ", "ネオン"]
+    private let styles = [L("ガラスのフレーム"), L("オーロラ"), L("モノクロ"), L("ネオン")]
 
     private func rerender() {
         guard let source else { rendered = nil; iconURL = nil; return }
@@ -465,9 +465,9 @@ struct IconMakerView: View {
         List {
             Section {
                 PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label("写真を選ぶ", systemImage: "photo.fill")
+                    Label(L("写真を選ぶ"), systemImage: "photo.fill")
                 }
-                Picker("スタイル", selection: $style) {
+                Picker(L("スタイル"), selection: $style) {
                     ForEach(styles.indices, id: \.self) { Text(styles[$0]).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -479,16 +479,16 @@ struct IconMakerView: View {
                         .listRowBackground(Color.clear)
                     if let iconURL {
                         ShareLink(item: iconURL) {
-                            Label("書き出す", systemImage: "square.and.arrow.up")
+                            Label(L("書き出す"), systemImage: "square.and.arrow.up")
                         }
                     }
                 }
             } footer: {
-                Text("1024×1024で書き出します。")
+                Text(L("1024×1024で書き出します。"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("アイコン作成")
+        .navigationTitle(L("アイコン作成"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: photoItem) { _, item in
             guard let item else { return }

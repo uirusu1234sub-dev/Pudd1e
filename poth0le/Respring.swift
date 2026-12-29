@@ -27,10 +27,10 @@ struct NeoSpringView: View {
             #endif
             VStack(spacing: 18) {
                 if !timedOut { ProgressView().tint(.white).controlSize(.large) }
-                Text(timedOut ? "リスプリングが完了しませんでした" : "SpringBoardを再起動しています…").font(.headline)
-                Text(timedOut ? "このOSでは実行できない場合があります。画面を閉じて、必要に応じて端末を再起動してください。" : "一時的にロック画面へ戻る場合があります。")
+                Text(timedOut ? L("リスプリングが完了しませんでした") : L("SpringBoardを再起動しています…")).font(.headline)
+                Text(timedOut ? L("このOSでは実行できない場合があります。画面を閉じて、必要に応じて端末を再起動してください。") : L("一時的にロック画面へ戻る場合があります。"))
                     .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.65))
-                Button(timedOut ? "閉じる" : "キャンセル") { running = false; dismiss() }
+                Button(timedOut ? L("閉じる") : L("キャンセル")) { running = false; dismiss() }
                     .buttonStyle(.bordered).tint(.white).padding(.top, 8)
             }.foregroundStyle(.white).padding(32).frame(maxWidth: 440)
         }
@@ -193,17 +193,17 @@ struct RespringActionRow: View {
     @State private var showing = false
 
     var body: some View {
-        SettingsActionRow(title: "リスプリング",
-                          detail: "SpringBoardを再起動します",
+        SettingsActionRow(title: L("リスプリング"),
+                          detail: L("SpringBoardを再起動します"),
                           symbol: "arrow.triangle.2.circlepath",
                           color: .orange) { confirming = true }
-            .confirmationDialog("リスプリングしますか？",
+            .confirmationDialog(L("リスプリングしますか？"),
                                 isPresented: $confirming,
                                 titleVisibility: .visible) {
-                Button("リスプリング") { showing = true }
-                Button("キャンセル", role: .cancel) {}
+                Button(L("リスプリング")) { showing = true }
+                Button(L("キャンセル"), role: .cancel) {}
             } message: {
-                Text("SpringBoardを再起動します。一時的にロック画面へ戻る場合があります。変更が反映されない場合は、端末を再起動してください。")
+                Text(L("SpringBoardを再起動します。一時的にロック画面へ戻る場合があります。変更が反映されない場合は、端末を再起動してください。"))
             }
             .fullScreenCover(isPresented: $showing) {
                 NeoSpringView()

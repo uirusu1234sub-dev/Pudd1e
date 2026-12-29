@@ -105,43 +105,43 @@ struct AppEntry: Identifiable {
 
 enum KnownKeys {
     static let names: [String: String] = [
-        "2OOJf1VhaM7NxfRok3HbWQ": "常時表示（AOD）",
-        "j8/Omm6s1lsmTDFsXjsBfA": "常時表示（AOD）補助",
-        "aoJSd/MXk7M40NgXTM6x+g": "AODフリップブック",
-        "qqrspu7CpuPdZwSDxNY+Fg": "フリップブック件数",
+        "2OOJf1VhaM7NxfRok3HbWQ": L("常時表示（AOD）"),
+        "j8/Omm6s1lsmTDFsXjsBfA": L("常時表示（AOD）補助"),
+        "aoJSd/MXk7M40NgXTM6x+g": L("AODフリップブック"),
+        "qqrspu7CpuPdZwSDxNY+Fg": L("フリップブック件数"),
         "ykpu7qyhqFweVMKtxNylWA": "AOD Vibrancy",
-        "7brdL5xrEUWnlF9C0kdg5A": "高輝度AOD",
+        "7brdL5xrEUWnlF9C0kdg5A": L("高輝度AOD"),
         "YlEtTtHlNesRBMal1CqRaA": "Dynamic Island",
-        "SAGvsp6O6kAQ4fEfDJpC4Q": "Liquid Glass低電力",
-        "UIParallaxCapability": "壁紙の視差効果",
-        "a1r7npIrhXsZ7SmKRKC1eA": "HDR写真表示",
-        "6IejgN+1Fmu5/QrZFOIeNw": "PWM調光フラグ",
-        "QHxt+hGLaBPbQJbXiUJX3w": "起動・終了音",
-        "37NVydb//GP/GrhuTN+exg": "充電上限",
-        "yZf3GTRMGTuwSV/lD7Cagw": "タップしてスリープ解除",
-        "cT44WE1EohiwRzhsZ8xEsw": "アクションボタン",
-        "CwvKxM2cEogD3p+HYgaW0Q": "カメラコントロール",
-        "oOV1jhJbdV3AddkcCg0AEA": "カメラコントロール補助",
-        "HCzWusHQwZDea6nNhaKndw": "衝突事故検出SOS",
-        "qeaj75wk3HF4DwQ8qbIi7g": "ステージマネージャ",
-        "9MZ5AdH43csAUajl/dU+IQ": "iPadアプリ互換タイプ",
-        "A62OafQ85EJAiiqKn4agtg": "Apple Intelligence機能フラグ",
-        "I3lidq+FVH2CeOi/ARa0tg": "生成モデルシステム",
-        "a3n5T9sFtlyQ74NEp9ESxg": "Siri AIモード",
-        "h63QSdBCiT/z0WU6rdQv6Q": "地域コード",
-        "EqrsVvjcYDdxHBiQmGhAWw": "Apple内部機能",
+        "SAGvsp6O6kAQ4fEfDJpC4Q": L("Liquid Glass低電力"),
+        "UIParallaxCapability": L("壁紙の視差効果"),
+        "a1r7npIrhXsZ7SmKRKC1eA": L("HDR写真表示"),
+        "6IejgN+1Fmu5/QrZFOIeNw": L("PWM調光フラグ"),
+        "QHxt+hGLaBPbQJbXiUJX3w": L("起動・終了音"),
+        "37NVydb//GP/GrhuTN+exg": L("充電上限"),
+        "yZf3GTRMGTuwSV/lD7Cagw": L("タップしてスリープ解除"),
+        "cT44WE1EohiwRzhsZ8xEsw": L("アクションボタン"),
+        "CwvKxM2cEogD3p+HYgaW0Q": L("カメラコントロール"),
+        "oOV1jhJbdV3AddkcCg0AEA": L("カメラコントロール補助"),
+        "HCzWusHQwZDea6nNhaKndw": L("衝突事故検出SOS"),
+        "qeaj75wk3HF4DwQ8qbIi7g": L("ステージマネージャ"),
+        "9MZ5AdH43csAUajl/dU+IQ": L("iPadアプリ互換タイプ"),
+        "A62OafQ85EJAiiqKn4agtg": L("Apple Intelligence機能フラグ"),
+        "I3lidq+FVH2CeOi/ARa0tg": L("生成モデルシステム"),
+        "a3n5T9sFtlyQ74NEp9ESxg": L("Siri AIモード"),
+        "h63QSdBCiT/z0WU6rdQv6Q": L("地域コード"),
+        "EqrsVvjcYDdxHBiQmGhAWw": L("Apple内部機能"),
         "LBJfwOEzExRxzlAnSuI7eg": "InternalBuild",
         "XYlJKKkj2hztRP1NWWnhlw": "Security Research Device",
-        "oPeik/9e8lQWMszEjbPzng": "ArtworkTraits（外観・サブタイプ）",
-        "h9jDsbgj7xIVeIQ8S3/X3Q": "ProductType（機種）",
-        "97JDvERpVwO+GHtthIh7hA": "規制モデル番号",
-        "Z/dqyWS6OZTRy10UcmUAhw": "機種名",
-        "bbtR9jQx50Fv5Af/affNtA": "機種名（補助）",
-        "oYicEKzVTz4/CxxE05pEgQ": "ボードID",
-        "5pYKlGnYYBzGvAlIU8RjEQ": "CPU名",
-        "yK+xavymRGZ3xWc1tb8XDg": "販売地域サフィックス",
-        "+1TeoctsaQC55zwHZ6MESg": "オーディオ構成",
-        "+3Uf0Pm5F8Xy7Onyvko0vA": "デバイス区分",
+        "oPeik/9e8lQWMszEjbPzng": L("ArtworkTraits（外観・サブタイプ）"),
+        "h9jDsbgj7xIVeIQ8S3/X3Q": L("ProductType（機種）"),
+        "97JDvERpVwO+GHtthIh7hA": L("規制モデル番号"),
+        "Z/dqyWS6OZTRy10UcmUAhw": L("機種名"),
+        "bbtR9jQx50Fv5Af/affNtA": L("機種名（補助）"),
+        "oYicEKzVTz4/CxxE05pEgQ": L("ボードID"),
+        "5pYKlGnYYBzGvAlIU8RjEQ": L("CPU名"),
+        "yK+xavymRGZ3xWc1tb8XDg": L("販売地域サフィックス"),
+        "+1TeoctsaQC55zwHZ6MESg": L("オーディオ構成"),
+        "+3Uf0Pm5F8Xy7Onyvko0vA": L("デバイス区分"),
     ]
 }
 
@@ -208,13 +208,13 @@ extension Store {
                     self.loaded = true
                     self.staged.removeAll()
                     self.busy = false
-                    self.offerRespring("戻しました", "リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。")
-                    self.recordHistory(title: "復元", detail: name)
+                    self.offerRespring(L("戻しました"), L("リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。"))
+                    self.recordHistory(title: L("復元"), detail: name)
                 }
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.show("戻せませんでした", error.localizedDescription)
+                    self.show(L("戻せませんでした"), error.localizedDescription)
                 }
             }
         }
@@ -236,7 +236,7 @@ extension Store {
                     guard (try? PropertyListSerialization.propertyList(
                         from: data, options: [], format: nil)) is [String: Any] else {
                         throw NSError(domain: "poth0le", code: -9, userInfo: [
-                            NSLocalizedDescriptionKey: "現在のMobileGestaltが読み取れなかったため、バックアップを作成していません。"])
+                            NSLocalizedDescriptionKey: L("現在のMobileGestaltが読み取れなかったため、バックアップを作成していません。")])
                     }
                     let dir = Self.backupsDirectory
                     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -249,14 +249,14 @@ extension Store {
                 await MainActor.run {
                     self.busy = false
                     self.refreshBackups()
-                    self.recordHistory(title: "バックアップ作成", detail: name)
-                    self.show("バックアップを作成しました",
-                              "現在のMobileGestaltを保存しました。「ツール」＞「バックアップ」から復元や書き出しができます。")
+                    self.recordHistory(title: L("バックアップ作成"), detail: name)
+                    self.show(L("バックアップを作成しました"),
+                              L("現在のMobileGestaltを保存しました。「ツール」＞「バックアップ」から復元や書き出しができます。"))
                 }
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.show("バックアップを作成できませんでした", error.localizedDescription)
+                    self.show(L("バックアップを作成できませんでした"), error.localizedDescription)
                 }
             }
         }
@@ -269,7 +269,7 @@ extension Store {
     func deleteBackup(named name: String) {
         try? FileManager.default.removeItem(at: Self.backupsDirectory.appendingPathComponent(name))
         refreshBackups()
-        recordHistory(title: "バックアップ削除", detail: name)
+        recordHistory(title: L("バックアップ削除"), detail: name)
     }
 
     nonisolated func readRootPublic() throws -> [String: Any] {
@@ -277,7 +277,7 @@ extension Store {
             let data = try Data(contentsOf: URL(fileURLWithPath: Self.devicePath))
             guard let root = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
                 throw NSError(domain: "poth0le", code: -8, userInfo: [
-                    NSLocalizedDescriptionKey: "MobileGestalt plistが読み取れませんでした。"])
+                    NSLocalizedDescriptionKey: L("MobileGestalt plistが読み取れませんでした。")])
             }
             return root
         }
@@ -299,21 +299,21 @@ extension Store {
             }
         }
         guard !values.isEmpty else {
-            show("保存できません", "先に変更を予約してください。")
+            show(L("保存できません"), L("先に変更を予約してください。"))
             return
         }
         profiles.insert(Profile(name: name, date: Date(), values: values), at: 0)
         saveJSON(profiles, to: profilesURL)
-        recordHistory(title: "プロファイル保存", detail: "\(name)（\(values.count) 件）")
-        show("保存しました", "プロファイル「\(name)」")
+        recordHistory(title: L("プロファイル保存"), detail: L("\(name)（\(values.count) 件）"))
+        show(L("保存しました"), L("プロファイル「\(name)」"))
     }
 
     func applyProfile(_ profile: Profile) {
         for (key, value) in profile.values {
             if let any = value.anyValue { staged[key] = .set(any) } else { staged[key] = .remove }
         }
-        appendLog("プロファイルを予約：" + profile.name)
-        recordHistory(title: "プロファイル予約", detail: profile.name)
+        appendLog(L("プロファイルを予約：") + profile.name)
+        recordHistory(title: L("プロファイル予約"), detail: profile.name)
     }
 
     func deleteProfile(_ profile: Profile) {
@@ -337,10 +337,10 @@ extension Store {
             profile.date = Date()
             profiles.insert(profile, at: 0)
             saveJSON(profiles, to: profilesURL)
-            recordHistory(title: "プロファイル読み込み", detail: profile.name)
-            show("読み込みました", "プロファイル「\(profile.name)」")
+            recordHistory(title: L("プロファイル読み込み"), detail: profile.name)
+            show(L("読み込みました"), L("プロファイル「\(profile.name)」"))
         } catch {
-            show("読み込めませんでした", "poth0leのプロファイルJSONか確認してください。")
+            show(L("読み込めませんでした"), L("poth0leのプロファイルJSONか確認してください。"))
         }
     }
 
@@ -352,10 +352,10 @@ extension Store {
 
     func diagnosticsText() -> String {
         var lines: [String] = []
-        lines.append("経路：" + GXCustomizationAccess.accessRouteName(forValue: accessRoute))
-        lines.append("hotd0g対応：" + (GXHotd0gAccess.supported() ? "はい" : "いいえ"))
-        lines.append("hotd0g接続：" + (GXHotd0gAccess.available() ? "OK" : "未接続"))
-        lines.append("バックエンド：" + GXHotd0gAccess.backendTag())
+        lines.append(L("経路：") + GXCustomizationAccess.accessRouteName(forValue: accessRoute))
+        lines.append(L("hotd0g対応：") + (GXHotd0gAccess.supported() ? L("はい") : L("いいえ")))
+        lines.append(L("hotd0g接続：") + (GXHotd0gAccess.available() ? "OK" : L("未接続")))
+        lines.append(L("バックエンド：") + GXHotd0gAccess.backendTag())
         for (k, v) in GXHotd0gAccess.diagnostics().sorted(by: { $0.key < $1.key }) {
             lines.append("\(k)：\(v)")
         }
@@ -385,12 +385,12 @@ extension Store {
         let dir = (path as NSString).deletingLastPathComponent
         return try withAccessPath(dir) {
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
-            if data.count > 512_000 { return "（\(data.count) バイトのためプレビュー省略）" }
+            if data.count > 512_000 { return L("（\(data.count) バイトのためプレビュー省略）") }
             if let obj = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) {
                 return String(describing: obj)
             }
             if let text = String(data: data, encoding: .utf8) { return text }
-            return "（バイナリファイル \(data.count) バイト）"
+            return L("（バイナリファイル \(data.count) バイト）")
         }
     }
 
@@ -424,7 +424,7 @@ extension Store {
             do {
                 guard let container = GXCustomizationAccess.launchContainer(for: app.identifier) else {
                     throw NSError(domain: "poth0le", code: -9, userInfo: [
-                        NSLocalizedDescriptionKey: "アプリのデータ領域が見つかりませんでした。"])
+                        NSLocalizedDescriptionKey: L("アプリのデータ領域が見つかりませんでした。")])
                 }
                 var freed: Int64 = 0
                 for sub in ["Library/Caches", "tmp"] {
@@ -438,12 +438,12 @@ extension Store {
                         return size
                     }
                 }
-                result = "\(app.name) のキャッシュを削除しました（約 \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file))）。"
+                result = L("\(app.name) のキャッシュを削除しました（約 \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file))）。")
             } catch {
-                result = "キャッシュを削除できませんでした。" + error.localizedDescription
+                result = L("キャッシュを削除できませんでした。") + error.localizedDescription
             }
             await MainActor.run {
-                self.recordHistory(title: "キャッシュ整理", detail: app.name)
+                self.recordHistory(title: L("キャッシュ整理"), detail: app.name)
                 completion(result)
             }
         }

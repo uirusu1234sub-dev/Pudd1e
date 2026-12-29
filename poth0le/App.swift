@@ -120,12 +120,12 @@ struct RowLabel: View {
 /// Stable, system-palette color for a preset category / tool group.
 func categoryColor(_ category: String) -> IconColor {
     switch category {
-    case "パック": return .indigo
-    case "常時表示": return .purple
-    case "ディスプレイ": return .blue
-    case "デバイス": return .gray
-    case "インテリジェンス": return .pink
-    case "上級者向け": return .red
+    case L("パック"): return .indigo
+    case L("常時表示"): return .purple
+    case L("ディスプレイ"): return .blue
+    case L("デバイス"): return .gray
+    case L("インテリジェンス"): return .pink
+    case L("上級者向け"): return .red
     default: return .cyan
     }
 }
@@ -150,7 +150,7 @@ struct InfoButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(title)の説明")
+        .accessibilityLabel(L("\(title)の説明"))
         .sheet(isPresented: $showing) {
             NavigationStack {
                 List {
@@ -162,16 +162,16 @@ struct InfoButton: View {
                             .fixedSize(horizontal: false, vertical: true)
                     } footer: {
                         if caution {
-                            Text("適用後はリスプリングしてください。反映されない場合は端末を再起動し、合わなければオフに戻して適用してください。")
+                            Text(L("適用後はリスプリングしてください。反映されない場合は端末を再起動し、合わなければオフに戻して適用してください。"))
                         }
                     }
                 }
                 .listStyle(.insetGrouped)
-                .navigationTitle("説明")
+                .navigationTitle(L("説明"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("閉じる") { showing = false }
+                        Button(L("閉じる")) { showing = false }
                     }
                 }
             }
@@ -247,12 +247,12 @@ struct ContentView: View {
                    get: { store.message != nil || store.respringPromptMessage != nil },
                    set: { if !$0 { store.message = nil; store.respringPromptMessage = nil; store.respringPromptTitle = nil } })) {
             if store.respringPromptMessage != nil {
-                Button("リスプリング") {
+                Button(L("リスプリング")) {
                     store.respringPromptMessage = nil
                     store.respringPromptTitle = nil
                     store.showingRespring = true
                 }
-                Button("あとで", role: .cancel) {
+                Button(L("あとで"), role: .cancel) {
                     store.respringPromptMessage = nil
                     store.respringPromptTitle = nil
                 }
@@ -279,28 +279,28 @@ struct ContentView: View {
             Tab(value: 0) {
                 NavigationStack { HomeView() }
             } label: {
-                Label("ホーム", systemImage: "house.fill")
+                Label(L("ホーム"), systemImage: "house.fill")
             }
             Tab(value: 1) {
                 NavigationStack { PresetsView() }
             } label: {
-                Label("プリセット", systemImage: "slider.horizontal.3")
+                Label(L("プリセット"), systemImage: "slider.horizontal.3")
             }
             .badge(store.staged.count)
             Tab(value: 2) {
                 NavigationStack { FieldsView() }
             } label: {
-                Label("キー編集", systemImage: "key.fill")
+                Label(L("キー編集"), systemImage: "key.fill")
             }
             Tab(value: 3) {
                 ToolsView()
             } label: {
-                Label("ツール", systemImage: "wrench.and.screwdriver.fill")
+                Label(L("ツール"), systemImage: "wrench.and.screwdriver.fill")
             }
             Tab(value: 4) {
                 NavigationStack { AboutView() }
             } label: {
-                Label("情報", systemImage: "info.circle.fill")
+                Label(L("情報"), systemImage: "info.circle.fill")
             }
             .badge(updates.available == nil ? 0 : 1)
         }
@@ -322,7 +322,7 @@ struct ApplyBar: View {
     private var inline: Bool { placement == .inline }
     var body: some View {
         HStack(spacing: DS.rowSpacing) {
-            Text(inline ? "\(store.staged.count) 件" : "変更 \(store.staged.count) 件")
+            Text(inline ? L("\(store.staged.count) 件") : L("変更 \(store.staged.count) 件"))
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .fixedSize()
@@ -331,29 +331,29 @@ struct ApplyBar: View {
                 Button { store.clearStaged() } label: {
                     Image(systemName: "arrow.uturn.backward")
                 }
-                .accessibilityLabel("取り消す")
+                .accessibilityLabel(L("取り消す"))
                 .disabled(store.busy)
             } else {
-                Button("取り消す") { store.clearStaged() }
+                Button(L("取り消す")) { store.clearStaged() }
                     .buttonStyle(.glass)
                     .disabled(store.busy)
             }
             Button {
                 confirming = true
             } label: {
-                if store.busy { ProgressView() } else { Text("適用する").bold() }
+                if store.busy { ProgressView() } else { Text(L("適用する")).bold() }
             }
             .buttonStyle(.glassProminent)
             .disabled(store.busy || !store.loaded)
         }
         .padding(.horizontal, 6)
         .sensoryFeedback(.selection, trigger: store.staged.count)
-        .confirmationDialog("変更を適用しますか？",
+        .confirmationDialog(L("変更を適用しますか？"),
                             isPresented: $confirming, titleVisibility: .visible) {
-            Button("\(store.staged.count) 件を適用する") { store.apply() }
-            Button("キャンセル", role: .cancel) {}
+            Button(L("\(store.staged.count) 件を適用する")) { store.apply() }
+            Button(L("キャンセル"), role: .cancel) {}
         } message: {
-            Text("適用前に自動でバックアップします。適用後はリスプリングしてください。反映されない場合は端末を再起動してください。")
+            Text(L("適用前に自動でバックアップします。適用後はリスプリングしてください。反映されない場合は端末を再起動してください。"))
         }
     }
 }
@@ -375,8 +375,8 @@ struct HomeView: View {
             if let update = updates.available {
                 Section {
                     NavigationLink(destination: SoftwareUpdateView()) {
-                        RowLabel(title: "poth0le \(update.version) が利用可能です",
-                                 detail: "ソフトウェアアップデート",
+                        RowLabel(title: L("poth0le \(update.version) が利用可能です"),
+                                 detail: L("ソフトウェアアップデート"),
                                  symbol: "gearshape.fill", color: .red)
                     }
                 }
@@ -384,8 +384,8 @@ struct HomeView: View {
 
             Section {
                 NavigationLink(destination: AIGuideView()) {
-                    RowLabel(title: "AIに相談",
-                             detail: "ご希望を入力してください",
+                    RowLabel(title: L("AIに相談"),
+                             detail: L("ご希望を入力してください"),
                              symbol: "sparkles", color: .purple)
                 }
             }
@@ -396,9 +396,9 @@ struct HomeView: View {
                                               set: { _ in store.togglePreset(hero) }),
                                 disabled: !store.loaded)
             } header: {
-                Text("おすすめの設定")
+                Text(L("おすすめの設定"))
             } footer: {
-                Text("液晶パネルは60Hzに固定されています。低減できるのは、描画の更新のみです。")
+                Text(L("液晶パネルは60Hzに固定されています。低減できるのは、描画の更新のみです。"))
             }
 
             Section {
@@ -406,10 +406,10 @@ struct HomeView: View {
                     RowIcon(symbol: store.loaded ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
                             color: store.loaded ? .green : .orange)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(store.loaded ? "読み込み済み" : "読み込めていません")
+                        Text(store.loaded ? L("読み込み済み") : L("読み込めていません"))
                         Text(store.loaded
-                             ? "キー \(store.extra.count) 件 · 適用後はリスプリングしてください"
-                             : "署名にはApp Groupが必要です")
+                             ? L("キー \(store.extra.count) 件 · 適用後はリスプリングしてください")
+                             : L("署名にはApp Groupが必要です"))
                             .font(.footnote).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.tail)
                     }
@@ -417,45 +417,45 @@ struct HomeView: View {
                     .layoutPriority(1)
                     if store.busy { ProgressView() }
                 }
-                SettingsActionRow(title: "再読み込み", symbol: "arrow.clockwise",
+                SettingsActionRow(title: L("再読み込み"), symbol: "arrow.clockwise",
                                   color: .blue) { store.load() }
-                SettingsActionRow(title: "今すぐバックアップを作成",
+                SettingsActionRow(title: L("今すぐバックアップを作成"),
                                   symbol: "clock.arrow.circlepath",
                                   color: .green) { store.createManualBackup() }
                     .disabled(store.busy)
-                SettingsActionRow(title: "最新のバックアップから復元",
+                SettingsActionRow(title: L("最新のバックアップから復元"),
                                   symbol: "clock.arrow.circlepath", color: .green,
                                   role: .destructive) { confirmingRestore = true }
                     .disabled(store.backups.isEmpty)
                 RespringActionRow()
                 if !store.staged.isEmpty {
                     NavigationLink(destination: DiffView()) {
-                        RowLabel(title: "変更の差分",
-                                 detail: "\(store.staged.count) 件を予約中",
+                        RowLabel(title: L("変更の差分"),
+                                 detail: L("\(store.staged.count) 件を予約中"),
                                  symbol: "arrow.left.arrow.right", color: .teal)
                     }
                 }
             } header: {
-                Text("状態")
+                Text(L("状態"))
             }
             .disabled(store.busy)
 
             Section {
-                LabeledContent("プリセット", value: "\(Presets.all.count)件")
-                LabeledContent("バックアップ", value: "\(store.backups.count)件")
+                LabeledContent(L("プリセット"), value: L("\(Presets.all.count)件"))
+                LabeledContent(L("バックアップ"), value: L("\(store.backups.count)件"))
             } footer: {
-                Text("MobileGestaltのplistは、外部に共有しないでください。")
+                Text(L("MobileGestaltのplistは、外部に共有しないでください。"))
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("poth0le")
         .refreshable { await store.loadAndWait() }
-        .confirmationDialog("最新のバックアップから復元しますか？",
+        .confirmationDialog(L("最新のバックアップから復元しますか？"),
                             isPresented: $confirmingRestore, titleVisibility: .visible) {
-            Button("復元", role: .destructive) { store.restoreLatestBackup() }
-            Button("キャンセル", role: .cancel) {}
+            Button(L("復元"), role: .destructive) { store.restoreLatestBackup() }
+            Button(L("キャンセル"), role: .cancel) {}
         } message: {
-            Text("現在の状態は上書きされます。復元後はリスプリングしてください。反映されない場合は端末を再起動してください。")
+            Text(L("現在の状態は上書きされます。復元後はリスプリングしてください。反映されない場合は端末を再起動してください。"))
         }
     }
 }
@@ -495,21 +495,21 @@ struct PresetsView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("プリセット")
+        .navigationTitle(L("プリセット"))
         .refreshable { await store.loadAndWait() }
-        .searchable(text: $router.presetQuery, prompt: "プリセットを検索")
+        .searchable(text: $router.presetQuery, prompt: L("プリセットを検索"))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("すべて解除", role: .destructive) { confirmingClear = true }
+                Button(L("すべて解除"), role: .destructive) { confirmingClear = true }
                     .disabled(!store.loaded)
             }
         }
-        .confirmationDialog("全てのプリセットを外しますか？",
+        .confirmationDialog(L("全てのプリセットを外しますか？"),
                             isPresented: $confirmingClear, titleVisibility: .visible) {
-            Button("すべて解除", role: .destructive) { store.stageRemoveAllPresets() }
-            Button("キャンセル", role: .cancel) {}
+            Button(L("すべて解除"), role: .destructive) { store.stageRemoveAllPresets() }
+            Button(L("キャンセル"), role: .cancel) {}
         } message: {
-            Text("予約として積まれます。適用するまでは変わりません。")
+            Text(L("予約として積まれます。適用するまでは変わりません。"))
         }
     }
 }
@@ -553,26 +553,26 @@ struct FieldsView: View {
             Section {
                 HStack(spacing: 8) {
                     RowIcon(symbol: "star.fill", color: .yellow)
-                    Text("お気に入りだけ表示")
+                    Text(L("お気に入りだけ表示"))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .layoutPriority(1)
-                    Toggle("お気に入りだけ表示", isOn: $favoritesOnly)
+                    Toggle(L("お気に入りだけ表示"), isOn: $favoritesOnly)
                         .labelsHidden().fixedSize()
-                        .accessibilityLabel("お気に入りだけ表示")
+                        .accessibilityLabel(L("お気に入りだけ表示"))
                 }
             } footer: {
                 if !store.loaded {
-                    Text("読み込めていません。ホームで「再読み込み」を押してください。")
+                    Text(L("読み込めていません。ホームで「再読み込み」を押してください。"))
                 }
             }
 
             if keys.isEmpty {
                 ContentUnavailableView(
-                    favoritesOnly ? "お気に入りはありません" : "キーが見つかりません",
+                    favoritesOnly ? L("お気に入りはありません") : L("キーが見つかりません"),
                     systemImage: favoritesOnly ? "star" : "magnifyingglass",
                     description: Text(favoritesOnly
-                        ? "行の星をタップすると追加できます。"
-                        : "検索条件を変更してください。"))
+                        ? L("行の星をタップすると追加できます。")
+                        : L("検索条件を変更してください。")))
                     .listRowBackground(Color.clear)
             }
 
@@ -606,7 +606,7 @@ struct FieldsView: View {
                         if Store.identityKeys.contains(key) {
                             Image(systemName: "exclamationmark.circle.fill")
                                 .foregroundStyle(.orange)
-                                .accessibilityLabel("端末識別子キー")
+                                .accessibilityLabel(L("端末識別子キー"))
                         }
                         Button {
                             store.toggleFavorite(key)
@@ -617,25 +617,25 @@ struct FieldsView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(store.favoriteKeys.contains(key) ? "お気に入りから外す" : "お気に入りに追加")
+                        .accessibilityLabel(store.favoriteKeys.contains(key) ? L("お気に入りから外す") : L("お気に入りに追加"))
                         .sensoryFeedback(.selection, trigger: store.favoriteKeys.contains(key))
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             store.stage(key: key, value: .remove)
-                        } label: { Label("削除を予約", systemImage: "trash") }
+                        } label: { Label(L("削除を予約"), systemImage: "trash") }
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("キー編集")
+        .navigationTitle(L("キー編集"))
         .refreshable { await store.loadAndWait() }
-        .searchable(text: $router.fieldQuery, prompt: "キー名・日本語名で検索")
+        .searchable(text: $router.fieldQuery, prompt: L("キー名・日本語名で検索"))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { adding = true } label: {
-                    Label("キーを追加", systemImage: "plus")
+                    Label(L("キーを追加"), systemImage: "plus")
                 }
                 .disabled(!store.loaded)
             }
@@ -651,23 +651,23 @@ struct FieldsView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("キー名", text: $newKey).autocorrectionDisabled()
+                    TextField(L("キー名"), text: $newKey).autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .font(.system(.body, design: .monospaced))
-                    TextField("値", text: $newValue).autocorrectionDisabled()
+                    TextField(L("値"), text: $newValue).autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 } footer: {
-                    Text("数字は整数、true / false は真偽値、それ以外は文字列として書き込みます。")
+                    Text(L("数字は整数、true / false は真偽値、それ以外は文字列として書き込みます。"))
                 }
             }
-            .navigationTitle("キーを追加")
+            .navigationTitle(L("キーを追加"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("キャンセル") { adding = false }
+                    Button(L("キャンセル")) { adding = false }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("予約する") {
+                    Button(L("予約する")) {
                         store.stage(key: newKey.trimmingCharacters(in: .whitespaces),
                                     value: .set(parse(newValue)))
                         newKey = ""; newValue = ""; adding = false
@@ -684,36 +684,36 @@ struct FieldsView: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent("キー") {
+                    LabeledContent(L("キー")) {
                         Text(key).font(.system(.footnote, design: .monospaced))
                             .multilineTextAlignment(.trailing)
                             .textSelection(.enabled)
                     }
                     if let known = KnownKeys.names[key] {
-                        LabeledContent("名前", value: known)
+                        LabeledContent(L("名前"), value: known)
                     }
-                    LabeledContent("現在の値", value: Store.describe(store.extra[key]))
+                    LabeledContent(L("現在の値"), value: Store.describe(store.extra[key]))
                 } footer: {
                     if Store.identityKeys.contains(key) {
-                        Text("端末を識別するキーです。変えると不具合の原因になります。")
+                        Text(L("端末を識別するキーです。変えると不具合の原因になります。"))
                     }
                 }
-                Section("新しい値") {
-                    TextField("新しい値", text: $editText).autocorrectionDisabled()
+                Section(L("新しい値")) {
+                    TextField(L("新しい値"), text: $editText).autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 }
                 Section {
-                    Button("削除を予約", role: .destructive) { confirmingDelete = true }
+                    Button(L("削除を予約"), role: .destructive) { confirmingDelete = true }
                 }
             }
-            .navigationTitle("キーを編集")
+            .navigationTitle(L("キーを編集"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("キャンセル") { editingKey = nil }
+                    Button(L("キャンセル")) { editingKey = nil }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("予約する") {
+                    Button(L("予約する")) {
                         store.stage(key: key, value: .set(parse(editText)))
                         editingKey = nil
                     }
@@ -721,12 +721,12 @@ struct FieldsView: View {
                               || editText == Store.describe(store.extra[key]))
                 }
             }
-            .confirmationDialog("このキーの削除を予約しますか？",
+            .confirmationDialog(L("このキーの削除を予約しますか？"),
                                 isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button("削除を予約", role: .destructive) {
+                Button(L("削除を予約"), role: .destructive) {
                     store.stage(key: key, value: .remove); editingKey = nil
                 }
-                Button("キャンセル", role: .cancel) {}
+                Button(L("キャンセル"), role: .cancel) {}
             }
         }
         .presentationDetents([.medium, .large])
@@ -735,8 +735,8 @@ struct FieldsView: View {
 
     private func stagedDescription(_ key: String) -> String {
         switch store.staged[key] {
-        case .set(let value): return "予約中 → " + Store.describe(value)
-        case .remove: return "予約中 → 削除"
+        case .set(let value): return L("予約中 → ") + Store.describe(value)
+        case .remove: return L("予約中 → 削除")
         case nil: return Store.describe(store.extra[key])
         }
     }
@@ -761,8 +761,8 @@ struct LogView: View {
     var body: some View {
         List {
             if store.log.isEmpty {
-                ContentUnavailableView("ログはありません", systemImage: "terminal",
-                                       description: Text("アクセス層の動作がここに記録されます。"))
+                ContentUnavailableView(L("ログはありません"), systemImage: "terminal",
+                                       description: Text(L("アクセス層の動作がここに記録されます。")))
                     .listRowBackground(Color.clear)
             }
             ForEach(Array(store.log.enumerated()), id: \.offset) { _, line in
@@ -771,27 +771,27 @@ struct LogView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("ログ")
+        .navigationTitle(L("ログ"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     ShareLink(item: store.log.joined(separator: "\n")) {
-                        Label("ログを共有", systemImage: "square.and.arrow.up")
+                        Label(L("ログを共有"), systemImage: "square.and.arrow.up")
                     }
                     Button(role: .destructive) { confirmingClear = true } label: {
-                        Label("ログを消す", systemImage: "trash")
+                        Label(L("ログを消す"), systemImage: "trash")
                     }
                 } label: {
-                    Label("その他", systemImage: "ellipsis.circle")
+                    Label(L("その他"), systemImage: "ellipsis.circle")
                 }
                 .disabled(store.log.isEmpty)
             }
         }
-        .confirmationDialog("記録を削除しますか？",
+        .confirmationDialog(L("記録を削除しますか？"),
                             isPresented: $confirmingClear, titleVisibility: .visible) {
-            Button("削除", role: .destructive) { store.log.removeAll() }
-            Button("キャンセル", role: .cancel) {}
+            Button(L("削除"), role: .destructive) { store.log.removeAll() }
+            Button(L("キャンセル"), role: .cancel) {}
         }
     }
 }
@@ -815,9 +815,9 @@ struct AboutView: View {
                         .background(Color.accentColor.opacity(0.12), in: .circle)
                         .accessibilityHidden(true)
                     Text("poth0le").font(.title3.bold())
-                    Text("iPhoneのためのカスタマイズアプリです。")
+                    Text(L("iPhoneのためのカスタマイズアプリです。"))
                         .font(.footnote).foregroundStyle(.secondary)
-                    Text("バージョン \(version)")
+                    Text(L("バージョン \(version)"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
@@ -829,11 +829,11 @@ struct AboutView: View {
                 NavigationLink(destination: SoftwareUpdateView()) {
                     HStack(spacing: 12) {
                         RowIcon(symbol: "gearshape.fill", color: .gray)
-                        Text("ソフトウェアアップデート")
+                        Text(L("ソフトウェアアップデート"))
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if updates.available != nil {
                             Circle().fill(.red).frame(width: 10, height: 10)
-                                .accessibilityLabel("新しいバージョンがあります")
+                                .accessibilityLabel(L("新しいバージョンがあります"))
                         }
                     }
                 }
@@ -841,36 +841,36 @@ struct AboutView: View {
 
             Section {
                 HStack(spacing: 8) {
-                    Text("名前の由来").frame(maxWidth: .infinity, alignment: .leading)
-                    InfoButton(title: "名前の由来",
-                               message: "potholeは、道路の穴ぼこを意味します。脱獄の世界では、「穴」は入口を表します。hotd0gやworse_queryといったexploitの穴を通り、端末をカスタマイズするアプリであることから、oを0に置き換えて名付けました。")
+                    Text(L("名前の由来")).frame(maxWidth: .infinity, alignment: .leading)
+                    InfoButton(title: L("名前の由来"),
+                               message: L("potholeは、道路の穴ぼこを意味します。脱獄の世界では、「穴」は入口を表します。hotd0gやworse_queryといったexploitの穴を通り、端末をカスタマイズするアプリであることから、oを0に置き換えて名付けました。"))
                 }
                 HStack(spacing: 8) {
-                    Text("ご利用いただける機能").frame(maxWidth: .infinity, alignment: .leading)
-                    InfoButton(title: "ご利用いただける機能",
-                               message: "プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、リスプリング、ファイルの閲覧、キャッシュの削除、バッテリーと温度の確認、画面更新の測定、AIによるご案内などをご利用いただけます。すべてiPhone上で完結します。")
+                    Text(L("ご利用いただける機能")).frame(maxWidth: .infinity, alignment: .leading)
+                    InfoButton(title: L("ご利用いただける機能"),
+                               message: L("プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、リスプリング、ファイルの閲覧、キャッシュの削除、バッテリーと温度の確認、画面更新の測定、AIによるご案内などをご利用いただけます。すべてiPhone上で完結します。"))
                 }
                 HStack(spacing: 8) {
-                    Text("ご利用いただけない機能").frame(maxWidth: .infinity, alignment: .leading)
-                    InfoButton(title: "ご利用いただけない機能",
-                               message: "液晶パネルのリフレッシュレートは変更できません（60Hz固定、LTPO非搭載）。デーモンの無効化と、PosterBoardへの壁紙の直接インストールには対応していません。バッテリーの最大容量とサイクル数も取得できません。", caution: true)
+                    Text(L("ご利用いただけない機能")).frame(maxWidth: .infinity, alignment: .leading)
+                    InfoButton(title: L("ご利用いただけない機能"),
+                               message: L("液晶パネルのリフレッシュレートは変更できません（60Hz固定、LTPO非搭載）。デーモンの無効化と、PosterBoardへの壁紙の直接インストールには対応していません。バッテリーの最大容量とサイクル数も取得できません。"), caution: true)
                 }
             }
 
             Section {
                 HStack(spacing: 8) {
-                    Text("クレジット").frame(maxWidth: .infinity, alignment: .leading)
-                    InfoButton(title: "クレジット",
-                               message: "UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目とタブのアイコンは、AppleのSF Symbols（iOS 27のシステムシンボル）そのものを使用しています。配置の寸法は、sparrowcode/SettingsIconGenerator（MIT）のiOS 27.1設定アプリ実測値を参考にしています。シンボル名の確認には、Nirma/SFSymbol（MIT、SF Symbols 27.3収録）およびRspoon3/SFSymbols（MIT）を参照しました。リスプリングはNeoSpring（neonmodder123の手法、skadz108のSwift実装、rooootdevのプロジェクト）を使用し、Nouvborne/KetamineおよびGestaltXのGPL-3.0実装を適応しています。")
+                    Text(L("クレジット")).frame(maxWidth: .infinity, alignment: .leading)
+                    InfoButton(title: L("クレジット"),
+                               message: L("UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目とタブのアイコンは、AppleのSF Symbols（iOS 27のシステムシンボル）そのものを使用しています。配置の寸法は、sparrowcode/SettingsIconGenerator（MIT）のiOS 27.1設定アプリ実測値を参考にしています。シンボル名の確認には、Nirma/SFSymbol（MIT、SF Symbols 27.3収録）およびRspoon3/SFSymbols（MIT）を参照しました。リスプリングはNeoSpring（neonmodder123の手法、skadz108のSwift実装、rooootdevのプロジェクト）を使用し、Nouvborne/KetamineおよびGestaltXのGPL-3.0実装を適応しています。"))
                 }
-                SettingsValueRow(title: "バージョン", symbol: "info.circle.fill", color: .gray, value: version)
-                SettingsValueRow(title: "ライセンス", symbol: "doc.text.fill", color: .gray, value: "GNU GPL v3")
-                SettingsValueRow(title: "対応", symbol: "iphone", color: .gray, value: "iOS 26以降")
+                SettingsValueRow(title: L("バージョン"), symbol: "info.circle.fill", color: .gray, value: version)
+                SettingsValueRow(title: L("ライセンス"), symbol: "doc.text.fill", color: .gray, value: "GNU GPL v3")
+                SettingsValueRow(title: L("対応"), symbol: "iphone", color: .gray, value: L("iOS 26以降"))
             } footer: {
-                Text("ご自身の端末でのみご利用ください。MobileGestaltのplistは、外部に共有しないでください。")
+                Text(L("ご自身の端末でのみご利用ください。MobileGestaltのplistは、外部に共有しないでください。"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("情報")
+        .navigationTitle(L("情報"))
     }
 }

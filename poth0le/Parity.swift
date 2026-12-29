@@ -373,8 +373,8 @@ final class IPALibrary: ObservableObject {
             let ok = (try? FileManager.default.copyItem(at: source, to: destination)) != nil
             await MainActor.run {
                 self.busy = false
-                self.message = ok ? "ライブラリに追加しました。"
-                    : "追加できませんでした。ファイルを確認してください。"
+                self.message = ok ? L("ライブラリに追加しました。")
+                    : L("追加できませんでした。ファイルを確認してください。")
                 self.reload()
             }
         }
@@ -383,7 +383,7 @@ final class IPALibrary: ObservableObject {
     func download(from text: String) {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespaces)),
               url.scheme == "https" || url.scheme == "http" else {
-            message = "URLを確認してください。"
+            message = L("URLを確認してください。")
             return
         }
         busy = true
@@ -397,9 +397,9 @@ final class IPALibrary: ObservableObject {
                 try FileManager.default.moveItem(at: temporary, to: destination)
                 UserDefaults.standard.set(url.absoluteString,
                                           forKey: "poth0le.ipaSource." + name)
-                message = "ダウンロードしました。"
+                message = L("ダウンロードしました。")
             } catch {
-                message = "ダウンロードできませんでした。" + error.localizedDescription
+                message = L("ダウンロードできませんでした。") + error.localizedDescription
             }
             busy = false
             reload()
@@ -426,62 +426,62 @@ struct IPAInstallView: View {
         List {
             Section {
                 Button { importing = true } label: {
-                    Label("ファイルからIPAを追加", systemImage: "doc.badge.plus")
+                    Label(L("ファイルからIPAを追加"), systemImage: "doc.badge.plus")
                 }
                 HStack {
-                    TextField("IPAのURL", text: $downloadText)
+                    TextField(L("IPAのURL"), text: $downloadText)
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                    Button("取得") { library.download(from: downloadText) }
+                    Button(L("取得")) { library.download(from: downloadText) }
                         .disabled(downloadText.isEmpty || library.busy)
                 }
                 if library.busy { ProgressView() }
             } header: {
-                Text("ライブラリ")
+                Text(L("ライブラリ"))
             } footer: {
-                Text("poth0le自体はApple IDで署名したり、直接インストールしたりはできません。署名とインストールにはAltLoad、SideStore、Feather、LiveContainerなどの専用ツールが必要です。ここではIPAの保管と内容確認、専用ツールへの引き渡しを行います。")
+                Text(L("poth0le自体はApple IDで署名したり、直接インストールしたりはできません。署名とインストールにはAltLoad、SideStore、Feather、LiveContainerなどの専用ツールが必要です。ここではIPAの保管と内容確認、専用ツールへの引き渡しを行います。"))
             }
 
             if library.items.isEmpty {
                 Section {
-                    ContentUnavailableView("IPAがありません",
+                    ContentUnavailableView(L("IPAがありません"),
                                            systemImage: "shippingbox",
-                                           description: Text("ファイルまたはURLから追加してください。"))
+                                           description: Text(L("ファイルまたはURLから追加してください。")))
                         .listRowBackground(Color.clear)
                 }
             }
             ForEach(library.items) { item in
                 Section(item.appName.isEmpty ? item.fileName : item.appName) {
-                    LabeledContent("ファイル", value: item.fileName)
+                    LabeledContent(L("ファイル"), value: item.fileName)
                     if !item.bundleID.isEmpty {
                         LabeledContent("Bundle ID") {
                             Text(item.bundleID).font(.footnote).textSelection(.enabled)
                         }
                     }
-                    if !item.version.isEmpty { LabeledContent("バージョン", value: item.version) }
+                    if !item.version.isEmpty { LabeledContent(L("バージョン"), value: item.version) }
                     if !item.minimumOS.isEmpty {
-                        LabeledContent("必要なiOS", value: item.minimumOS + "以降")
+                        LabeledContent(L("必要なiOS"), value: item.minimumOS + L("以降"))
                     }
-                    LabeledContent("サイズ",
+                    LabeledContent(L("サイズ"),
                                    value: ByteCountFormatter.string(fromByteCount: item.size,
                                                                     countStyle: .file))
-                    LabeledContent("拡張機能", value: "\(item.extensions)個")
-                    LabeledContent("署名", value: item.signed ? "プロファイルあり" : "なし（未署名）")
+                    LabeledContent(L("拡張機能"), value: L("\(item.extensions)個"))
+                    LabeledContent(L("署名"), value: item.signed ? L("プロファイルあり") : L("なし（未署名）"))
                     if let profile = item.profile {
-                        if !profile.team.isEmpty { LabeledContent("チーム", value: profile.team) }
+                        if !profile.team.isEmpty { LabeledContent(L("チーム"), value: profile.team) }
                         if let expiration = profile.expiration {
-                            LabeledContent("プロファイル期限",
+                            LabeledContent(L("プロファイル期限"),
                                            value: expiration.formatted(date: .abbreviated,
                                                                        time: .omitted))
                         }
                     }
                     if item.extensions > 0 {
-                        Text("無料Apple IDでは、拡張機能ごとにApp IDを消費することがあります。")
+                        Text(L("無料Apple IDでは、拡張機能ごとにApp IDを消費することがあります。"))
                             .font(.footnote).foregroundStyle(.orange)
                     }
                     ShareLink(item: item.url) {
-                        Label("専用ツールへ渡す（共有）", systemImage: "square.and.arrow.up")
+                        Label(L("専用ツールへ渡す（共有）"), systemImage: "square.and.arrow.up")
                     }
                     if let source = library.sourceURL(for: item),
                        let encoded = source.addingPercentEncoding(
@@ -491,44 +491,44 @@ struct IPAInstallView: View {
                                 openURL(url)
                             }
                         } label: {
-                            Label("SideStoreで開く", systemImage: "arrow.up.forward.app")
+                            Label(L("SideStoreで開く"), systemImage: "arrow.up.forward.app")
                         }
                         Button {
                             if let url = URL(string: "altstore://install?url=" + encoded) {
                                 openURL(url)
                             }
                         } label: {
-                            Label("AltStoreで開く", systemImage: "arrow.up.forward.app")
+                            Label(L("AltStoreで開く"), systemImage: "arrow.up.forward.app")
                         }
                     }
                     Button(role: .destructive) { library.delete(item) } label: {
-                        Label("ライブラリから削除", systemImage: "trash")
+                        Label(L("ライブラリから削除"), systemImage: "trash")
                     }
                 }
             }
 
-            Section("導入の手順") {
-                Text("1. AltLoad、SideStore、Feather、LiveContainerのいずれかを用意します。\n2. 上の共有ボタンからIPAを渡すか、URL取得したIPAはSideStore／AltStoreで直接開きます。\n3. 署名にはご自身のApple ID、または証明書（.p12）とプロファイル（.mobileprovision）が必要です。\n4. ペアリングが必要なツールでは、iOS 27の自己ペアリング、またはペアリングファイルを使います。")
+            Section(L("導入の手順")) {
+                Text(L("1. AltLoad、SideStore、Feather、LiveContainerのいずれかを用意します。\n2. 上の共有ボタンからIPAを渡すか、URL取得したIPAはSideStore／AltStoreで直接開きます。\n3. 署名にはご自身のApple ID、または証明書（.p12）とプロファイル（.mobileprovision）が必要です。\n4. ペアリングが必要なツールでは、iOS 27の自己ペアリング、またはペアリングファイルを使います。"))
                     .font(.footnote)
-                Link("AltLoad（公式）", destination: URL(string: "https://github.com/mirazbakis/AltLoad")!)
-                Link("SideStore（公式）", destination: URL(string: "https://github.com/SideStore/SideStore")!)
-                Link("Feather（公式）", destination: URL(string: "https://github.com/khcrysalis/Feather")!)
-                Link("LiveContainer（公式）", destination: URL(string: "https://github.com/LiveContainer/LiveContainer")!)
+                Link(L("AltLoad（公式）"), destination: URL(string: "https://github.com/mirazbakis/AltLoad")!)
+                Link(L("SideStore（公式）"), destination: URL(string: "https://github.com/SideStore/SideStore")!)
+                Link(L("Feather（公式）"), destination: URL(string: "https://github.com/khcrysalis/Feather")!)
+                Link(L("LiveContainer（公式）"), destination: URL(string: "https://github.com/LiveContainer/LiveContainer")!)
             }
             Section {
-                Text("無料Apple IDの制限：同時に使えるアプリは3個まで、App IDは7日間で10個まで、署名は7日で切れます。同じBundle IDで上書きすればApp IDは再利用されます。未署名IPAはiOSだけではインストールできません。")
+                Text(L("無料Apple IDの制限：同時に使えるアプリは3個まで、App IDは7日間で10個まで、署名は7日で切れます。同じBundle IDで上書きすればApp IDは再利用されます。未署名IPAはiOSだけではインストールできません。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("IPA導入")
+        .navigationTitle(L("IPA導入"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { library.reload() }
         .fileImporter(isPresented: $importing,
                       allowedContentTypes: [UTType(filenameExtension: "ipa") ?? .data, .data]) { result in
             if case .success(let url) = result { library.importFile(url) }
         }
-        .alert("IPA導入", isPresented: Binding(
+        .alert(L("IPA導入"), isPresented: Binding(
             get: { library.message != nil },
             set: { if !$0 { library.message = nil } })) {
             Button("OK") { library.message = nil }
@@ -562,11 +562,11 @@ struct SourcesView: View {
         List {
             Section {
                 HStack {
-                    TextField("ソースURL（apps.json）", text: $sourceText)
+                    TextField(L("ソースURL（apps.json）"), text: $sourceText)
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                    Button("読み込む") { load() }
+                    Button(L("読み込む")) { load() }
                         .disabled(sourceText.isEmpty || busy)
                 }
                 if busy { ProgressView() }
@@ -574,9 +574,9 @@ struct SourcesView: View {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                 }
             } header: {
-                Text("AltStore / SideStore ソース")
+                Text(L("AltStore / SideStore ソース"))
             } footer: {
-                Text("ソースのアプリ一覧を表示します。インストール自体はSideStoreやAltStoreが行います。")
+                Text(L("ソースのアプリ一覧を表示します。インストール自体はSideStoreやAltStoreが行います。"))
             }
             if !sourceName.isEmpty {
                 Section(sourceName) {
@@ -593,13 +593,13 @@ struct SourcesView: View {
                                 Text(app.version).font(.footnote).foregroundStyle(.secondary)
                             }
                             HStack(spacing: 16) {
-                                Button("SideStoreで開く") {
+                                Button(L("SideStoreで開く")) {
                                     open(scheme: "sidestore", app: app)
                                 }.font(.footnote)
-                                Button("AltStoreで開く") {
+                                Button(L("AltStoreで開く")) {
                                     open(scheme: "altstore", app: app)
                                 }.font(.footnote)
-                                Button("URLをコピー") {
+                                Button(L("URLをコピー")) {
                                     UIPasteboard.general.string = app.downloadURL
                                 }.font(.footnote)
                             }
@@ -609,7 +609,7 @@ struct SourcesView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("ソース")
+        .navigationTitle(L("ソース"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -622,7 +622,7 @@ struct SourcesView: View {
 
     private func load() {
         guard let url = URL(string: sourceText.trimmingCharacters(in: .whitespaces)) else {
-            message = "URLを確認してください。"
+            message = L("URLを確認してください。")
             return
         }
         busy = true
@@ -635,25 +635,25 @@ struct SourcesView: View {
                 guard let dict = object as? [String: Any],
                       let list = dict["apps"] as? [[String: Any]] else {
                     throw NSError(domain: "poth0le", code: -1, userInfo: [
-                        NSLocalizedDescriptionKey: "ソースの形式が読み取れませんでした。"])
+                        NSLocalizedDescriptionKey: L("ソースの形式が読み取れませんでした。")])
                 }
-                sourceName = dict["name"] as? String ?? "ソース"
+                sourceName = dict["name"] as? String ?? L("ソース")
                 apps = list.compactMap { entry in
                     let versions = entry["versions"] as? [[String: Any]]
                     let latest = versions?.first
                     guard let download = (latest?["downloadURL"] as? String)
                             ?? (entry["downloadURL"] as? String) else { return nil }
                     return SourceApp(
-                        name: entry["name"] as? String ?? "アプリ",
+                        name: entry["name"] as? String ?? L("アプリ"),
                         bundleID: entry["bundleIdentifier"] as? String ?? "",
                         version: (latest?["version"] as? String)
                             ?? (entry["version"] as? String) ?? "",
                         downloadURL: download,
                         subtitle: entry["subtitle"] as? String ?? "")
                 }
-                message = "\(apps.count)個のアプリが見つかりました。"
+                message = L("\(apps.count)個のアプリが見つかりました。")
             } catch {
-                message = "読み込めませんでした。" + error.localizedDescription
+                message = L("読み込めませんでした。") + error.localizedDescription
             }
             busy = false
         }
@@ -689,16 +689,16 @@ struct AppIDView: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("直近7日間の記録", value: "\(recent.count) / 10")
+                LabeledContent(L("直近7日間の記録"), value: "\(recent.count) / 10")
                 if let nextFree {
-                    LabeledContent("次に空く目安",
+                    LabeledContent(L("次に空く目安"),
                                    value: nextFree.formatted(date: .abbreviated, time: .shortened))
                 }
                 HStack {
                     TextField("Bundle ID", text: $newBundleID)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                    Button("記録") {
+                    Button(L("記録")) {
                         let value = newBundleID.trimmingCharacters(in: .whitespaces)
                         guard !value.isEmpty else { return }
                         records.insert(AppIDRecord(bundleID: value, date: Date()), at: 0)
@@ -721,61 +721,61 @@ struct AppIDView: View {
                     }
                 }
             } header: {
-                Text("App IDの記録")
+                Text(L("App IDの記録"))
             } footer: {
-                Text("Appleのサーバー上のApp IDを直接確認・削除することはできません。無料Apple IDのApp IDは基本的に削除できず、7日で期限切れになります。ここでは消費したApp IDを記録し、次に空く目安を表示します。実際の管理はAltLoadの開発者ポータル機能などをお使いください。")
+                Text(L("Appleのサーバー上のApp IDを直接確認・削除することはできません。無料Apple IDのApp IDは基本的に削除できず、7日で期限切れになります。ここでは消費したApp IDを記録し、次に空く目安を表示します。実際の管理はAltLoadの開発者ポータル機能などをお使いください。"))
             }
 
-            Section("このアプリの署名") {
+            Section(L("このアプリの署名")) {
                 if let own = ProfileParser.ownProfile() {
-                    if !own.team.isEmpty { LabeledContent("チーム", value: own.team) }
+                    if !own.team.isEmpty { LabeledContent(L("チーム"), value: own.team) }
                     if !own.appID.isEmpty {
                         LabeledContent("App ID") {
                             Text(own.appID).font(.footnote).textSelection(.enabled)
                         }
                     }
                     if let expiration = own.expiration {
-                        LabeledContent("期限",
+                        LabeledContent(L("期限"),
                                        value: expiration.formatted(date: .abbreviated,
                                                                    time: .shortened))
                         let days = Calendar.current.dateComponents(
                             [.day], from: Date(), to: expiration).day ?? 0
-                        LabeledContent("残り", value: days >= 0 ? "約\(days)日" : "期限切れ")
-                        Button("期限前にリマインドする") { scheduleReminder(expiration) }
+                        LabeledContent(L("残り"), value: days >= 0 ? L("約\(days)日") : L("期限切れ"))
+                        Button(L("期限前にリマインドする")) { scheduleReminder(expiration) }
                     }
                 } else {
-                    Text("署名プロファイルが見つかりませんでした。").foregroundStyle(.secondary)
+                    Text(L("署名プロファイルが見つかりませんでした。")).foregroundStyle(.secondary)
                 }
-                Button("SideStoreを開く") {
+                Button(L("SideStoreを開く")) {
                     if let url = URL(string: "sidestore://") { openURL(url) }
                 }
-                Button("AltStoreを開く") {
+                Button(L("AltStoreを開く")) {
                     if let url = URL(string: "altstore://") { openURL(url) }
                 }
             }
             Section {
-                Text("再署名（リフレッシュ）自体はpoth0leではできません。期限が近づいたら通知し、SideStoreやAltLoadで更新できるよう案内します。")
+                Text(L("再署名（リフレッシュ）自体はpoth0leではできません。期限が近づいたら通知し、SideStoreやAltLoadで更新できるよう案内します。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
 
-            Section("プロファイルとペアリング") {
+            Section(L("プロファイルとペアリング")) {
                 Button { importingProfile = true } label: {
-                    Label(".mobileprovisionを確認", systemImage: "person.text.rectangle")
+                    Label(L(".mobileprovisionを確認"), systemImage: "person.text.rectangle")
                 }
                 if let profile {
-                    if !profile.name.isEmpty { LabeledContent("名前", value: profile.name) }
-                    if !profile.team.isEmpty { LabeledContent("チーム", value: profile.team) }
+                    if !profile.name.isEmpty { LabeledContent(L("名前"), value: profile.name) }
+                    if !profile.team.isEmpty { LabeledContent(L("チーム"), value: profile.team) }
                     if !profile.appID.isEmpty {
                         LabeledContent("App ID") {
                             Text(profile.appID).font(.footnote).textSelection(.enabled)
                         }
                     }
                     if let expiration = profile.expiration {
-                        LabeledContent("期限",
+                        LabeledContent(L("期限"),
                                        value: expiration.formatted(date: .abbreviated,
                                                                    time: .omitted))
                     }
-                    LabeledContent("登録デバイス", value: "\(profile.devices)台")
+                    LabeledContent(L("登録デバイス"), value: L("\(profile.devices)台"))
                     if !profile.entitlements.isEmpty {
                         Text(profile.entitlements.joined(separator: "\n"))
                             .font(.system(.caption, design: .monospaced))
@@ -783,21 +783,21 @@ struct AppIDView: View {
                     }
                 }
                 Button { importingPairing = true } label: {
-                    Label("ペアリングファイルを保管", systemImage: "link")
+                    Label(L("ペアリングファイルを保管"), systemImage: "link")
                 }
                 if let pairingName {
-                    LabeledContent("保管中", value: pairingName)
+                    LabeledContent(L("保管中"), value: pairingName)
                     Button(role: .destructive) {
                         try? FileManager.default.removeItem(at: pairingURL)
                         pairingName = nil
-                    } label: { Label("ペアリングファイルを削除", systemImage: "trash") }
+                    } label: { Label(L("ペアリングファイルを削除"), systemImage: "trash") }
                 }
-                Text("ペアリングファイルと証明書は秘密情報です。誰にも共有しないでください。poth0leは保管と確認だけを行い、ペアリング自体は行いません。iOS 27ではAltLoadなどの自己ペアリング、それ以前はコンピュータで作成したペアリングファイルが必要です。")
+                Text(L("ペアリングファイルと証明書は秘密情報です。誰にも共有しないでください。poth0leは保管と確認だけを行い、ペアリング自体は行いません。iOS 27ではAltLoadなどの自己ペアリング、それ以前はコンピュータで作成したペアリングファイルが必要です。"))
                     .font(.footnote).foregroundStyle(.orange)
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("App IDと署名")
+        .navigationTitle(L("App IDと署名"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             load()
@@ -811,7 +811,7 @@ struct AppIDView: View {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             if let data = try? Data(contentsOf: url) {
                 profile = ProfileParser.parse(data)
-                if profile == nil { message = "プロファイルが読み取れませんでした。" }
+                if profile == nil { message = L("プロファイルが読み取れませんでした。") }
             }
         }
         .fileImporter(isPresented: $importingPairing, allowedContentTypes: [.data]) { result in
@@ -821,12 +821,12 @@ struct AppIDView: View {
             try? FileManager.default.removeItem(at: pairingURL)
             if (try? FileManager.default.copyItem(at: url, to: pairingURL)) != nil {
                 pairingName = pairingURL.lastPathComponent
-                message = "ペアリングファイルを保管しました。"
+                message = L("ペアリングファイルを保管しました。")
             } else {
-                message = "保管できませんでした。"
+                message = L("保管できませんでした。")
             }
         }
-        .alert("App IDと署名", isPresented: Binding(
+        .alert(L("App IDと署名"), isPresented: Binding(
             get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK") { message = nil }
         } message: { Text(message ?? "") }
@@ -854,12 +854,12 @@ struct AppIDView: View {
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else {
-                Task { @MainActor in message = "通知が許可されていません。" }
+                Task { @MainActor in message = L("通知が許可されていません。") }
                 return
             }
             let content = UNMutableNotificationContent()
-            content.title = "署名の期限が近づいています"
-            content.body = "SideStoreやAltLoadでpoth0leを更新してください。"
+            content.title = L("署名の期限が近づいています")
+            content.body = L("SideStoreやAltLoadでpoth0leを更新してください。")
             content.sound = .default
             let fireDate = expiration.addingTimeInterval(-24 * 3600)
             let interval = max(60, fireDate.timeIntervalSinceNow)
@@ -869,7 +869,7 @@ struct AppIDView: View {
                                                 content: content, trigger: trigger)
             center.removePendingNotificationRequests(withIdentifiers: ["poth0le.resign"])
             center.add(request) { _ in
-                Task { @MainActor in message = "期限の1日前に通知します。" }
+                Task { @MainActor in message = L("期限の1日前に通知します。") }
             }
         }
     }
@@ -879,18 +879,18 @@ struct AppIDView: View {
 
 struct DaemonPlanView: View {
     private let daemons: [(String, String)] = [
-        ("com.apple.otad", "OTAd（iOSアップデート確認）"),
-        ("com.apple.tipsd", "Tipsd（ヒント）"),
+        ("com.apple.otad", L("OTAd（iOSアップデート確認）")),
+        ("com.apple.tipsd", L("Tipsd（ヒント）")),
         ("com.apple.gamecenter", "Game Center"),
-        ("com.apple.ScreenTimeAgent", "スクリーンタイム"),
+        ("com.apple.ScreenTimeAgent", L("スクリーンタイム")),
         ("com.apple.spotlight", "Spotlight"),
-        ("com.apple.UsageTrackingAgent", "利用状況の追跡"),
-        ("com.apple.crashreport", "クラッシュレポート"),
+        ("com.apple.UsageTrackingAgent", L("利用状況の追跡")),
+        ("com.apple.crashreport", L("クラッシュレポート")),
         ("com.apple.healthd", "HealthKit"),
         ("com.apple.airprint", "AirPrint"),
         ("com.apple.passbook", "PassBook / Wallet"),
         ("com.apple.atwakeup", "ATWAKEUP"),
-        ("com.apple.vpn", "VPN関連"),
+        ("com.apple.vpn", L("VPN関連")),
     ]
     @State private var selected: Set<String> = []
     @State private var exportURL: URL?
@@ -907,24 +907,24 @@ struct DaemonPlanView: View {
                         }))
                 }
             } header: {
-                Text("無効化したいデーモン")
+                Text(L("無効化したいデーモン"))
             } footer: {
-                Text("poth0leではデーモンを直接無効化できません。無効化にはペアリングと専用転送（minimuxer等）を使うGoldenNugget Mobileなどのツールが必要です。ここでは選択をplistとして書き出し、対応ツールで使える形にします。")
+                Text(L("poth0leではデーモンを直接無効化できません。無効化にはペアリングと専用転送（minimuxer等）を使うGoldenNugget Mobileなどのツールが必要です。ここでは選択をplistとして書き出し、対応ツールで使える形にします。"))
             }
             Section {
-                Button("選択をplistに書き出す") { export() }
+                Button(L("選択をplistに書き出す")) { export() }
                     .disabled(selected.isEmpty)
                 if let exportURL {
                     ShareLink(item: exportURL) {
-                        Label("書き出したplistを共有", systemImage: "square.and.arrow.up")
+                        Label(L("書き出したplistを共有"), systemImage: "square.and.arrow.up")
                     }
                 }
-                Link("GoldenNugget Mobile（公式）",
+                Link(L("GoldenNugget Mobile（公式）"),
                      destination: URL(string: "https://github.com/GoldensHQ/GoldenNugget-mobile")!)
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("デーモン無効化の準備")
+        .navigationTitle(L("デーモン無効化の準備"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -958,30 +958,30 @@ struct PosterPackView: View {
         List {
             Section {
                 Button { importing = true } label: {
-                    Label(".tendies / .batterを追加", systemImage: "photo.badge.plus")
+                    Label(L(".tendies / .batterを追加"), systemImage: "photo.badge.plus")
                 }
             } footer: {
-                Text("poth0leではPosterBoardへ直接適用できません。iOS 27.3では従来の経路が塞がれており、直接適用にはペアリングと専用転送を使うツールが必要です。ここではパックの保管、内容確認、対応ツールへの引き渡しを行います。")
+                Text(L("poth0leではPosterBoardへ直接適用できません。iOS 27.3では従来の経路が塞がれており、直接適用にはペアリングと専用転送を使うツールが必要です。ここではパックの保管、内容確認、対応ツールへの引き渡しを行います。"))
             }
             ForEach(packs, id: \.0) { pack in
                 Section(pack.0) {
-                    LabeledContent("項目数", value: "\(pack.2)")
+                    LabeledContent(L("項目数"), value: "\(pack.2)")
                     ShareLink(item: pack.1) {
-                        Label("対応ツールへ渡す（共有）", systemImage: "square.and.arrow.up")
+                        Label(L("対応ツールへ渡す（共有）"), systemImage: "square.and.arrow.up")
                     }
                     Button(role: .destructive) {
                         try? FileManager.default.removeItem(at: pack.1)
                         reload()
-                    } label: { Label("削除", systemImage: "trash") }
+                    } label: { Label(L("削除"), systemImage: "trash") }
                 }
             }
-            Section("対応ツール") {
-                Link("GoldenNugget Mobile（公式）",
+            Section(L("対応ツール")) {
+                Link(L("GoldenNugget Mobile（公式）"),
                      destination: URL(string: "https://github.com/GoldensHQ/GoldenNugget-mobile")!)
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("PosterBoardパック")
+        .navigationTitle(L("PosterBoardパック"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { reload() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .zip]) { result in
@@ -991,13 +991,13 @@ struct PosterPackView: View {
             let destination = directory.appendingPathComponent(url.lastPathComponent)
             try? FileManager.default.removeItem(at: destination)
             if (try? FileManager.default.copyItem(at: url, to: destination)) != nil {
-                message = "追加しました。"
+                message = L("追加しました。")
             } else {
-                message = "追加できませんでした。"
+                message = L("追加できませんでした。")
             }
             reload()
         }
-        .alert("PosterBoardパック", isPresented: Binding(
+        .alert(L("PosterBoardパック"), isPresented: Binding(
             get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK") { message = nil }
         } message: { Text(message ?? "") }
@@ -1020,30 +1020,30 @@ struct RefreshRateView: View {
 
     var body: some View {
         List {
-            Section("この画面") {
-                LabeledContent("最大フレームレート",
+            Section(L("この画面")) {
+                LabeledContent(L("最大フレームレート"),
                                value: "\(UIScreen.main.maximumFramesPerSecond) fps")
-                LabeledContent("画面サイズ",
+                LabeledContent(L("画面サイズ"),
                                value: "\(Int(UIScreen.main.bounds.width)) × \(Int(UIScreen.main.bounds.height)) pt")
-                LabeledContent("倍率", value: "\(UIScreen.main.scale)x")
+                LabeledContent(L("倍率"), value: "\(UIScreen.main.scale)x")
             }
             Section {
-                Picker("poth0le内の描画上限", selection: $limit) {
-                    Text("制限なし").tag(0)
+                Picker(L("poth0le内の描画上限"), selection: $limit) {
+                    Text(L("制限なし")).tag(0)
                     Text("30 fps").tag(30)
                     Text("60 fps").tag(60)
                     Text("120 fps").tag(120)
                 }
-                Text("この設定はpoth0leの画面描画だけに効きます。パネル自体のリフレッシュレートはハードウェアで決まっており、液晶機種では60Hz固定で、ソフトウェアでは変更できません。120Hzや可変リフレッシュは対応パネルでのみ有効です。")
+                Text(L("この設定はpoth0leの画面描画だけに効きます。パネル自体のリフレッシュレートはハードウェアで決まっており、液晶機種では60Hz固定で、ソフトウェアでは変更できません。120Hzや可変リフレッシュは対応パネルでのみ有効です。"))
                     .font(.footnote).foregroundStyle(.secondary)
             } header: {
-                Text("描画の制限")
+                Text(L("描画の制限"))
             } footer: {
-                Text("常時表示の描画更新を減らすには「プリセット」のAOD低更新モードをお使いください。")
+                Text(L("常時表示の描画更新を減らすには「プリセット」のAOD低更新モードをお使いください。"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("リフレッシュレート")
+        .navigationTitle(L("リフレッシュレート"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: limit) { _, value in
             // Preferred frame-rate range for this app's own rendering.
@@ -1065,40 +1065,40 @@ struct SpoofView: View {
     @State private var message: String?
 
     private let subtypes: [(Int, String)] = [
-        (0, "変更しない"),
-        (2436, "2436（iPhone X系・ホームバー）"),
-        (2556, "2556（Dynamic Island系）"),
-        (2736, "2736（iPhone Air系）"),
+        (0, L("変更しない")),
+        (2436, L("2436（iPhone X系・ホームバー）")),
+        (2556, L("2556（Dynamic Island系）")),
+        (2736, L("2736（iPhone Air系）")),
     ]
 
     var body: some View {
         List {
             Section {
-                TextField("ProductType（例：iPhone17,1）", text: $productType)
+                TextField(L("ProductType（例：iPhone17,1）"), text: $productType)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
-                TextField("機種名（例：iPhone 17 Pro）", text: $modelName)
+                TextField(L("機種名（例：iPhone 17 Pro）"), text: $modelName)
                     .autocorrectionDisabled()
-                Picker("サブタイプ", selection: $subtype) {
+                Picker(L("サブタイプ"), selection: $subtype) {
                     ForEach(subtypes, id: \.0) { entry in
                         Text(entry.1).tag(entry.0)
                     }
                 }
-                Button("変更を予約する") { stage() }
+                Button(L("変更を予約する")) { stage() }
             } header: {
-                Text("機種偽装")
+                Text(L("機種偽装"))
             } footer: {
-                Text("予約した変更は「キー編集」の適用で書き込まれます。機種を偽装するとFace IDやカメラなどに影響することがあります。適用前に必ずバックアップを確認し、問題があれば復元してください。")
+                Text(L("予約した変更は「キー編集」の適用で書き込まれます。機種を偽装するとFace IDやカメラなどに影響することがあります。適用前に必ずバックアップを確認し、問題があれば復元してください。"))
             }
-            Section("プリセット") {
-                Text("よく使う組み合わせは「プリセット」タブの機種偽装プリセットからも予約できます。")
+            Section(L("プリセット")) {
+                Text(L("よく使う組み合わせは「プリセット」タブの機種偽装プリセットからも予約できます。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("機種偽装")
+        .navigationTitle(L("機種偽装"))
         .navigationBarTitleDisplayMode(.inline)
-        .alert("機種偽装", isPresented: Binding(
+        .alert(L("機種偽装"), isPresented: Binding(
             get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK") { message = nil }
         } message: { Text(message ?? "") }
@@ -1122,7 +1122,7 @@ struct SpoofView: View {
             staged += 1
         }
         message = staged > 0
-            ? "\(staged)件の変更を予約しました。「キー編集」から適用してください。"
-            : "変更する項目を入力してください。"
+            ? L("\(staged)件の変更を予約しました。「キー編集」から適用してください。")
+            : L("変更する項目を入力してください。")
     }
 }

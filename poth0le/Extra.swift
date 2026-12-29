@@ -22,11 +22,11 @@ enum AccentChoice: String, CaseIterable {
     }
     var label: String {
         switch self {
-        case .cyan: return "シアン"
-        case .orange: return "オレンジ"
-        case .pink: return "ピンク"
-        case .green: return "グリーン"
-        case .purple: return "パープル"
+        case .cyan: return L("シアン")
+        case .orange: return L("オレンジ")
+        case .pink: return L("ピンク")
+        case .green: return L("グリーン")
+        case .purple: return L("パープル")
         }
     }
 }
@@ -36,6 +36,7 @@ struct AppearanceView: View {
     @AppStorage("poth0le.accent") private var accentRaw = AccentChoice.cyan.rawValue
     var body: some View {
         List {
+            LanguagePickerSection()
             Section {
                 ForEach(AccentChoice.allCases, id: \.rawValue) { choice in
                     Button { accentRaw = choice.rawValue } label: {
@@ -57,13 +58,13 @@ struct AppearanceView: View {
                     }
                 }
             } header: {
-                Text("アクセントカラー")
+                Text(L("アクセントカラー"))
             } footer: {
-                Text("タブやボタンの色が変わります。")
+                Text(L("タブやボタンの色が変わります。"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("外観")
+        .navigationTitle(L("外観"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -114,9 +115,9 @@ struct FPSView: View {
                         .font(.system(size: 64, weight: .bold, design: .rounded))
                         .minimumScaleFactor(0.6).lineLimit(1)
                         .monospacedDigit()
-                    Text("fps（実測）").foregroundStyle(.secondary)
-                        .accessibilityLabel("描画fps \(String(format: "%.1f", meter.fps))")
-                    Text(String(format: "1フレーム %.2f ms · 画面の最大 %dHz",
+                    Text(L("fps（実測）")).foregroundStyle(.secondary)
+                        .accessibilityLabel(L("描画fps \(String(format: "%.1f", meter.fps))"))
+                    Text(String(format: L("1フレーム %.2f ms · 画面の最大 %dHz"),
                                 meter.frameMS, UIScreen.main.maximumFramesPerSecond))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -124,11 +125,11 @@ struct FPSView: View {
                 .padding(.vertical, 10)
                 .listRowBackground(Color.clear)
             } footer: {
-                Text("描画フレームレートの実測です。パネルは60Hz固定。")
+                Text(L("描画フレームレートの実測です。パネルは60Hz固定。"))
             }
 
             if meter.history.count > 1 {
-                Section("推移") {
+                Section(L("推移")) {
                     GeometryReader { geo in
                         HStack(alignment: .bottom, spacing: 3) {
                             ForEach(Array(meter.history.enumerated()), id: \.offset) { _, v in
@@ -141,20 +142,20 @@ struct FPSView: View {
                         .frame(width: geo.size.width, height: 94, alignment: .bottomLeading)
                     }
                     .frame(height: 94)
-                    .accessibilityLabel("fpsの推移")
+                    .accessibilityLabel(L("fpsの推移"))
                     HStack {
-                        Text("古い").font(.caption2).foregroundStyle(.secondary)
+                        Text(L("古い")).font(.caption2).foregroundStyle(.secondary)
                         Spacer()
                         Text("120fps").font(.caption2).foregroundStyle(.secondary)
                         Spacer()
-                        Text("新しい").font(.caption2).foregroundStyle(.secondary)
+                        Text(L("新しい")).font(.caption2).foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 6)
                 }
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("画面更新の測定")
+        .navigationTitle(L("画面更新の測定"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { meter.start() }
         .onDisappear { meter.stop() }
@@ -174,7 +175,7 @@ struct DiffView: View {
             case .set(let v):
                 return "\(name)[\(key)] \(Store.describe(store.extra[key])) → \(Store.describe(v))"
             case .remove:
-                return "\(name)[\(key)] \(Store.describe(store.extra[key])) → 削除"
+                return L("\(name)[\(key)] \(Store.describe(store.extra[key])) → 削除")
             case nil:
                 return key
             }
@@ -184,21 +185,21 @@ struct DiffView: View {
         List {
             if keys.isEmpty {
                 Section {
-                    ContentUnavailableView("予約中の変更はありません",
+                    ContentUnavailableView(L("予約中の変更はありません"),
                                            systemImage: "arrow.left.arrow.right",
-                                           description: Text("プリセットやキー編集で変更を予約すると、ここに差分が出ます。"))
+                                           description: Text(L("プリセットやキー編集で変更を予約すると、ここに差分が出ます。")))
                         .listRowBackground(Color.clear)
                 }
             } else {
                 Section {
                     ShareLink(item: shareText) {
-                        Label("差分を共有", systemImage: "square.and.arrow.up")
+                        Label(L("差分を共有"), systemImage: "square.and.arrow.up")
                     }
                     Button(role: .destructive) { store.clearStaged() } label: {
-                        Label("予約をすべて取り消す", systemImage: "arrow.uturn.backward")
+                        Label(L("予約をすべて取り消す"), systemImage: "arrow.uturn.backward")
                     }
                 } footer: {
-                    Text("\(keys.count) 件を予約中。共有に識別子は含まれません。")
+                    Text(L("\(keys.count) 件を予約中。共有に識別子は含まれません。"))
                 }
                 Section {
                     ForEach(keys, id: \.self) { key in
@@ -225,13 +226,13 @@ struct DiffView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("変更の差分")
+        .navigationTitle(L("変更の差分"))
         .navigationBarTitleDisplayMode(.inline)
     }
     private func newDescription(_ key: String) -> String {
         switch store.staged[key] {
         case .set(let v): return Store.describe(v)
-        case .remove: return "削除"
+        case .remove: return L("削除")
         case nil: return "—"
         }
     }
@@ -247,20 +248,20 @@ struct HealthCheckView: View {
     private var rows: [(String, String, Bool?)] {
         let v = ProcessInfo.processInfo.operatingSystemVersion
         var r: [(String, String, Bool?)] = []
-        r.append(("MobileGestalt読み込み", store.loaded ? "完了（\(store.extra.count)キー）" : "未完了", store.loaded))
+        r.append((L("MobileGestalt読み込み"), store.loaded ? L("完了（\(store.extra.count)キー）") : L("未完了"), store.loaded))
         r.append(("iOS", "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)", nil))
-        r.append(("アクセス経路", GXCustomizationAccess.accessRouteName(forValue: store.accessRoute), nil))
-        r.append(("常時表示（AOD）", flag("2OOJf1VhaM7NxfRok3HbWQ") ? "有効" : "無効", flag("2OOJf1VhaM7NxfRok3HbWQ")))
-        r.append(("フリップブック件数", Store.describe(store.extra["qqrspu7CpuPdZwSDxNY+Fg"]), nil))
-        r.append(("Dynamic Island", flag("YlEtTtHlNesRBMal1CqRaA") ? "有効" : "無効", flag("YlEtTtHlNesRBMal1CqRaA")))
+        r.append((L("アクセス経路"), GXCustomizationAccess.accessRouteName(forValue: store.accessRoute), nil))
+        r.append((L("常時表示（AOD）"), flag("2OOJf1VhaM7NxfRok3HbWQ") ? L("有効") : L("無効"), flag("2OOJf1VhaM7NxfRok3HbWQ")))
+        r.append((L("フリップブック件数"), Store.describe(store.extra["qqrspu7CpuPdZwSDxNY+Fg"]), nil))
+        r.append(("Dynamic Island", flag("YlEtTtHlNesRBMal1CqRaA") ? L("有効") : L("無効"), flag("YlEtTtHlNesRBMal1CqRaA")))
         if let traits = store.extra["oPeik/9e8lQWMszEjbPzng"] as? [String: Any] {
             r.append(("ArtworkDeviceSubtype", Store.describe(traits["ArtworkDeviceSubtype"]), nil))
         }
-        r.append(("生成モデルシステム", flag("I3lidq+FVH2CeOi/ARa0tg") ? "有効" : "無効", flag("I3lidq+FVH2CeOi/ARa0tg")))
-        r.append(("地域コード", Store.describe(store.extra["h63QSdBCiT/z0WU6rdQv6Q"]), nil))
-        r.append(("バックアップ", "\(store.backups.count)件", store.backups.isEmpty ? nil : true))
-        r.append(("予約中の変更", "\(store.staged.count)件", store.staged.isEmpty ? nil : false))
-        r.append(("画面の最大Hz", "\(UIScreen.main.maximumFramesPerSecond)Hz", nil))
+        r.append((L("生成モデルシステム"), flag("I3lidq+FVH2CeOi/ARa0tg") ? L("有効") : L("無効"), flag("I3lidq+FVH2CeOi/ARa0tg")))
+        r.append((L("地域コード"), Store.describe(store.extra["h63QSdBCiT/z0WU6rdQv6Q"]), nil))
+        r.append((L("バックアップ"), L("\(store.backups.count)件"), store.backups.isEmpty ? nil : true))
+        r.append((L("予約中の変更"), L("\(store.staged.count)件"), store.staged.isEmpty ? nil : false))
+        r.append((L("画面の最大Hz"), "\(UIScreen.main.maximumFramesPerSecond)Hz", nil))
         return r
     }
     var body: some View {
@@ -281,14 +282,14 @@ struct HealthCheckView: View {
                     }
                 }
                 Button { store.load(); store.refreshBackups() } label: {
-                    Label("再読み込み", systemImage: "arrow.clockwise")
+                    Label(L("再読み込み"), systemImage: "arrow.clockwise")
                 }
             } footer: {
-                Text("読み取り専用です。")
+                Text(L("読み取り専用です。"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("状態の確認")
+        .navigationTitle(L("状態の確認"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { store.refreshBackups() }
     }

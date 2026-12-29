@@ -75,10 +75,10 @@ final class Store: ObservableObject {
         guard handle >= 0 else {
             if handle == GXMGTokenError.protectedGroup.rawValue {
                 throw NSError(domain: "poth0le", code: Int(handle), userInfo: [
-                    NSLocalizedDescriptionKey: "LiveContainerの証明書とApp Groupデータを守るため、iOS 27.3以降では止めています。LiveContainerに未使用のApp Groupを追加して署名するか、poth0leを単体でインストールしてください。"])
+                    NSLocalizedDescriptionKey: L("LiveContainerの証明書とApp Groupデータを守るため、iOS 27.3以降では止めています。LiveContainerに未使用のApp Groupを追加して署名するか、poth0leを単体でインストールしてください。")])
             }
             throw NSError(domain: "poth0le", code: Int(handle), userInfo: [
-                NSLocalizedDescriptionKey: "MobileGestaltへのアクセスが拒否されました。OSのバージョン、App Group付きで署名されているか、ログを確認してください。"])
+                NSLocalizedDescriptionKey: L("MobileGestaltへのアクセスが拒否されました。OSのバージョン、App Group付きで署名されているか、ログを確認してください。")])
         }
         defer { worse_query_release(handle) }
         return try body()
@@ -90,7 +90,7 @@ final class Store: ObservableObject {
             guard let root = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
                   root["CacheExtra"] is [String: Any] else {
                 throw NSError(domain: "poth0le", code: -1, userInfo: [
-                    NSLocalizedDescriptionKey: "CacheExtraを含むMobileGestalt plistが読み取れませんでした。"])
+                    NSLocalizedDescriptionKey: L("CacheExtraを含むMobileGestalt plistが読み取れませんでした。")])
             }
             return root
         }
@@ -110,13 +110,13 @@ final class Store: ObservableObject {
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
                     self.loaded = true
                     self.busy = false
-                    self.appendLog("読み込み完了：CacheExtra \(self.extra.count ?? 0) 件")
+                    self.appendLog(L("読み込み完了：CacheExtra \(self.extra.count ?? 0) 件"))
                 }
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.show("読み込めませんでした", error.localizedDescription)
-                    self.appendLog("読み込み失敗：" + error.localizedDescription)
+                    self.show(L("読み込めませんでした"), error.localizedDescription)
+                    self.appendLog(L("読み込み失敗：") + error.localizedDescription)
                 }
             }
         }
@@ -177,7 +177,7 @@ final class Store: ObservableObject {
                     staged[key] = .remove
                 }
             }
-            appendLog("プリセットを外す予約：" + preset.title)
+            appendLog(L("プリセットを外す予約：") + preset.title)
         } else {
             // Record what was there before, once.
             var all = presetOriginals
@@ -200,14 +200,14 @@ final class Store: ObservableObject {
                     staged[key] = .set(value)
                 }
             }
-            appendLog("プリセットを有効にする予約：" + preset.title)
+            appendLog(L("プリセットを有効にする予約：") + preset.title)
         }
     }
 
     /// Stage removal of every preset key (merge presets only lose their subkeys).
     func stageRemoveAllPresets() {
         for preset in Presets.all where isPresetOn(preset) { togglePreset(preset) }
-        appendLog("全プリセットを外す予約をしました")
+        appendLog(L("全プリセットを外す予約をしました"))
     }
 
     func stage(key: String, value: StagedValue) { staged[key] = value }
@@ -229,17 +229,17 @@ final class Store: ObservableObject {
                     self.lastBackupName = backupName
                     self.busy = false
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    self.offerRespring("適用しました", "リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。")
-                    self.appendLog("適用完了。バックアップ：" + backupName)
-                    self.recordHistory(title: "適用", detail: "\(changes.count) 件のキーを変更。バックアップ：" + backupName)
+                    self.offerRespring(L("適用しました"), L("リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。"))
+                    self.appendLog(L("適用完了。バックアップ：") + backupName)
+                    self.recordHistory(title: L("適用"), detail: L("\(changes.count) 件のキーを変更。バックアップ：") + backupName)
                     self.refreshBackups()
                 }
             } catch {
                 await MainActor.run {
                     self.busy = false
                     UINotificationFeedbackGenerator().notificationOccurred(.error)
-                    self.show("適用できませんでした", error.localizedDescription)
-                    self.appendLog("適用失敗：" + error.localizedDescription)
+                    self.show(L("適用できませんでした"), error.localizedDescription)
+                    self.appendLog(L("適用失敗：") + error.localizedDescription)
                 }
             }
         }
@@ -252,7 +252,7 @@ final class Store: ObservableObject {
             guard var root = try PropertyListSerialization.propertyList(from: originalData, options: [], format: nil) as? [String: Any],
                   var extra = root["CacheExtra"] as? [String: Any] else {
                 throw NSError(domain: "poth0le", code: -2, userInfo: [
-                    NSLocalizedDescriptionKey: "現在のMobileGestaltが読み取れなかったため、何も変更していません。"])
+                    NSLocalizedDescriptionKey: L("現在のMobileGestaltが読み取れなかったため、何も変更していません。")])
             }
             // Backup first, inside this app's container. Never shared outside.
             let dir = Self.backupsDirectory
@@ -270,7 +270,7 @@ final class Store: ObservableObject {
             root["CacheExtra"] = extra
             guard PropertyListSerialization.propertyList(root, isValidFor: .binary) else {
                 throw NSError(domain: "poth0le", code: -3, userInfo: [
-                    NSLocalizedDescriptionKey: "編集後の内容が正しいplistにならなかったため、書き込んでいません。"])
+                    NSLocalizedDescriptionKey: L("編集後の内容が正しいplistにならなかったため、書き込んでいません。")])
             }
             let data = try PropertyListSerialization.data(fromPropertyList: root, format: .binary, options: 0)
             try data.write(to: url)
@@ -279,19 +279,19 @@ final class Store: ObservableObject {
             guard let check = try PropertyListSerialization.propertyList(from: verify, options: [], format: nil) as? [String: Any],
                   let checkExtra = check["CacheExtra"] as? [String: Any] else {
                 throw NSError(domain: "poth0le", code: -4, userInfo: [
-                    NSLocalizedDescriptionKey: "書き込み後の確認ができませんでした。バックアップから戻すことを検討してください。"])
+                    NSLocalizedDescriptionKey: L("書き込み後の確認ができませんでした。バックアップから戻すことを検討してください。")])
             }
             for (key, change) in changes {
                 switch change {
                 case .set(let value):
                     guard let got = checkExtra[key], Self.valuesEqual(got, value) else {
                         throw NSError(domain: "poth0le", code: -5, userInfo: [
-                            NSLocalizedDescriptionKey: "キー \(key) が書き込まれたか確認できませんでした。"])
+                            NSLocalizedDescriptionKey: L("キー \(key) が書き込まれたか確認できませんでした。")])
                     }
                 case .remove:
                     guard checkExtra[key] == nil else {
                         throw NSError(domain: "poth0le", code: -6, userInfo: [
-                            NSLocalizedDescriptionKey: "キー \(key) が削除されたか確認できませんでした。"])
+                            NSLocalizedDescriptionKey: L("キー \(key) が削除されたか確認できませんでした。")])
                     }
                 }
             }
@@ -312,7 +312,7 @@ final class Store: ObservableObject {
                               (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
                 guard let latest = files.first else {
                     throw NSError(domain: "poth0le", code: -7, userInfo: [
-                        NSLocalizedDescriptionKey: "バックアップがまだありません。"])
+                        NSLocalizedDescriptionKey: L("バックアップがまだありません。")])
                 }
                 let data = try Data(contentsOf: latest)
                 try self.withAccess { try data.write(to: URL(fileURLWithPath: Self.devicePath)) }
@@ -322,13 +322,13 @@ final class Store: ObservableObject {
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
                     self.staged.removeAll()
                     self.busy = false
-                    self.offerRespring("戻しました", "リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。")
-                    self.recordHistory(title: "復元", detail: latest.lastPathComponent)
+                    self.offerRespring(L("戻しました"), L("リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。"))
+                    self.recordHistory(title: L("復元"), detail: latest.lastPathComponent)
                 }
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.show("戻せませんでした", error.localizedDescription)
+                    self.show(L("戻せませんでした"), error.localizedDescription)
                 }
             }
         }
@@ -364,15 +364,15 @@ final class Store: ObservableObject {
     }
 
     nonisolated static func describe(_ value: Any?) -> String {
-        guard let value else { return "（なし）" }
+        guard let value else { return L("（なし）") }
         if let n = value as? NSNumber {
             if CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue ? "true" : "false" }
             return n.stringValue
         }
         if let s = value as? String { return s }
-        if let d = value as? Data { return "データ \(d.count) バイト" }
-        if let a = value as? [Any] { return "配列 \(a.count) 件" }
-        if let d = value as? [String: Any] { return "辞書 \(d.count) 件" }
+        if let d = value as? Data { return L("データ \(d.count) バイト") }
+        if let a = value as? [Any] { return L("配列 \(a.count) 件") }
+        if let d = value as? [String: Any] { return L("辞書 \(d.count) 件") }
         return "\(value)"
     }
 }

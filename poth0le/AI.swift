@@ -77,22 +77,22 @@ enum AICatalog {
                 keywords: preset.category))
         }
         let tools: [(ToolRoute, String, String, String, IconColor, String)] = [
-            (.files, "ファイルブラウザ", "Library / Media / Containers を読み取り専用で閲覧", "folder.fill", .blue, "ファイル フォルダ 中身 見る"),
-            (.apps, "アプリとキャッシュ", "アプリ一覧とキャッシュ整理で空き容量を増やす", "app.badge.fill", .indigo, "容量 空き ストレージ 整理 消す 軽く"),
-            (.profiles, "プロファイル", "変更の組み合わせを保存と共有・読み込み", "person.crop.rectangle.stack.fill", .purple, "保存 共有 組み合わせ セット"),
-            (.backups, "バックアップ", "バックアップの作成、復元、書き出し", "clock.arrow.circlepath", .green, "戻す 復元 元に戻す 失敗"),
-            (.history, "変更履歴", "適用・復元などの記録", "list.bullet.clipboard.fill", .orange, "履歴 記録 何した"),
-            (.diff, "変更の差分", "予約中の変更を適用前に最終確認", "arrow.left.arrow.right", .teal, "確認 差分 適用前"),
-            (.device, "デバイス情報", "機種・OS・ストレージ・画面などの情報", "iphone", .gray, "機種 モデル 情報 スペック"),
-            (.battery, "バッテリーと温度", "電池残量・充電状態・発熱状態をライブ表示", "battery.75percent", .green, "電池 バッテリー 熱い 発熱 充電"),
-            (.fps, "画面更新の測定", "描画フレームレートの実測とフレーム時間", "gauge.with.dots.needle.67percent", .blue, "fps リフレッシュレート Hz 滑らか カクカク"),
-            (.health, "状態の確認", "いまの端末の状態を読み取り専用で確認", "heart.text.square.fill", .pink, "状態 確認 チェック 有効 無効"),
-            (.wallpaper, "壁紙とPosterBoard", ".tendies の中身確認と壁紙画像メーカー", "photo.on.rectangle.angled", .cyan, "壁紙 ロック画面 tendies posterboard"),
-            (.icon, "アイコン作成", "Liquid Glass風アイコンを作成して書き出します", "app.gift.fill", .orange, "アイコン 画像 作る"),
-            (.daemons, "デーモン一覧", "止められる／止められないデーモンの解説", "gearshape.2.fill", .gray, "デーモン 止める 無効化 thermalmonitord 熱"),
-            (.diagnostics, "診断と設定", "アクセス経路の切り替えと接続診断。リスプリングはツールタブから実行できます", "stethoscope", .red, "診断 接続 エラー hotd0g 経路 リスプリング respring SpringBoard 再起動"),
-            (.appearance, "外観", "アクセントカラーを変える", "paintbrush.fill", .purple, "色 外観 アクセント テーマ"),
-            (.log, "ログ", "アクセス層のログ", "terminal.fill", .gray, "ログ エラー 記録"),
+            (.files, L("ファイルブラウザ"), L("Library / Media / Containers を読み取り専用で閲覧"), "folder.fill", .blue, L("ファイル フォルダ 中身 見る")),
+            (.apps, L("アプリとキャッシュ"), L("アプリ一覧とキャッシュ整理で空き容量を増やす"), "app.badge.fill", .indigo, L("容量 空き ストレージ 整理 消す 軽く")),
+            (.profiles, L("プロファイル"), L("変更の組み合わせを保存と共有・読み込み"), "person.crop.rectangle.stack.fill", .purple, L("保存 共有 組み合わせ セット")),
+            (.backups, L("バックアップ"), L("バックアップの作成、復元、書き出し"), "clock.arrow.circlepath", .green, L("戻す 復元 元に戻す 失敗")),
+            (.history, L("変更履歴"), L("適用・復元などの記録"), "list.bullet.clipboard.fill", .orange, L("履歴 記録 何した")),
+            (.diff, L("変更の差分"), L("予約中の変更を適用前に最終確認"), "arrow.left.arrow.right", .teal, L("確認 差分 適用前")),
+            (.device, L("デバイス情報"), L("機種・OS・ストレージ・画面などの情報"), "iphone", .gray, L("機種 モデル 情報 スペック")),
+            (.battery, L("バッテリーと温度"), L("電池残量・充電状態・発熱状態をライブ表示"), "battery.75percent", .green, L("電池 バッテリー 熱い 発熱 充電")),
+            (.fps, L("画面更新の測定"), L("描画フレームレートの実測とフレーム時間"), "gauge.with.dots.needle.67percent", .blue, L("fps リフレッシュレート Hz 滑らか カクカク")),
+            (.health, L("状態の確認"), L("いまの端末の状態を読み取り専用で確認"), "heart.text.square.fill", .pink, L("状態 確認 チェック 有効 無効")),
+            (.wallpaper, L("壁紙とPosterBoard"), L(".tendies の中身確認と壁紙画像メーカー"), "photo.on.rectangle.angled", .cyan, L("壁紙 ロック画面 tendies posterboard")),
+            (.icon, L("アイコン作成"), L("Liquid Glass風アイコンを作成して書き出します"), "app.gift.fill", .orange, L("アイコン 画像 作る")),
+            (.daemons, L("デーモン一覧"), L("止められる／止められないデーモンの解説"), "gearshape.2.fill", .gray, L("デーモン 止める 無効化 thermalmonitord 熱")),
+            (.diagnostics, L("診断と設定"), L("アクセス経路の切り替えと接続診断。リスプリングはツールタブから実行できます"), "stethoscope", .red, L("診断 接続 エラー hotd0g 経路 リスプリング respring SpringBoard 再起動")),
+            (.appearance, L("外観"), L("アクセントカラーを変える"), "paintbrush.fill", .purple, L("色 外観 アクセント テーマ")),
+            (.log, L("ログ"), L("アクセス層のログ"), "terminal.fill", .gray, L("ログ エラー 記録")),
         ]
         for tool in tools {
             list.append(AIDestination(
@@ -101,10 +101,10 @@ enum AICatalog {
         }
         for (key, name) in KnownKeys.names.sorted(by: { $0.value < $1.value }) {
             list.append(AIDestination(
-                id: "key:" + key, title: name + "（キー編集）",
-                detail: "CacheExtraキー " + key + " を直接編集",
+                id: "key:" + key, title: name + L("（キー編集）"),
+                detail: L("CacheExtraキー ") + key + L(" を直接編集"),
                 symbol: "key.fill", color: .brown, kind: .key(key),
-                keywords: "キー 直接 編集 " + key))
+                keywords: L("キー 直接 編集 ") + key))
         }
         return list
     }
@@ -126,15 +126,15 @@ enum AIEngine {
     static var foundationAvailabilityText: String {
         switch SystemLanguageModel.default.availability {
         case .available:
-            return "利用できます（オンデバイスLLM）"
+            return L("利用できます（オンデバイスLLM）")
         case .unavailable(.deviceNotEligible):
-            return "この端末では利用できません（Apple Intelligence非対応判定）"
+            return L("この端末では利用できません（Apple Intelligence非対応判定）")
         case .unavailable(.appleIntelligenceNotEnabled):
-            return "Apple Intelligenceがオフです"
+            return L("Apple Intelligenceがオフです")
         case .unavailable(.modelNotReady):
-            return "モデルを準備中です（ダウンロード待ち）"
+            return L("モデルを準備中です（ダウンロード待ち）")
         case .unavailable:
-            return "利用できません"
+            return L("利用できません")
         }
     }
 
@@ -143,16 +143,14 @@ enum AIEngine {
     }
 
     private static var instructions: String {
-        """
-        あなたはiPhoneカスタマイズアプリ「poth0le」の案内担当です。
-        ご利用の方が、ご希望を自然な日本語で入力します。
-        messageは、Appleの案内のような丁寧で簡潔な言葉遣いに統一してください。「〜からどうぞ」という表現は使わないでください。
-        下のカタログから、目的に合う項目を最大5件、合う順に選んでください。
-        カタログにない項目を invent してはいけません。IDは正確にコピーしてください。
-        ご利用いただけない機能（例：液晶パネルのリフレッシュレート変更、デーモン無効化そのもの）は、messageで正直に伝えた上で、最も近い項目を選んでください。
-        返答は次のJSONだけにしてください。説明文やコードブロックは付けないでください。
-        {"message":"短いご案内（日本語、2文まで）","ids":["id1","id2"]}
-        """
+        L("あなたはiPhoneカスタマイズアプリ「poth0le」の案内担当です。")
+            + L("ご利用の方が、ご希望を自然な言葉で入力します。")
+            + L("messageは、Appleの案内のような丁寧で簡潔な言葉遣いに統一してください。")
+            + L("下のカタログから、目的に合う項目を最大5件、合う順に選んでください。")
+            + L("カタログにない項目を作ってはいけません。IDは正確にコピーしてください。")
+            + L("ご利用いただけない機能は、messageで正直に伝えた上で、最も近い項目を選んでください。")
+            + L("返答は次のJSONだけにしてください。説明文やコードブロックは付けないでください。")
+            + "{\"message\":\"" + L("短いご案内（2文まで）") + "\",\"ids\":[\"id1\",\"id2\"]}"
     }
 
     static func ask(_ question: String, mode: AIMode) async -> AIAnswer {
@@ -161,29 +159,29 @@ enum AIEngine {
         if mode == .remote || (mode == .auto && !foundationAvailable && RemoteAI.isConfigured) {
             if let answer = try? await RemoteAI.ask(question, instructions: instructions,
                                                     catalog: AICatalog.promptCatalog()) {
-                return resolve(answer, catalog: catalog, engine: "リモートAI（ご自身の接続先）")
+                return resolve(answer, catalog: catalog, engine: L("リモートAI（ご自身の接続先）"))
             }
             if mode == .remote {
                 return keywordFallback(question, catalog: catalog,
-                                       note: "リモートAIに接続できなかったため、キーワード検索でお探ししました。")
+                                       note: L("リモートAIに接続できなかったため、キーワード検索でお探ししました。"))
             }
         }
         // 2. On-device Foundation Models LLM.
         if foundationAvailable {
             do {
                 let session = LanguageModelSession(instructions: instructions)
-                let prompt = "カタログ:\n\(AICatalog.promptCatalog())\n\nご希望: \(question)"
+                let prompt = L("カタログ:\n\(AICatalog.promptCatalog())\n\nご希望: \(question)")
                 let response = try await session.respond(to: prompt)
                 return resolve(response.content, catalog: catalog,
-                               engine: "Apple Foundation Models（オンデバイスAI）")
+                               engine: L("Apple Foundation Models（オンデバイスAI）"))
             } catch {
                 return keywordFallback(question, catalog: catalog,
-                                       note: "オンデバイスAIが応答しなかったため、キーワード検索でお探ししました。")
+                                       note: L("オンデバイスAIが応答しなかったため、キーワード検索でお探ししました。"))
             }
         }
         // 3. Honest non-AI fallback.
         return keywordFallback(question, catalog: catalog,
-                               note: "この端末ではオンデバイスAIをご利用いただけないため、キーワード検索でお探ししました（AIではありません）。「ツール」＞「AIに相談」の設定でリモートAIに接続すると、AIによるご案内をご利用いただけます。")
+                               note: L("この端末ではオンデバイスAIをご利用いただけないため、キーワード検索でお探ししました（AIではありません）。「ツール」＞「AIに相談」の設定でリモートAIに接続すると、AIによるご案内をご利用いただけます。"))
     }
 
     private static func resolve(_ raw: String, catalog: [AIDestination], engine: String) -> AIAnswer {
@@ -203,15 +201,15 @@ enum AIEngine {
         let destinations = ids.compactMap { byID[$0] }
         if destinations.isEmpty {
             return keywordFallback(raw, catalog: catalog,
-                                   note: "AIの回答から該当項目を特定できなかったため、キーワード検索でお探ししました。")
+                                   note: L("AIの回答から該当項目を特定できなかったため、キーワード検索でお探ししました。"))
         }
-        return AIAnswer(message: message.isEmpty ? "ご希望に合う設定をご案内します。" : message,
+        return AIAnswer(message: message.isEmpty ? L("ご希望に合う設定をご案内します。") : message,
                         destinations: destinations, engineName: engine)
     }
 
     static func keywordFallback(_ question: String, catalog: [AIDestination], note: String) -> AIAnswer {
         let terms = question
-            .components(separatedBy: CharacterSet(charactersIn: " 　、。・！？!?「」"))
+            .components(separatedBy: CharacterSet(charactersIn: L(" 　、。・！？!?「」")))
             .filter { $0.count >= 2 }
         func score(_ d: AIDestination) -> Int {
             let haystack = d.title + " " + d.detail + " " + d.keywords
@@ -221,13 +219,13 @@ enum AIEngine {
             }
             // Common intent synonyms.
             let synonyms: [(String, [String])] = [
-                ("電池", ["省電力", "充電", "AOD", "常時表示"]),
-                ("熱", ["バッテリーと温度", "デーモン"]),
-                ("容量", ["キャッシュ", "アプリとキャッシュ"]),
-                ("島", ["Dynamic Island", "ホームバー"]),
-                ("Siri", ["Apple Intelligence", "生成モデル", "Siri AI"]),
-                ("壁紙", ["壁紙", "視差"]),
-                ("戻", ["バックアップ", "差分"]),
+                (L("電池"), [L("省電力"), L("充電"), "AOD", L("常時表示")]),
+                (L("熱"), [L("バッテリーと温度"), L("デーモン")]),
+                (L("容量"), [L("キャッシュ"), L("アプリとキャッシュ")]),
+                (L("島"), ["Dynamic Island", L("ホームバー")]),
+                ("Siri", ["Apple Intelligence", L("生成モデル"), "Siri AI"]),
+                (L("壁紙"), [L("壁紙"), L("視差")]),
+                (L("戻"), [L("バックアップ"), L("差分")]),
             ]
             for (needle, boosts) in synonyms where question.contains(needle) {
                 if boosts.contains(where: { d.title.contains($0) }) { s += 2 }
@@ -241,7 +239,7 @@ enum AIEngine {
             .map(\.0)
         return AIAnswer(message: note,
                         destinations: Array(ranked),
-                        engineName: "キーワード検索（AI利用不可時の代替）")
+                        engineName: L("キーワード検索（AI利用不可時の代替）"))
     }
 }
 
@@ -249,9 +247,9 @@ enum AIMode: String, CaseIterable {
     case auto, onDevice, remote
     var label: String {
         switch self {
-        case .auto: return "自動"
-        case .onDevice: return "オンデバイス"
-        case .remote: return "リモート"
+        case .auto: return L("自動")
+        case .onDevice: return L("オンデバイス")
+        case .remote: return L("リモート")
         }
     }
 }
@@ -284,7 +282,7 @@ enum RemoteAI {
             "temperature": 0.2,
             "messages": [
                 ["role": "system", "content": instructions],
-                ["role": "user", "content": "カタログ:\n\(catalog)\n\nご希望: \(question)"],
+                ["role": "user", "content": L("カタログ:\n\(catalog)\n\nご希望: \(question)")],
             ],
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -353,18 +351,18 @@ struct AIGuideView: View {
     @FocusState private var inputFocused: Bool
 
     private let examples = [
-        "電池持ちを良くしたい",
-        "ロック画面を常時表示にしたいけど省電力で",
-        "Dynamic Islandとホームバーを付けたい",
-        "Apple Intelligenceを使えるようにしたい",
-        "容量を空けたい",
-        "変更を元に戻したい",
+        L("電池持ちを良くしたい"),
+        L("ロック画面を常時表示にしたいけど省電力で"),
+        L("Dynamic Islandとホームバーを付けたい"),
+        L("Apple Intelligenceを使えるようにしたい"),
+        L("容量を空けたい"),
+        L("変更を元に戻したい"),
     ]
 
     var body: some View {
         List {
             Section {
-                TextField("どのようなことをご希望ですか？", text: $question, axis: .vertical)
+                TextField(L("どのようなことをご希望ですか？"), text: $question, axis: .vertical)
                     .lineLimit(2...4)
                     .focused($inputFocused)
                     .submitLabel(.search)
@@ -373,24 +371,24 @@ struct AIGuideView: View {
                     ask()
                 } label: {
                     if asking {
-                        HStack { ProgressView(); Text("考え中…") }
+                        HStack { ProgressView(); Text(L("考え中…")) }
                             .frame(maxWidth: .infinity)
                     } else {
-                        Label("AIに相談", systemImage: "sparkles")
+                        Label(L("AIに相談"), systemImage: "sparkles")
                             .frame(maxWidth: .infinity)
                     }
                 }
                 .primaryAction()
                 .disabled(asking || question.trimmingCharacters(in: .whitespaces).isEmpty)
             } header: {
-                Text("ご希望を入力してください")
+                Text(L("ご希望を入力してください"))
             }
 
             // Suggestion chips as real glass capsules (pattern from
             // GonzaloFuentes28/LiquidGlassCheatsheet, MIT): one
             // GlassEffectContainer so nearby glass blends, official
             // .glassEffect(.regular.interactive()) on each chip.
-            Section("例") {
+            Section(L("例")) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     GlassEffectContainer(spacing: 8) {
                         HStack(spacing: 8) {
@@ -417,42 +415,42 @@ struct AIGuideView: View {
                     Text(answer.message)
                         .fixedSize(horizontal: false, vertical: true)
                     if answer.destinations.isEmpty {
-                        Text("該当する項目が見つかりませんでした。言い方を変えてみてください。")
+                        Text(L("該当する項目が見つかりませんでした。言い方を変えてみてください。"))
                             .foregroundStyle(.secondary)
                     }
                     ForEach(answer.destinations) { destination in
                         destinationRow(destination)
                     }
                 } header: {
-                    Text("案内")
+                    Text(L("案内"))
                 } footer: {
-                    Text("使用エンジン：" + answer.engineName)
+                    Text(L("使用エンジン：") + answer.engineName)
                 }
             }
 
             Section {
-                LabeledContent("オンデバイスAI") {
+                LabeledContent(L("オンデバイスAI")) {
                     Text(AIEngine.foundationAvailabilityText)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.trailing)
                 }
-                Picker("使うAI", selection: $modeRaw) {
+                Picker(L("使うAI"), selection: $modeRaw) {
                     ForEach(AIMode.allCases, id: \.rawValue) { mode in
                         Text(mode.label).tag(mode.rawValue)
                     }
                 }
                 NavigationLink(destination: RemoteAISettingsView()) {
-                    RowLabel(title: "リモートAI", detail: "任意・ご自身の接続先",
+                    RowLabel(title: L("リモートAI"), detail: L("任意・ご自身の接続先"),
                              symbol: "network", color: .blue)
                 }
             } header: {
-                Text("AIの利用状況")
+                Text(L("AIの利用状況"))
             } footer: {
-                Text("オンデバイスAIは通信なし・キー不要です。")
+                Text(L("オンデバイスAIは通信なし・キー不要です。"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("AIに相談")
+        .navigationTitle(L("AIに相談"))
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
     }
@@ -473,7 +471,7 @@ struct AIGuideView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(preset.title)を開く")
+                .accessibilityLabel(L("\(preset.title)を開く"))
             }
         } else {
             Button { open(destination) } label: {
@@ -534,20 +532,20 @@ struct RemoteAISettingsView: View {
     var body: some View {
         List {
             Section {
-                TextField("エンドポイントURL（OpenAI互換）", text: $endpoint)
+                TextField(L("エンドポイントURL（OpenAI互換）"), text: $endpoint)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
                     .font(.system(.footnote, design: .monospaced))
-                TextField("モデル名", text: $model)
+                TextField(L("モデル名"), text: $model)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
-                SecureField("APIキー（任意）", text: $apiKey)
-                Button("接続先を保存") {
+                SecureField(L("APIキー（任意）"), text: $apiKey)
+                Button(L("接続先を保存")) {
                     RemoteAI.endpoint = endpoint.trimmingCharacters(in: .whitespaces)
                     RemoteAI.model = model.trimmingCharacters(in: .whitespaces)
                     if !apiKey.isEmpty { Keychain.save(apiKey); apiKey = "" }
-                    savedNote = "保存しました。"
+                    savedNote = L("保存しました。")
                 }
                 .disabled(endpoint.trimmingCharacters(in: .whitespaces).isEmpty
                           || model.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -555,28 +553,28 @@ struct RemoteAISettingsView: View {
                     Text(savedNote).font(.footnote).foregroundStyle(.green)
                 }
             } footer: {
-                Text("キーはKeychainにだけ保存されます。アプリには埋め込まれていません。")
+                Text(L("キーはKeychainにだけ保存されます。アプリには埋め込まれていません。"))
             }
             if RemoteAI.isConfigured {
                 Section {
                     Button(role: .destructive) { confirmingDelete = true } label: {
-                        Label("接続先を消す", systemImage: "trash")
+                        Label(L("接続先を消す"), systemImage: "trash")
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("リモートAI")
+        .navigationTitle(L("リモートAI"))
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("接続先を消しますか？",
+        .confirmationDialog(L("接続先を消しますか？"),
                             isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button("削除", role: .destructive) {
+            Button(L("削除"), role: .destructive) {
                 RemoteAI.endpoint = ""; RemoteAI.model = ""
                 endpoint = ""; model = ""
                 Keychain.delete()
-                savedNote = "接続先を消しました。"
+                savedNote = L("接続先を消しました。")
             }
-            Button("キャンセル", role: .cancel) {}
+            Button(L("キャンセル"), role: .cancel) {}
         }
     }
 }

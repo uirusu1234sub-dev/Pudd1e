@@ -110,7 +110,7 @@ final class UpdateChecker: ObservableObject {
                 UserDefaults.standard.removeObject(forKey: "poth0le.updateCached")
             }
         } catch {
-            checkError = "アップデートを確認できませんでした。公開先がまだ用意されていないか、通信できません。"
+            checkError = L("アップデートを確認できませんでした。公開先がまだ用意されていないか、通信できません。")
         }
     }
 
@@ -154,8 +154,8 @@ final class UpdateChecker: ObservableObject {
         center.requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
-            content.title = "poth0le \(info.version) が利用可能です"
-            content.body = "ソフトウェアアップデートからダウンロードできます。"
+            content.title = L("poth0le \(info.version) が利用可能です")
+            content.body = L("ソフトウェアアップデートからダウンロードできます。")
             content.sound = .default
             let request = UNNotificationRequest(
                 identifier: "poth0le.update.\(info.version)",
@@ -195,7 +195,7 @@ final class UpdateChecker: ObservableObject {
             downloadProgress = nil
         } catch {
             downloadProgress = nil
-            checkError = "ダウンロードできませんでした。通信を確認してください。"
+            checkError = L("ダウンロードできませんでした。通信を確認してください。")
         }
     }
 }
@@ -225,7 +225,7 @@ struct SoftwareUpdateView: View {
                             Text(released)
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
-                        Text("新しいバージョンが利用可能です。")
+                        Text(L("新しいバージョンが利用可能です。"))
                             .font(.subheadline).foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
@@ -235,7 +235,7 @@ struct SoftwareUpdateView: View {
                 }
 
                 if !info.notes.isEmpty {
-                    Section("変更点") {
+                    Section(L("変更点")) {
                         Text(info.notes)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -244,22 +244,22 @@ struct SoftwareUpdateView: View {
                 Section {
                     if let progress = checker.downloadProgress {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("ダウンロード中…")
+                            Text(L("ダウンロード中…"))
                             ProgressView(value: progress)
                             Text("\(Int(progress * 100))%")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     } else if let file = checker.downloadedFile {
                         ShareLink(item: file) {
-                            Label("IPAを共有してインストール", systemImage: "square.and.arrow.up")
+                            Label(L("IPAを共有してインストール"), systemImage: "square.and.arrow.up")
                         }
-                        Text("SideStore / LiveContainer などに渡して入れてください。")
+                        Text(L("SideStore / LiveContainer などに渡して入れてください。"))
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
                         Button {
                             Task { await checker.download() }
                         } label: {
-                            Text("ダウンロード").bold()
+                            Text(L("ダウンロード")).bold()
                                 .frame(maxWidth: .infinity)
                         }
                         .primaryAction()
@@ -268,7 +268,7 @@ struct SoftwareUpdateView: View {
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     }
                 } footer: {
-                    Text("新しいバージョンが公開されたらお知らせします。")
+                    Text(L("新しいバージョンが公開されたらお知らせします。"))
                 }
             } else {
                 Section {
@@ -280,8 +280,8 @@ struct SoftwareUpdateView: View {
                         Text("poth0le \(checker.currentVersion)")
                             .font(.title3.bold())
                         Text(checker.checking
-                             ? "アップデートを確認しています…"
-                             : "お使いのバージョンは最新です。")
+                             ? L("アップデートを確認しています…")
+                             : L("お使いのバージョンは最新です。"))
                             .font(.subheadline).foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                         if checker.checking { ProgressView() }
@@ -305,55 +305,55 @@ struct SoftwareUpdateView: View {
                     Task { await checker.check() }
                 } label: {
                     if checker.checking {
-                        HStack { ProgressView(); Text("確認中…") }
+                        HStack { ProgressView(); Text(L("確認中…")) }
                     } else {
-                        Text("アップデートを確認")
+                        Text(L("アップデートを確認"))
                     }
                 }
                 .disabled(checker.checking)
-                Toggle("新バージョンを通知", isOn: Binding(
+                Toggle(L("新バージョンを通知"), isOn: Binding(
                     get: { checker.notificationsEnabled },
                     set: { checker.notificationsEnabled = $0 }))
-                LabeledContent("現在のバージョン",
+                LabeledContent(L("現在のバージョン"),
                                value: "\(checker.currentVersion) (\(checker.currentBuild))")
                 if let last = checker.lastChecked {
-                    LabeledContent("最後の確認",
+                    LabeledContent(L("最後の確認"),
                                    value: last.formatted(date: .abbreviated, time: .shortened))
                 }
             }
 
             Section {
                 if editingSource {
-                    TextField("アップデート公開先URL", text: $sourceText, axis: .vertical)
+                    TextField(L("アップデート公開先URL"), text: $sourceText, axis: .vertical)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                         .font(.system(.footnote, design: .monospaced))
-                    Button("保存して確認") {
+                    Button(L("保存して確認")) {
                         checker.source = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
                         editingSource = false
                         Task { await checker.check() }
                     }
-                    Button("既定に戻す") {
+                    Button(L("既定に戻す")) {
                         checker.source = ""
                         sourceText = UpdateChecker.defaultSource
                         editingSource = false
                         Task { await checker.check() }
                     }
                 } else {
-                    Button("公開先を変更") {
+                    Button(L("公開先を変更")) {
                         sourceText = checker.source
                         editingSource = true
                     }
                 }
             } header: {
-                Text("アップデート公開先")
+                Text(L("アップデート公開先"))
             } footer: {
-                Text("認証なしで読める公開URLです。update.json か GitHub Releases の latest API が使えます。")
+                Text(L("認証なしで読める公開URLです。update.json か GitHub Releases の latest API が使えます。"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("ソフトウェアアップデート")
+        .navigationTitle(L("ソフトウェアアップデート"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await checker.checkOnLaunch() }
         .refreshable { await checker.check() }
