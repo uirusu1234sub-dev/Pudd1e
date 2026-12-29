@@ -348,10 +348,7 @@ struct AIGuideView: View {
     @State private var asking = false
     @State private var answer: AIAnswer?
     @AppStorage("poth0le.ai.mode") private var modeRaw = AIMode.auto.rawValue
-    @State private var endpoint = RemoteAI.endpoint
-    @State private var model = RemoteAI.model
-    @State private var apiKey = ""
-    @State private var savedNote = ""
+    @FocusState private var inputFocused: Bool
 
     private let examples = [
         "電池持ちを良くしたい",
@@ -367,33 +364,56 @@ struct AIGuideView: View {
             Section {
                 TextField("どんなことをしたい？", text: $question, axis: .vertical)
                     .lineLimit(2...4)
+                    .focused($inputFocused)
+                    .submitLabel(.search)
+                    .onSubmit { ask() }
                 Button {
                     ask()
                 } label: {
                     if asking {
                         HStack { ProgressView(); Text("考え中…") }
+                            .frame(maxWidth: .infinity)
                     } else {
                         Label("AIに聞く", systemImage: "sparkles")
+                            .frame(maxWidth: .infinity)
                     }
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(asking || question.trimmingCharacters(in: .whitespaces).isEmpty)
             } header: {
                 Text("やりたいことを言うだけ")
-            } footer: {
-                Text("やりたいことを入力してください。")
             }
 
+            // Suggestion chips as real glass capsules (pattern from
+            // GonzaloFuentes28/LiquidGlassCheatsheet, MIT): one
+            // GlassEffectContainer so nearby glass blends, official
+            // .glassEffect(.regular.interactive()) on each chip.
             Section("例") {
-                ForEach(examples, id: \.self) { example in
-                    Button(example) { question = example; ask() }
-                        .foregroundStyle(.primary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(spacing: 8) {
+                            ForEach(examples, id: \.self) { example in
+                                Button(example) { question = example; ask() }
+                                    .font(.subheadline)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 9)
+                                    .glassEffect(.regular.interactive(), in: .capsule)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 2)
+                    }
                 }
+                .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                .listRowBackground(Color.clear)
             }
 
             if let answer {
                 Section {
                     Text(answer.message)
+                        .fixedSize(horizontal: false, vertical: true)
                     if answer.destinations.isEmpty {
                         Text("該当する項目が見つかりませんでした。言い方を変えてみてください。")
                             .foregroundStyle(.secondary)
@@ -409,78 +429,70 @@ struct AIGuideView: View {
             }
 
             Section {
-                LabeledContent("オンデバイスAI", value: AIEngine.foundationAvailabilityText)
+                LabeledContent("オンデバイスAI") {
+                    Text(AIEngine.foundationAvailabilityText)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                }
                 Picker("使うAI", selection: $modeRaw) {
                     ForEach(AIMode.allCases, id: \.rawValue) { mode in
                         Text(mode.label).tag(mode.rawValue)
                     }
                 }
-                .pickerStyle(.segmented)
+                NavigationLink(destination: RemoteAISettingsView()) {
+                    RowLabel(title: "リモートAI", detail: "任意・自分の接続先",
+                             symbol: "network", color: .blue)
+                }
             } header: {
                 Text("AIの状態")
             } footer: {
-                Text("通信なし・キー不要。")
-            }
-
-            Section {
-                TextField("エンドポイントURL（OpenAI互換）", text: $endpoint)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.URL)
-                    .font(.system(.footnote, design: .monospaced))
-                TextField("モデル名", text: $model)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                SecureField("APIキー（任意・Keychainに保存）", text: $apiKey)
-                Button("接続先を保存") {
-                    RemoteAI.endpoint = endpoint.trimmingCharacters(in: .whitespaces)
-                    RemoteAI.model = model.trimmingCharacters(in: .whitespaces)
-                    if !apiKey.isEmpty { Keychain.save(apiKey); apiKey = "" }
-                    savedNote = "保存しました。"
-                }
-                .buttonStyle(.glass)
-                if !savedNote.isEmpty {
-                    Text(savedNote).font(.footnote).foregroundStyle(.green)
-                }
-                if RemoteAI.isConfigured {
-                    Button(role: .destructive) {
-                        RemoteAI.endpoint = ""; RemoteAI.model = ""
-                        endpoint = ""; model = ""
-                        Keychain.delete()
-                        savedNote = "接続先を消しました。"
-                    } label: {
-                        Label("接続先を消す", systemImage: "trash")
-                    }
-                }
-            } header: {
-                Text("リモートAI（任意）")
-            } footer: {
-                Text("キーはKeychainにだけ保存されます。")
+                Text("オンデバイスAIは通信なし・キー不要です。")
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("AIに聞く")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
     }
 
     @ViewBuilder
     private func destinationRow(_ destination: AIDestination) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if case .preset(let preset) = destination.kind {
+        if case .preset(let preset) = destination.kind {
+            HStack(spacing: 4) {
                 PresetToggleRow(preset: preset,
                                 isOn: Binding(get: { store.isPresetOn(preset) },
                                               set: { _ in store.togglePreset(preset) }),
                                 disabled: !store.loaded)
-            } else {
-                HStack(spacing: 10) {
-                    RowLabel(title: destination.title, detail: destination.detail,
-                             symbol: destination.symbol, color: destination.color)
-                    InfoButton(title: destination.title, message: destination.detail)
+                Button { open(destination) } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 28, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(preset.title)を開く")
             }
-            Button("開く") { open(destination) }
-                .buttonStyle(.glassProminent)
+        } else {
+            Button { open(destination) } label: {
+                HStack(spacing: 8) {
+                    RowLabel(title: destination.title, detail: shortDetail(destination),
+                             symbol: destination.symbol, color: destination.color)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
-        .padding(.vertical, 4)
+    }
+
+    private func shortDetail(_ destination: AIDestination) -> String {
+        // One short line in the row; the full text is in the catalog.
+        let first = destination.detail.split(separator: "。").first.map(String.init) ?? destination.detail
+        return first.count > 24 ? String(first.prefix(24)) + "…" : first
     }
 
     private func open(_ destination: AIDestination) {
@@ -495,6 +507,7 @@ struct AIGuideView: View {
     private func ask() {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !asking else { return }
+        inputFocused = false
         asking = true
         let mode = AIMode(rawValue: modeRaw) ?? .auto
         Task {
@@ -504,5 +517,58 @@ struct AIGuideView: View {
                 asking = false
             }
         }
+    }
+}
+
+/// Remote endpoint settings on their own pushed screen, like Settings
+/// sub-pages, instead of cluttering the guide screen.
+struct RemoteAISettingsView: View {
+    @State private var endpoint = RemoteAI.endpoint
+    @State private var model = RemoteAI.model
+    @State private var apiKey = ""
+    @State private var savedNote = ""
+
+    var body: some View {
+        List {
+            Section {
+                TextField("エンドポイントURL（OpenAI互換）", text: $endpoint)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    .font(.system(.footnote, design: .monospaced))
+                TextField("モデル名", text: $model)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                SecureField("APIキー（任意）", text: $apiKey)
+                Button("接続先を保存") {
+                    RemoteAI.endpoint = endpoint.trimmingCharacters(in: .whitespaces)
+                    RemoteAI.model = model.trimmingCharacters(in: .whitespaces)
+                    if !apiKey.isEmpty { Keychain.save(apiKey); apiKey = "" }
+                    savedNote = "保存しました。"
+                }
+                .disabled(endpoint.trimmingCharacters(in: .whitespaces).isEmpty
+                          || model.trimmingCharacters(in: .whitespaces).isEmpty)
+                if !savedNote.isEmpty {
+                    Text(savedNote).font(.footnote).foregroundStyle(.green)
+                }
+            } footer: {
+                Text("キーはKeychainにだけ保存されます。アプリには埋め込まれていません。")
+            }
+            if RemoteAI.isConfigured {
+                Section {
+                    Button(role: .destructive) {
+                        RemoteAI.endpoint = ""; RemoteAI.model = ""
+                        endpoint = ""; model = ""
+                        Keychain.delete()
+                        savedNote = "接続先を消しました。"
+                    } label: {
+                        Label("接続先を消す", systemImage: "trash")
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("リモートAI")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

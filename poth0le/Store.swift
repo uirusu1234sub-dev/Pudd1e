@@ -21,6 +21,10 @@ final class Store: ObservableObject {
     @Published var staged: [String: StagedValue] = [:]
     @Published var log: [String] = []
     @Published var message: String?
+    /// Alert title matching the outcome, instead of a generic app name
+    /// for both success and failure.
+    @Published var alertTitle = "poth0le"
+    func show(_ title: String, _ text: String) { alertTitle = title; message = text }
     @Published var lastBackupName: String?
     @Published var history: [HistoryEntry] = []
     @Published var backups: [BackupInfo] = []
@@ -102,11 +106,19 @@ final class Store: ObservableObject {
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.message = error.localizedDescription
+                    self.show("読み込めませんでした", error.localizedDescription)
                     self.appendLog("読み込み失敗：" + error.localizedDescription)
                 }
             }
         }
+    }
+
+    /// Pull-to-refresh: keep the spinner until loading really ends,
+    /// like Apple's apps, instead of dismissing immediately.
+    func loadAndWait() async {
+        if busy { while busy { try? await Task.sleep(for: .milliseconds(80)) }; return }
+        load()
+        while busy { try? await Task.sleep(for: .milliseconds(80)) }
     }
 
     private func currentValue(for key: String) -> Any? {
@@ -175,7 +187,7 @@ final class Store: ObservableObject {
                     self.staged.removeAll()
                     self.lastBackupName = backupName
                     self.busy = false
-                    self.message = "適用しました。再起動すると反映されます。バックアップ：" + backupName
+                    self.show("適用しました", "再起動すると反映されます。")
                     self.appendLog("適用完了。バックアップ：" + backupName)
                     self.recordHistory(title: "適用", detail: "\(changes.count) 件のキーを変更。バックアップ：" + backupName)
                     self.refreshBackups()
@@ -183,7 +195,7 @@ final class Store: ObservableObject {
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.message = "適用できませんでした。" + error.localizedDescription
+                    self.show("適用できませんでした", error.localizedDescription)
                     self.appendLog("適用失敗：" + error.localizedDescription)
                 }
             }
@@ -267,13 +279,13 @@ final class Store: ObservableObject {
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
                     self.staged.removeAll()
                     self.busy = false
-                    self.message = "バックアップ（\(latest.lastPathComponent)）に戻しました。再起動してください。"
+                    self.show("戻しました", "再起動すると反映されます。")
                     self.recordHistory(title: "復元", detail: latest.lastPathComponent)
                 }
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.message = "戻せませんでした。" + error.localizedDescription
+                    self.show("戻せませんでした", error.localizedDescription)
                 }
             }
         }

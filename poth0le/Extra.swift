@@ -40,12 +40,13 @@ struct AppearanceView: View {
                     Button { accentRaw = choice.rawValue } label: {
                         HStack(spacing: 12) {
                             Circle().fill(choice.color).frame(width: 29, height: 29)
+                                .accessibilityHidden(true)
                             Text(choice.label).foregroundStyle(.primary)
                             Spacer()
                             if accentRaw == choice.rawValue {
                                 Image(systemName: "checkmark")
                                     .fontWeight(.semibold)
-                                    .foregroundStyle(choice.color)
+                                    .foregroundStyle(Color.accentColor)
                             }
                         }
                     }
@@ -53,11 +54,12 @@ struct AppearanceView: View {
             } header: {
                 Text("アクセントカラー")
             } footer: {
-                Text("アイコンは通常／ダーク／tinted入り。")
+                Text("タブやボタンの色が変わります。")
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("外観")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -104,7 +106,8 @@ struct FPSView: View {
             Section {
                 VStack(spacing: 4) {
                     Text(String(format: "%.1f", meter.fps))
-                        .font(.system(size: 72, weight: .bold, design: .rounded))
+                        .font(.system(size: 64, weight: .bold, design: .rounded))
+                        .minimumScaleFactor(0.6).lineLimit(1)
                         .monospacedDigit()
                     Text("fps（実測）").foregroundStyle(.secondary)
                     Text(String(format: "1フレーム %.2f ms · 画面の最大 %dHz",
@@ -120,20 +123,26 @@ struct FPSView: View {
 
             if meter.history.count > 1 {
                 Section("推移") {
-                    HStack(alignment: .bottom, spacing: 3) {
-                        ForEach(Array(meter.history.enumerated()), id: \.offset) { _, v in
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(Color.accentColor.opacity(0.85))
-                                .frame(width: 6, height: max(4, CGFloat(v) / 120 * 90))
+                    GeometryReader { geo in
+                        HStack(alignment: .bottom, spacing: 3) {
+                            ForEach(Array(meter.history.enumerated()), id: \.offset) { _, v in
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(Color.accentColor.opacity(0.85))
+                                    .frame(width: max(2, (geo.size.width - CGFloat(meter.history.count - 1) * 3) / CGFloat(max(meter.history.count, 1))),
+                                           height: max(4, CGFloat(v) / 120 * 90))
+                            }
                         }
+                        .frame(width: geo.size.width, height: 94, alignment: .bottomLeading)
                     }
-                    .frame(height: 94, alignment: .bottom)
+                    .frame(height: 94)
+                    .accessibilityLabel("fpsの推移")
                     .padding(.vertical, 6)
                 }
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("画面の更新を測る")
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear { meter.start() }
         .onDisappear { meter.stop() }
     }
@@ -145,7 +154,8 @@ struct DiffView: View {
     @EnvironmentObject var store: Store
     private var keys: [String] { store.staged.keys.sorted() }
     private var shareText: String {
-        keys.map { key in
+        // Identity keys never leave the device, even in a diff share.
+        keys.filter { !Store.identityKeys.contains($0) }.map { key in
             let name = KnownKeys.names[key].map { "\($0) " } ?? ""
             switch store.staged[key] {
             case .set(let v):
@@ -175,7 +185,7 @@ struct DiffView: View {
                         Label("予約をすべて取り消す", systemImage: "arrow.uturn.backward")
                     }
                 } footer: {
-                    Text("\(keys.count) 件の変更を予約中です。適用前にここで最終確認できます。")
+                    Text("\(keys.count) 件を予約中。共有に識別子は含まれません。")
                 }
                 Section {
                     ForEach(keys, id: \.self) { key in
@@ -185,12 +195,15 @@ struct DiffView: View {
                             }
                             Text(key).font(.system(.caption, design: .monospaced))
                                 .foregroundStyle(.secondary).lineLimit(1)
-                            HStack(spacing: 8) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(Store.describe(store.extra[key]))
-                                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Image(systemName: "arrow.right").font(.caption)
                                     .foregroundStyle(Color.accentColor)
-                                Text(newDescription(key)).font(.footnote.bold()).lineLimit(1)
+                                    .accessibilityHidden(true)
+                                Text(newDescription(key)).font(.footnote.bold())
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .padding(.vertical, 2)
@@ -200,6 +213,7 @@ struct DiffView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("変更の差分")
+        .navigationBarTitleDisplayMode(.inline)
     }
     private func newDescription(_ key: String) -> String {
         switch store.staged[key] {
@@ -245,9 +259,10 @@ struct HealthCheckView: View {
                               : row.2 == false ? "exclamationmark.circle.fill" : "info.circle.fill")
                             .foregroundStyle(row.2 == true ? Color.green
                                              : row.2 == false ? Color.orange : Color.accentColor)
-                        Text(row.0)
-                        Spacer()
-                        Text(row.1).font(.subheadline.monospaced())
+                        Text(row.0).lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .layoutPriority(1)
+                        Text(row.1)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.trailing)
                     }
@@ -261,6 +276,7 @@ struct HealthCheckView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("状態チェック")
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear { store.refreshBackups() }
     }
 }

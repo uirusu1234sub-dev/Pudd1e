@@ -2,7 +2,7 @@
 // poth0le — tools hub: profiles, history, backups, device, battery,
 // daemons catalog, diagnostics. Settings-style grouped lists on the
 // system background; Liquid Glass comes from the system bars and the
-// .glass / .glassProminent button styles.
+// system bars; in-list buttons use bordered styles.
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -14,50 +14,50 @@ struct ToolsView: View {
         List {
             Section("探す") {
                 toolLink("ファイルブラウザ", "folder.fill", .blue,
-                         "読み取り専用で閲覧") { FileBrowserView() }
+                         "読み取り専用") { FileBrowserView() }
                 toolLink("アプリとキャッシュ", "app.badge.fill", .indigo,
-                         "アプリ一覧とキャッシュ整理") { AppsView() }
+                         "キャッシュ整理") { AppsView() }
             }
             Section("管理") {
                 toolLink("プロファイル", "person.crop.rectangle.stack.fill", .purple,
-                         "保存・共有・読み込み") { ProfilesView() }
+                         "保存・共有") { ProfilesView() }
                 toolLink("バックアップ", "clock.arrow.circlepath", .green,
-                         "一覧・復元・削除") { BackupsView() }
+                         "復元・削除") { BackupsView() }
                 toolLink("変更履歴", "list.bullet.clipboard.fill", .orange,
-                         "適用・復元などの記録") { HistoryView() }
+                         "適用・復元の記録") { HistoryView() }
                 toolLink("変更の差分", "arrow.left.arrow.right", .teal,
-                         "適用前に最終確認") { DiffView() }
+                         "適用前の確認") { DiffView() }
             }
             Section("端末") {
                 toolLink("デバイス情報", "iphone", .gray,
-                         "機種・OS・ストレージ") { DeviceInfoView() }
+                         "機種・OS・容量") { DeviceInfoView() }
                 toolLink("電池と熱", "battery.75percent", .green,
-                         "残量・発熱をライブ表示") { BatteryView() }
+                         "残量・発熱") { BatteryView() }
                 toolLink("画面の更新を測る", "gauge.with.dots.needle.67percent", .blue,
-                         "描画fpsの実測とフレーム時間") { FPSView() }
+                         "描画fpsの実測") { FPSView() }
                 toolLink("状態チェック", "heart.text.square.fill", .pink,
-                         "読み取り専用で確認") { HealthCheckView() }
+                         "読み取り専用") { HealthCheckView() }
             }
             Section("作る") {
                 toolLink("壁紙とPosterBoard", "photo.on.rectangle.angled", .cyan,
-                         "中身確認と壁紙メーカー") { WallpaperView() }
+                         "中身確認・壁紙作成") { WallpaperView() }
                 toolLink("アイコンメーカー", "app.gift.fill", .orange,
-                         "アイコン画像を書き出し") { IconMakerView() }
+                         "画像を書き出し") { IconMakerView() }
             }
             Section("その他") {
                 NavigationLink(destination: AIGuideView()) {
                     RowLabel(title: "AIに聞く",
-                             detail: "やりたいことを言うだけで設定へ案内",
+                             detail: "やりたいことを言うだけ",
                              symbol: "sparkles", color: .purple)
                 }
                 toolLink("デーモン図鑑", "gearshape.2.fill", .gray,
-                         "デーモンの解説") { DaemonsView() }
+                         "解説のみ") { DaemonsView() }
                 toolLink("診断と設定", "stethoscope", .red,
-                         "経路切り替えと診断") { DiagnosticsView() }
+                         "経路・接続診断") { DiagnosticsView() }
                 toolLink("外観", "paintbrush.fill", .purple,
                          "アクセントカラー") { AppearanceView() }
                 toolLink("ログ", "terminal.fill", .black,
-                         "アクセス層のログ") { LogView() }
+                         "アクセス層の記録") { LogView() }
             }
         }
         .listStyle(.insetGrouped)
@@ -100,6 +100,8 @@ struct ProfilesView: View {
     @EnvironmentObject var store: Store
     @State private var newName = ""
     @State private var importing = false
+    @State private var deleting: Profile?
+    @State private var exportURLs: [UUID: URL] = [:]
 
     var body: some View {
         List {
@@ -110,13 +112,14 @@ struct ProfilesView: View {
                         store.saveProfile(name: newName.isEmpty ? "無題のプロファイル" : newName)
                         newName = ""
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(store.staged.isEmpty)
                 }
                 Button { importing = true } label: {
                     Label("JSONを読み込む", systemImage: "square.and.arrow.down")
                 }
             } footer: {
-                Text("共有JSONに識別子は含まれません。")
+                Text(store.staged.isEmpty ? "先に変更を予約すると保存できます。" : "共有JSONに識別子は含まれません。")
             }
 
             Section {
@@ -133,18 +136,19 @@ struct ProfilesView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                         HStack(spacing: 10) {
                             Button("予約する") { store.applyProfile(profile) }
-                                .buttonStyle(.glassProminent)
-                            if let url = exportURL(for: profile) {
+                                .buttonStyle(.borderedProminent)
+                            if let url = exportURLs[profile.id] {
                                 ShareLink(item: url) {
                                     Label("共有", systemImage: "square.and.arrow.up")
                                 }
-                                .buttonStyle(.glass)
+                                .buttonStyle(.bordered)
                             }
                             Spacer()
-                            Button(role: .destructive) { store.deleteProfile(profile) } label: {
+                            Button(role: .destructive) { deleting = profile } label: {
                                 Image(systemName: "trash")
                             }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("プロファイルを削除")
                         }
                     }
                     .padding(.vertical, 4)
@@ -153,6 +157,21 @@ struct ProfilesView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("プロファイル")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { refreshExports() }
+        .onChange(of: store.profiles.count) { _, _ in refreshExports() }
+        .confirmationDialog("プロファイルを削除しますか？",
+                            isPresented: Binding(get: { deleting != nil },
+                                                 set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible) {
+            Button("削除", role: .destructive) {
+                if let deleting { store.deleteProfile(deleting) }
+                deleting = nil
+            }
+            Button("やめる", role: .cancel) { deleting = nil }
+        } message: {
+            Text(deleting?.name ?? "")
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             if case .success(let url) = result,
                url.startAccessingSecurityScopedResource() {
@@ -162,12 +181,18 @@ struct ProfilesView: View {
         }
     }
 
-    private func exportURL(for profile: Profile) -> URL? {
-        guard let data = store.exportData(for: profile) else { return nil }
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent(profile.name + ".poth0le.json")
-        try? data.write(to: url)
-        return url
+    /// Export files are written once when the list appears, not on
+    /// every view render (the old code wrote a file inside body).
+    private func refreshExports() {
+        var urls: [UUID: URL] = [:]
+        for profile in store.profiles {
+            guard let data = store.exportData(for: profile) else { continue }
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(profile.name + ".poth0le.json")
+            try? data.write(to: url)
+            urls[profile.id] = url
+        }
+        exportURLs = urls
     }
 }
 
@@ -175,6 +200,8 @@ struct ProfilesView: View {
 
 struct BackupsView: View {
     @EnvironmentObject var store: Store
+    @State private var restoring: BackupInfo?
+    @State private var deleting: BackupInfo?
     var body: some View {
         List {
             Section {
@@ -193,17 +220,19 @@ struct BackupsView: View {
                 }
                 ForEach(store.backups) { backup in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(backup.name).font(.system(.footnote, design: .monospaced)).lineLimit(2)
-                        Text("\(backup.date.formatted(date: .abbreviated, time: .standard)) · \(ByteCountFormatter.string(fromByteCount: backup.size, countStyle: .file))")
+                        Text(backup.date.formatted(date: .abbreviated, time: .shortened))
+                        Text(ByteCountFormatter.string(fromByteCount: backup.size, countStyle: .file))
                             .font(.footnote).foregroundStyle(.secondary)
                         HStack(spacing: 10) {
-                            Button("この状態に戻す") { store.restoreBackup(named: backup.name) }
-                                .buttonStyle(.glassProminent)
+                            Button("この状態に戻す") { restoring = backup }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(store.busy)
                             Spacer()
-                            Button(role: .destructive) { store.deleteBackup(named: backup.name) } label: {
+                            Button(role: .destructive) { deleting = backup } label: {
                                 Image(systemName: "trash")
                             }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("バックアップを削除")
                         }
                     }
                     .padding(.vertical, 4)
@@ -212,12 +241,36 @@ struct BackupsView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("バックアップ")
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear { store.refreshBackups() }
+        .confirmationDialog("このバックアップに戻しますか？",
+                            isPresented: Binding(get: { restoring != nil },
+                                                 set: { if !$0 { restoring = nil } }),
+                            titleVisibility: .visible) {
+            Button("戻す", role: .destructive) {
+                if let restoring { store.restoreBackup(named: restoring.name) }
+                restoring = nil
+            }
+            Button("やめる", role: .cancel) { restoring = nil }
+        } message: {
+            Text("いまの状態は上書きされます。反映には再起動が必要です。")
+        }
+        .confirmationDialog("バックアップを削除しますか？",
+                            isPresented: Binding(get: { deleting != nil },
+                                                 set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible) {
+            Button("削除", role: .destructive) {
+                if let deleting { store.deleteBackup(named: deleting.name) }
+                deleting = nil
+            }
+            Button("やめる", role: .cancel) { deleting = nil }
+        }
     }
 }
 
 struct HistoryView: View {
     @EnvironmentObject var store: Store
+    @State private var confirmingClear = false
     var body: some View {
         List {
             if store.history.isEmpty {
@@ -239,11 +292,17 @@ struct HistoryView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("変更履歴")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("履歴を消す") { store.clearHistory() }
+                Button("履歴を消す", role: .destructive) { confirmingClear = true }
                     .disabled(store.history.isEmpty)
             }
+        }
+        .confirmationDialog("履歴を消しますか？",
+                            isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("消す", role: .destructive) { store.clearHistory() }
+            Button("やめる", role: .cancel) {}
         }
     }
 }
@@ -257,8 +316,9 @@ struct DeviceInfoView: View {
             Section {
                 ForEach(rows, id: \.0) { row in
                     LabeledContent(row.0) {
-                        Text(row.1).font(.subheadline.monospaced())
+                        Text(row.1).foregroundStyle(.secondary)
                             .multilineTextAlignment(.trailing)
+                            .textSelection(.enabled)
                     }
                 }
             } footer: {
@@ -267,6 +327,7 @@ struct DeviceInfoView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("デバイス情報")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var rows: [(String, String)] {
@@ -337,7 +398,7 @@ struct BatteryView: View {
                     Image(systemName: batterySymbol)
                         .font(.system(size: 44))
                         .foregroundStyle(level < 0.2 && state != .charging ? Color.red : Color.green)
-                    Text(level >= 0 ? "\(Int(level * 100))%" : "取得できません")
+                    Text(level >= 0 ? "\(Int(level * 100))%" : "—")
                         .font(.system(size: 44, weight: .bold, design: .rounded))
                     Text(stateText).foregroundStyle(.secondary)
                 }
@@ -356,20 +417,26 @@ struct BatteryView: View {
 
             if samples.count > 1 {
                 Section("この画面での推移") {
-                    HStack(alignment: .bottom, spacing: 3) {
-                        ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(Color.accentColor.opacity(0.85))
-                                .frame(width: 6, height: max(4, CGFloat(sample.1) * 80))
+                    GeometryReader { geo in
+                        HStack(alignment: .bottom, spacing: 3) {
+                            ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(Color.accentColor.opacity(0.85))
+                                    .frame(width: max(2, (geo.size.width - CGFloat(samples.count - 1) * 3) / CGFloat(max(samples.count, 1))),
+                                           height: max(4, CGFloat(sample.1) * 80))
+                            }
                         }
+                        .frame(width: geo.size.width, height: 84, alignment: .bottomLeading)
                     }
-                    .frame(height: 84, alignment: .bottom)
+                    .frame(height: 84)
+                    .accessibilityLabel("電池残量の推移")
                     .padding(.vertical, 6)
                 }
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("電池と熱")
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear { UIDevice.current.isBatteryMonitoringEnabled = true; refresh() }
         .onReceive(timer) { _ in refresh() }
     }
@@ -379,7 +446,9 @@ struct BatteryView: View {
         state = UIDevice.current.batteryState
         thermal = ProcessInfo.processInfo.thermalState
         lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        if level >= 0 {
+        // Only record real changes; appending every 5s made a flat,
+        // misleading graph of identical bars.
+        if level >= 0, samples.last?.1 != level {
             samples.append((Date(), level))
             if samples.count > 48 { samples.removeFirst(samples.count - 48) }
         }
@@ -435,24 +504,26 @@ struct DaemonsView: View {
         List {
             Section {
                 ForEach(daemons, id: \.0) { daemon in
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack {
-                            Text(daemon.0)
-                            Spacer()
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(daemon.0).lineLimit(1)
                             Text(daemon.2 ? "他ツールで無効化可" : "無効化不可")
-                                .font(.caption.bold())
+                                .font(.footnote)
                                 .foregroundStyle(daemon.2 ? Color.secondary : Color.red)
                         }
-                        Text(daemon.1).font(.footnote).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(1)
+                        InfoButton(title: daemon.0, message: daemon.1,
+                                   caution: !daemon.2)
                     }
-                    .padding(.vertical, 2)
                 }
             } footer: {
-                Text("無効化は未対応です。")
+                Text("このアプリでは無効化できません。解説のみです。")
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("デーモン図鑑")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -471,7 +542,6 @@ struct DiagnosticsView: View {
                     Text("hotd0g（27.3+）").tag(1)
                     Text("worse_query（〜27.2）").tag(2)
                 }
-                .pickerStyle(.segmented)
             } header: {
                 Text("アクセス経路")
             } footer: {
@@ -481,6 +551,7 @@ struct DiagnosticsView: View {
             Section {
                 Text(text.isEmpty ? "「再診断」を押してください。" : text)
                     .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
                 Button("再診断") { text = store.diagnosticsText() }
             } header: {
                 Text("接続診断")
@@ -501,6 +572,7 @@ struct DiagnosticsView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("診断と設定")
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear { text = store.diagnosticsText() }
     }
 }

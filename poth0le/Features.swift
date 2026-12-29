@@ -208,13 +208,13 @@ extension Store {
                     self.loaded = true
                     self.staged.removeAll()
                     self.busy = false
-                    self.message = "バックアップ（\(name)）に戻しました。再起動してください。"
+                    self.show("戻しました", "再起動すると反映されます。")
                     self.recordHistory(title: "復元", detail: name)
                 }
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.message = "戻せませんでした。" + error.localizedDescription
+                    self.show("戻せませんでした", error.localizedDescription)
                 }
             }
         }
@@ -253,13 +253,13 @@ extension Store {
             }
         }
         guard !values.isEmpty else {
-            message = "予約中の変更がありません。プリセットやキー編集で変更を予約してから保存してください。"
+            show("保存できません", "先に変更を予約してください。")
             return
         }
         profiles.insert(Profile(name: name, date: Date(), values: values), at: 0)
         saveJSON(profiles, to: profilesURL)
         recordHistory(title: "プロファイル保存", detail: "\(name)（\(values.count) 件）")
-        message = "プロファイル「\(name)」を保存しました。"
+        show("保存しました", "プロファイル「\(name)」")
     }
 
     func applyProfile(_ profile: Profile) {
@@ -292,9 +292,9 @@ extension Store {
             profiles.insert(profile, at: 0)
             saveJSON(profiles, to: profilesURL)
             recordHistory(title: "プロファイル読み込み", detail: profile.name)
-            message = "プロファイル「\(profile.name)」を読み込みました。"
+            show("読み込みました", "プロファイル「\(profile.name)」")
         } catch {
-            message = "プロファイルを読み込めませんでした。poth0leのプロファイルJSONか確認してください。"
+            show("読み込めませんでした", "poth0leのプロファイルJSONか確認してください。")
         }
     }
 

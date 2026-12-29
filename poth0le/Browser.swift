@@ -37,6 +37,7 @@ struct FileBrowserView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("ファイルブラウザ")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -62,6 +63,9 @@ struct DirectoryView: View {
                 if let errorText {
                     Label(errorText, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote).foregroundStyle(.orange)
+                    Button { retry() } label: {
+                        Label("もう一度開く", systemImage: "arrow.clockwise")
+                    }
                 }
                 ForEach(shown) { entry in
                     if entry.isDirectory {
@@ -75,7 +79,11 @@ struct DirectoryView: View {
                     }
                 }
                 if !loading && shown.isEmpty && errorText == nil {
-                    Text("空のフォルダです。").foregroundStyle(.secondary)
+                    ContentUnavailableView(
+                        query.isEmpty ? "空のフォルダです" : "見つかりません",
+                        systemImage: query.isEmpty ? "folder" : "magnifyingglass",
+                        description: Text(query.isEmpty ? "中身はありません。" : "検索語を変えてみてください。"))
+                        .listRowBackground(Color.clear)
                 }
             } header: {
                 Text(path).font(.system(.caption, design: .monospaced))
@@ -98,6 +106,11 @@ struct DirectoryView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func retry() {
+        loading = true; errorText = nil; entries = []
+        load()
     }
 
     private func load() {
@@ -134,10 +147,9 @@ struct FilePreviewView: View {
                                value: ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
             }
             Section("内容") {
-                ScrollView([.vertical, .horizontal]) {
-                    Text(text).font(.system(.caption, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                Text(text).font(.system(.caption, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
             }
         }
         .listStyle(.insetGrouped)
@@ -186,30 +198,50 @@ struct AppsView: View {
                     Label(message, systemImage: "checkmark.circle.fill")
                         .font(.footnote).foregroundStyle(.green)
                 }
+                if !loading && shown.isEmpty {
+                    ContentUnavailableView(
+                        query.isEmpty ? "アプリが見つかりません" : "見つかりません",
+                        systemImage: "app.badge",
+                        description: Text(query.isEmpty
+                            ? "一覧を取得できませんでした。"
+                            : "検索語を変えてみてください。"))
+                        .listRowBackground(Color.clear)
+                }
                 ForEach(shown) { app in
-                    VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(app.name)
+                            Text(app.name).lineLimit(1).truncationMode(.tail)
                             Text(app.identifier).font(.system(.caption, design: .monospaced))
                                 .foregroundStyle(.secondary).lineLimit(1)
+                                .truncationMode(.middle)
                             if let size = sizes[app.identifier] {
                                 Text("キャッシュ約 \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))")
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                         }
-                        HStack(spacing: 10) {
-                            Button("開く") { store.openApp(app.identifier) }
-                                .buttonStyle(.glass)
-                            Button("容量を測る") {
-                                store.cacheSize(for: app) { sizes[app.identifier] = $0 }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(1)
+                        Menu {
+                            Button { store.openApp(app.identifier) } label: {
+                                Label("開く", systemImage: "arrow.up.forward.app")
                             }
-                            .buttonStyle(.glass)
-                            Spacer()
-                            Button("キャッシュを空にする") { confirmClean = app }
-                                .buttonStyle(.glassProminent)
+                            Button {
+                                store.cacheSize(for: app) { sizes[app.identifier] = $0 }
+                            } label: {
+                                Label("容量を測る", systemImage: "gauge")
+                            }
+                            Button(role: .destructive) { confirmClean = app } label: {
+                                Label("キャッシュを空にする", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .font(.system(size: 21))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
+                        .accessibilityLabel("\(app.name)の操作")
                     }
-                    .padding(.vertical, 4)
                 }
             } footer: {
                 Text("Cachesとtmpだけを空にします。")
@@ -217,6 +249,7 @@ struct AppsView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("アプリとキャッシュ")
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "アプリを検索")
         .onAppear(perform: load)
         .confirmationDialog("キャッシュを空にしますか？",
@@ -233,6 +266,11 @@ struct AppsView: View {
         } message: {
             Text("\(confirmClean?.name ?? "") の Library/Caches と tmp だけを空にします。")
         }
+    }
+
+    private func retry() {
+        loading = true; errorText = nil; entries = []
+        load()
     }
 
     private func load() {
@@ -255,6 +293,7 @@ struct WallpaperView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var dimmed: UIImage?
     @State private var dimAmount = 0.55
+    @State private var wallpaperURL: URL?
 
     var body: some View {
         List {
@@ -279,18 +318,17 @@ struct WallpaperView: View {
                     Label("写真を選ぶ", systemImage: "photo.fill")
                 }
                 HStack {
-                    Text("暗さ")
+                    Text("暗さ").fixedSize()
                     Slider(value: $dimAmount, in: 0.1...0.9)
                     Text("\(Int(dimAmount * 100))%").monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondary).fixedSize()
                 }
                 if let dimmed {
                     Image(uiImage: dimmed).resizable().scaledToFit()
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .listRowInsets(EdgeInsets())
-                    if let data = dimmed.pngData() {
-                        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poth0le-wallpaper.png")
-                        ShareLink(item: writeTemp(data, to: url)) {
+                    if let wallpaperURL {
+                        ShareLink(item: wallpaperURL) {
                             Label("書き出す", systemImage: "square.and.arrow.up")
                         }
                     }
@@ -311,6 +349,7 @@ struct WallpaperView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("壁紙とPosterBoard")
+        .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.zip, .data]) { result in
             if case .success(let url) = result, url.startAccessingSecurityScopedResource() {
                 defer { url.stopAccessingSecurityScopedResource() }
@@ -323,7 +362,7 @@ struct WallpaperView: View {
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self),
                    let image = UIImage(data: data) {
-                    dimmed = Self.dim(image, amount: dimAmount)
+                    updateDimmed(image)
                 }
             }
         }
@@ -332,15 +371,21 @@ struct WallpaperView: View {
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self),
                    let image = UIImage(data: data) {
-                    dimmed = Self.dim(image, amount: dimAmount)
+                    updateDimmed(image)
                 }
             }
         }
     }
 
-    private func writeTemp(_ data: Data, to url: URL) -> URL {
-        try? data.write(to: url)
-        return url
+    private func updateDimmed(_ image: UIImage) {
+        let result = Self.dim(image, amount: dimAmount)
+        dimmed = result
+        if let data = result.pngData() {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("poth0le-wallpaper.png")
+            try? data.write(to: url)
+            wallpaperURL = url
+        }
     }
 
     static func dim(_ image: UIImage, amount: Double) -> UIImage {
@@ -403,11 +448,20 @@ struct IconMakerView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var source: UIImage?
     @State private var style = 0
+    @State private var rendered: UIImage?
+    @State private var iconURL: URL?
     private let styles = ["ガラス枠", "オーロラ", "モノクロ", "ネオン"]
 
-    private var rendered: UIImage? {
-        guard let source else { return nil }
-        return Self.render(source, style: style)
+    private func rerender() {
+        guard let source else { rendered = nil; iconURL = nil; return }
+        let result = Self.render(source, style: style)
+        rendered = result
+        if let data = result.pngData() {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("poth0le-icon.png")
+            try? data.write(to: url)
+            iconURL = url
+        }
     }
 
     var body: some View {
@@ -426,9 +480,8 @@ struct IconMakerView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 56, style: .continuous))
                         .frame(maxWidth: .infinity)
                         .listRowBackground(Color.clear)
-                    if let data = rendered.pngData() {
-                        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poth0le-icon.png")
-                        ShareLink(item: writeTemp(data, to: url)) {
+                    if let iconURL {
+                        ShareLink(item: iconURL) {
                             Label("書き出す", systemImage: "square.and.arrow.up")
                         }
                     }
@@ -439,19 +492,17 @@ struct IconMakerView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("アイコンメーカー")
+        .navigationBarTitleDisplayMode(.inline)
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self) {
                     source = UIImage(data: data)
+                    rerender()
                 }
             }
         }
-    }
-
-    private func writeTemp(_ data: Data, to url: URL) -> URL {
-        try? data.write(to: url)
-        return url
+        .onChange(of: style) { _, _ in rerender() }
     }
 
     static func render(_ image: UIImage, style: Int) -> UIImage {
