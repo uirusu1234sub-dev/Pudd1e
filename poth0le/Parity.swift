@@ -570,7 +570,7 @@ struct SourcesView: View {
                         .disabled(sourceText.isEmpty || busy)
                 }
                 if busy { ProgressView() }
-                if let message {
+                if let message = message {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                 }
             } header: {
@@ -690,7 +690,7 @@ struct AppIDView: View {
         List {
             Section {
                 LabeledContent(L("直近7日間の記録"), value: "\(recent.count) / 10")
-                if let nextFree {
+                if let nextFree = nextFree {
                     LabeledContent(L("次に空く目安"),
                                    value: nextFree.formatted(date: .abbreviated, time: .shortened))
                 }
@@ -762,7 +762,7 @@ struct AppIDView: View {
                 Button { importingProfile = true } label: {
                     Label(L(".mobileprovisionを確認"), systemImage: "person.text.rectangle")
                 }
-                if let profile {
+                if let profile = profile {
                     if !profile.name.isEmpty { LabeledContent(L("名前"), value: profile.name) }
                     if !profile.team.isEmpty { LabeledContent(L("チーム"), value: profile.team) }
                     if !profile.appID.isEmpty {
@@ -785,7 +785,7 @@ struct AppIDView: View {
                 Button { importingPairing = true } label: {
                     Label(L("ペアリングファイルを保管"), systemImage: "link")
                 }
-                if let pairingName {
+                if let pairingName = pairingName {
                     LabeledContent(L("保管中"), value: pairingName)
                     Button(role: .destructive) {
                         try? FileManager.default.removeItem(at: pairingURL)
@@ -914,7 +914,7 @@ struct DaemonPlanView: View {
             Section {
                 Button(L("選択をplistに書き出す")) { export() }
                     .disabled(selected.isEmpty)
-                if let exportURL {
+                if let exportURL = exportURL {
                     ShareLink(item: exportURL) {
                         Label(L("書き出したplistを共有"), systemImage: "square.and.arrow.up")
                     }
