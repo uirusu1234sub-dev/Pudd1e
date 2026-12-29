@@ -93,3 +93,72 @@ struct LanguagePickerSection: View {
         }
     }
 }
+
+// String-based conveniences: localized strings are plain String values,
+// while several SwiftUI initializers only take LocalizedStringKey.
+extension Button where Label == Text {
+    init(_ title: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+        self.init(role: role, action: action) { Text(title) }
+    }
+}
+extension Toggle where Label == Text {
+    init(_ title: String, isOn: Binding<Bool>) {
+        self.init(isOn: isOn) { Text(title) }
+    }
+}
+extension Picker where Label == Text {
+    init(_ title: String, selection: Binding<SelectionValue>,
+         @ViewBuilder content: () -> Content) {
+        self.init(selection: selection, content: content) { Text(title) }
+    }
+}
+extension Section where Header == Text, Footer == EmptyView {
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content) { Text(title) }
+    }
+}
+extension TextField where Label == Text {
+    init(_ title: String, text: Binding<String>) {
+        self.init(text: text) { Text(title) }
+    }
+}
+extension LabeledContent where Label == Text, Content == Text {
+    init(_ title: String, value: String) {
+        self.init { Text(value) } label: { Text(title) }
+    }
+}
+extension LabeledContent where Label == Text {
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content) { Text(title) }
+    }
+}
+extension Label where Title == Text, Icon == Image {
+    init(_ title: String, systemImage: String) {
+        self.init { Text(title) } icon: { Image(systemName: systemImage) }
+    }
+}
+extension ContentUnavailableView where Label == SwiftUI.Label<Text, Image>,
+    Description == Text, Actions == EmptyView {
+    init(_ title: String, systemImage: String, description: Text) {
+        self.init(label: { SwiftUI.Label { Text(title) } icon: { Image(systemName: systemImage) } },
+                  description: { description })
+    }
+}
+extension Link where Label == Text {
+    init(_ title: String, destination: URL) {
+        self.init(destination: destination) { Text(title) }
+    }
+}
+extension View {
+    func alert<A: View, M: View>(_ title: String, isPresented: Binding<Bool>,
+                                 @ViewBuilder actions: () -> A,
+                                 @ViewBuilder message: () -> M) -> some View {
+        alert(Text(title), isPresented: isPresented, actions: actions, message: message)
+    }
+    func searchable(text: Binding<String>, prompt: String) -> some View {
+        searchable(text: text, prompt: Text(prompt))
+    }
+    func accessibilityLabel(_ label: String) -> some View {
+        accessibilityLabel(Text(label))
+    }
+}
