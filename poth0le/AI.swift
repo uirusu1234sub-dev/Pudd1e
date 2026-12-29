@@ -91,7 +91,7 @@ enum AICatalog {
             (.daemons, "デーモン図鑑", "止められる／止められないデーモンの解説", "gearshape.2.fill", .gray, "デーモン 止める 無効化 thermalmonitord 熱"),
             (.diagnostics, "診断と設定", "アクセス経路の切り替えと接続診断", "stethoscope", .red, "診断 接続 エラー hotd0g 経路"),
             (.appearance, "外観", "アクセントカラーを変える", "paintbrush.fill", .purple, "色 外観 アクセント テーマ"),
-            (.log, "ログ", "アクセス層のログ", "terminal.fill", .black, "ログ エラー 記録"),
+            (.log, "ログ", "アクセス層のログ", "terminal.fill", .gray, "ログ エラー 記録"),
         ]
         for tool in tools {
             list.append(AIDestination(

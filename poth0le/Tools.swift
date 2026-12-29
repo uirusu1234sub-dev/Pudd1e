@@ -37,7 +37,7 @@ struct ToolsView: View {
         Item(route: .daemons, section: "その他", title: "デーモン図鑑", symbol: "gearshape.2.fill", color: .gray, detail: "解説のみ"),
         Item(route: .diagnostics, section: "その他", title: "診断と設定", symbol: "stethoscope", color: .red, detail: "経路・接続診断"),
         Item(route: .appearance, section: "その他", title: "外観", symbol: "paintbrush.fill", color: .purple, detail: "アクセントカラー"),
-        Item(route: .log, section: "その他", title: "ログ", symbol: "terminal.fill", color: .black, detail: "アクセス層の記録"),
+        Item(route: .log, section: "その他", title: "ログ", symbol: "terminal.fill", color: .gray, detail: "アクセス層の記録"),
     ]
     private let sections = ["探す", "管理", "端末", "作る", "その他"]
     private func shown(_ section: String) -> [Item] {
