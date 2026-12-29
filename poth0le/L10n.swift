@@ -112,7 +112,7 @@ extension Picker where Label == Text {
         self.init(selection: selection, content: content) { Text(title) }
     }
 }
-extension Section where Header == Text, Footer == EmptyView {
+extension Section where Parent == Text, Footer == EmptyView {
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.init(content: content) { Text(title) }
     }
@@ -127,7 +127,7 @@ extension LabeledContent where Label == Text, Content == Text {
         self.init { Text(value) } label: { Text(title) }
     }
 }
-extension LabeledContent where Label == Text {
+extension LabeledContent where Label == Text, Content: View {
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.init(content: content) { Text(title) }
     }
