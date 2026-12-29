@@ -10,8 +10,11 @@ import SwiftUI
 @main
 struct Poth0leApp: App {
     @StateObject private var store = Store()
+    @StateObject private var router = Router()
     var body: some Scene {
-        WindowGroup { ContentView().environmentObject(store) }
+        WindowGroup {
+            ContentView().environmentObject(store).environmentObject(router)
+        }
     }
 }
 
@@ -66,23 +69,24 @@ func categoryColor(_ category: String) -> Color {
 
 struct ContentView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
     @AppStorage("poth0le.accent") private var accentRaw = AccentChoice.cyan.rawValue
 
     var body: some View {
-        TabView {
-            Tab("ホーム", systemImage: "house.fill") {
+        TabView(selection: $router.tab) {
+            Tab("ホーム", systemImage: "house.fill", value: 0) {
                 NavigationStack { HomeView() }
             }
-            Tab("プリセット", systemImage: "slider.horizontal.3") {
+            Tab("プリセット", systemImage: "slider.horizontal.3", value: 1) {
                 NavigationStack { PresetsView() }
             }
-            Tab("キー編集", systemImage: "list.bullet.rectangle") {
+            Tab("キー編集", systemImage: "list.bullet.rectangle", value: 2) {
                 NavigationStack { FieldsView() }
             }
-            Tab("ツール", systemImage: "wrench.and.screwdriver.fill") {
-                NavigationStack { ToolsView() }
+            Tab("ツール", systemImage: "wrench.and.screwdriver.fill", value: 3) {
+                ToolsView()
             }
-            Tab("情報", systemImage: "info.circle.fill") {
+            Tab("情報", systemImage: "info.circle.fill", value: 4) {
                 NavigationStack { AboutView() }
             }
         }
@@ -155,6 +159,14 @@ struct HomeView: View {
             }
 
             Section {
+                NavigationLink(destination: AIGuideView()) {
+                    RowLabel(title: "AIに聞く",
+                             detail: "「どんなことをしたい？」と言うだけで設定へ案内",
+                             symbol: "sparkles", color: .purple)
+                }
+            }
+
+            Section {
                 Toggle(isOn: Binding(get: { store.isPresetOn(hero) },
                                      set: { _ in store.togglePreset(hero) })) {
                     RowLabel(title: hero.title, detail: hero.detail,
@@ -209,7 +221,8 @@ struct HomeView: View {
 
 struct PresetsView: View {
     @EnvironmentObject var store: Store
-    @State private var query = ""
+    @EnvironmentObject var router: Router
+    private var query: String { router.presetQuery }
 
     private func shown(_ category: String) -> [Preset] {
         Presets.all.filter {
@@ -233,7 +246,7 @@ struct PresetsView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("プリセット")
-        .searchable(text: $query, prompt: "プリセットを検索")
+        .searchable(text: $router.presetQuery, prompt: "プリセットを検索")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("全て外す") { store.stageRemoveAllPresets() }
@@ -271,7 +284,8 @@ struct PresetRow: View {
 
 struct FieldsView: View {
     @EnvironmentObject var store: Store
-    @State private var query = ""
+    @EnvironmentObject var router: Router
+    private var query: String { router.fieldQuery }
     @State private var editingKey: String?
     @State private var editText = ""
     @State private var newKey = ""
@@ -346,7 +360,7 @@ struct FieldsView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("キー編集")
-        .searchable(text: $query, prompt: "キー名・日本語名で検索")
+        .searchable(text: $router.fieldQuery, prompt: "キー名・日本語名で検索")
         .sheet(item: Binding(get: { editingKey.map { KeyItem(id: $0) } },
                              set: { editingKey = $0?.id })) { item in
             NavigationStack {

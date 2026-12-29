@@ -8,7 +8,9 @@ import UIKit
 import UniformTypeIdentifiers
 
 struct ToolsView: View {
+    @EnvironmentObject var router: Router
     var body: some View {
+        NavigationStack(path: $router.toolsPath) {
         List {
             Section("探す") {
                 toolLink("ファイルブラウザ", "folder.fill", .blue,
@@ -43,6 +45,11 @@ struct ToolsView: View {
                          "ガラス風アイコン画像を作って書き出し") { IconMakerView() }
             }
             Section("その他") {
+                NavigationLink(destination: AIGuideView()) {
+                    RowLabel(title: "AIに聞く",
+                             detail: "やりたいことを言うだけで設定へ案内",
+                             symbol: "sparkles", color: .purple)
+                }
                 toolLink("デーモン図鑑", "gearshape.2.fill", .gray,
                          "止められる／止められないデーモンの解説") { DaemonsView() }
                 toolLink("診断と設定", "stethoscope", .red,
@@ -55,6 +62,27 @@ struct ToolsView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("ツール")
+        .navigationDestination(for: ToolRoute.self) { route in
+            switch route {
+            case .files: FileBrowserView()
+            case .apps: AppsView()
+            case .profiles: ProfilesView()
+            case .backups: BackupsView()
+            case .history: HistoryView()
+            case .diff: DiffView()
+            case .device: DeviceInfoView()
+            case .battery: BatteryView()
+            case .fps: FPSView()
+            case .health: HealthCheckView()
+            case .wallpaper: WallpaperView()
+            case .icon: IconMakerView()
+            case .daemons: DaemonsView()
+            case .diagnostics: DiagnosticsView()
+            case .appearance: AppearanceView()
+            case .log: LogView()
+            }
+        }
+        }
     }
 
     private func toolLink<Destination: View>(_ title: String, _ symbol: String,

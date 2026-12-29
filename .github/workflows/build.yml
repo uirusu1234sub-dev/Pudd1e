@@ -25,8 +25,8 @@ jobs:
           codesign -f -s - --entitlements poth0le/poth0le.entitlements "$app"
           codesign --verify --strict "$app"
           codesign -d --entitlements - --xml "$app" | grep -A2 application-groups
-          (cd "$stage" && zip -qry "$GITHUB_WORKSPACE/poth0le-2.1.0.ipa" Payload)
-          ls -lh "$GITHUB_WORKSPACE/poth0le-2.1.0.ipa"
+          (cd "$stage" && zip -qry "$GITHUB_WORKSPACE/poth0le-2.2.0.ipa" Payload)
+          ls -lh "$GITHUB_WORKSPACE/poth0le-2.2.0.ipa"
       - uses: actions/upload-artifact@v4
         with:
           name: poth0le-IPA

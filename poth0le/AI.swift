@@ -1,0 +1,507 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// poth0le — AI guide: say what you want to do in natural language and
+// jump straight to the matching preset / key / screen.
+//
+// Real language models only, no imitation AI:
+//  1. Apple Foundation Models — the on-device LLM behind Apple
+//     Intelligence (iOS 26+), fully offline, no key, no account.
+//  2. Optional user-configured remote endpoint (OpenAI-compatible
+//     chat completions). The user enters their own URL / model / key;
+//     the key lives in the Keychain and is never embedded in the app.
+// If neither model is available, a plain keyword search is used and
+// clearly labelled as such (not presented as AI).
+import SwiftUI
+import FoundationModels
+import Security
+
+// MARK: - Routing
+
+enum ToolRoute: String, Hashable, CaseIterable {
+    case files, apps, profiles, backups, history, diff
+    case device, battery, fps, health, wallpaper, icon
+    case daemons, diagnostics, appearance, log
+}
+
+@MainActor
+final class Router: ObservableObject {
+    @Published var tab = 0
+    @Published var presetQuery = ""
+    @Published var fieldQuery = ""
+    @Published var toolsPath: [ToolRoute] = []
+
+    func openPreset(_ preset: Preset) {
+        presetQuery = preset.title
+        tab = 1
+    }
+    func openKey(_ key: String) {
+        fieldQuery = key
+        tab = 2
+    }
+    func openTool(_ route: ToolRoute) {
+        toolsPath = [route]
+        tab = 3
+    }
+    func openTab(_ index: Int) { tab = index }
+}
+
+// MARK: - Destination catalog
+
+struct AIDestination: Identifiable {
+    enum Kind {
+        case preset(Preset)
+        case tool(ToolRoute)
+        case key(String)
+        case tab(Int)
+    }
+    let id: String
+    let title: String
+    let detail: String
+    let symbol: String
+    let color: Color
+    let kind: Kind
+    var keywords: String = ""
+}
+
+enum AICatalog {
+    static var all: [AIDestination] {
+        var list: [AIDestination] = []
+        for preset in Presets.all {
+            list.append(AIDestination(
+                id: "preset:" + preset.id,
+                title: preset.title,
+                detail: preset.detail,
+                symbol: preset.symbol,
+                color: categoryColor(preset.category),
+                kind: .preset(preset),
+                keywords: preset.category))
+        }
+        let tools: [(ToolRoute, String, String, String, Color, String)] = [
+            (.files, "ファイルブラウザ", "Library / Media / Containers を読み取り専用で閲覧", "folder.fill", .blue, "ファイル フォルダ 中身 見る"),
+            (.apps, "アプリとキャッシュ", "アプリ一覧とキャッシュ整理で容量を空ける", "app.badge.fill", .indigo, "容量 空き ストレージ 整理 消す 軽く"),
+            (.profiles, "プロファイル", "変更の組み合わせを保存・共有・読み込み", "person.crop.rectangle.stack.fill", .purple, "保存 共有 組み合わせ セット"),
+            (.backups, "バックアップ", "適用前バックアップの一覧・復元・削除", "clock.arrow.circlepath", .green, "戻す 復元 元に戻す 失敗"),
+            (.history, "変更履歴", "適用・復元などの記録", "list.bullet.clipboard.fill", .orange, "履歴 記録 何した"),
+            (.diff, "変更の差分", "予約中の変更を適用前に最終確認", "arrow.left.arrow.right", .teal, "確認 差分 適用前"),
+            (.device, "デバイス情報", "機種・OS・ストレージ・画面などの情報", "iphone", .gray, "機種 モデル 情報 スペック"),
+            (.battery, "電池と熱", "電池残量・充電状態・発熱状態をライブ表示", "battery.75percent", .green, "電池 バッテリー 熱い 発熱 充電"),
+            (.fps, "画面の更新を測る", "描画fpsの実測とフレーム時間", "gauge.with.dots.needle.67percent", .blue, "fps リフレッシュレート Hz 滑らか カクカク"),
+            (.health, "状態チェック", "いまの端末の状態を読み取り専用で確認", "heart.text.square.fill", .pink, "状態 確認 チェック 有効 無効"),
+            (.wallpaper, "壁紙とPosterBoard", ".tendies の中身確認と壁紙画像メーカー", "photo.on.rectangle.angled", .cyan, "壁紙 ロック画面 tendies posterboard"),
+            (.icon, "アイコンメーカー", "ガラス風アイコン画像を作って書き出し", "app.gift.fill", .orange, "アイコン 画像 作る"),
+            (.daemons, "デーモン図鑑", "止められる／止められないデーモンの解説", "gearshape.2.fill", .gray, "デーモン 止める 無効化 thermalmonitord 熱"),
+            (.diagnostics, "診断と設定", "アクセス経路の切り替えと接続診断", "stethoscope", .red, "診断 接続 エラー hotd0g 経路"),
+            (.appearance, "外観", "アクセントカラーを変える", "paintbrush.fill", .purple, "色 外観 アクセント テーマ"),
+            (.log, "ログ", "アクセス層のログ", "terminal.fill", .black, "ログ エラー 記録"),
+        ]
+        for tool in tools {
+            list.append(AIDestination(
+                id: "tool:" + tool.0.rawValue, title: tool.1, detail: tool.2,
+                symbol: tool.3, color: tool.4, kind: .tool(tool.0), keywords: tool.5))
+        }
+        for (key, name) in KnownKeys.names.sorted(by: { $0.value < $1.value }) {
+            list.append(AIDestination(
+                id: "key:" + key, title: name + "（キー編集）",
+                detail: "CacheExtraキー " + key + " を直接編集",
+                symbol: "key.fill", color: .brown, kind: .key(key),
+                keywords: "キー 直接 編集 " + key))
+        }
+        return list
+    }
+
+    static func promptCatalog() -> String {
+        all.map { "\($0.id) | \($0.title) | \($0.detail)" }.joined(separator: "\n")
+    }
+}
+
+// MARK: - AI engine
+
+struct AIAnswer {
+    var message: String
+    var destinations: [AIDestination]
+    var engineName: String
+}
+
+enum AIEngine {
+    static var foundationAvailabilityText: String {
+        switch SystemLanguageModel.default.availability {
+        case .available:
+            return "利用できます（オンデバイスLLM）"
+        case .unavailable(.deviceNotEligible):
+            return "この端末では利用できません（Apple Intelligence非対応判定）"
+        case .unavailable(.appleIntelligenceNotEnabled):
+            return "Apple Intelligenceがオフです"
+        case .unavailable(.modelNotReady):
+            return "モデルを準備中です（ダウンロード待ち）"
+        case .unavailable:
+            return "利用できません"
+        }
+    }
+
+    static var foundationAvailable: Bool {
+        SystemLanguageModel.default.isAvailable
+    }
+
+    private static var instructions: String {
+        """
+        あなたはiPhoneカスタマイズアプリ「poth0le」の案内係です。
+        ユーザーが「やりたいこと」を自然な日本語で言います。
+        下のカタログから、目的に合う項目を最大5件、合う順に選んでください。
+        カタログにない項目を invent してはいけません。IDは正確にコピーしてください。
+        できないこと（例：液晶パネルのリフレッシュレート変更、デーモン無効化そのもの）は、messageで正直に伝えた上で、最も近い項目を選んでください。
+        返答は次のJSONだけにしてください。説明文やコードブロックは付けないでください。
+        {"message":"ユーザーへの短い案内（日本語、2文まで）","ids":["id1","id2"]}
+        """
+    }
+
+    static func ask(_ question: String, mode: AIMode) async -> AIAnswer {
+        let catalog = AICatalog.all
+        // 1. Remote model, if the user configured one and chose it.
+        if mode == .remote || (mode == .auto && !foundationAvailable && RemoteAI.isConfigured) {
+            if let answer = try? await RemoteAI.ask(question, instructions: instructions,
+                                                    catalog: AICatalog.promptCatalog()) {
+                return resolve(answer, catalog: catalog, engine: "リモートAI（自分の接続先）")
+            }
+            if mode == .remote {
+                return keywordFallback(question, catalog: catalog,
+                                       note: "リモートAIに接続できなかったため、キーワード検索で探しました。")
+            }
+        }
+        // 2. On-device Foundation Models LLM.
+        if foundationAvailable {
+            do {
+                let session = LanguageModelSession(instructions: instructions)
+                let prompt = "カタログ:\n\(AICatalog.promptCatalog())\n\nユーザーの希望: \(question)"
+                let response = try await session.respond(to: prompt)
+                return resolve(response.content, catalog: catalog,
+                               engine: "Apple Foundation Models（オンデバイスAI）")
+            } catch {
+                return keywordFallback(question, catalog: catalog,
+                                       note: "オンデバイスAIが応答しなかったため、キーワード検索で探しました。")
+            }
+        }
+        // 3. Honest non-AI fallback.
+        return keywordFallback(question, catalog: catalog,
+                               note: "この端末ではオンデバイスAIが使えないため、キーワード検索で探しました（AIではありません）。ツール＞AI案内の設定で自分のリモートAIを接続すると、本物のAI案内が使えます。")
+    }
+
+    private static func resolve(_ raw: String, catalog: [AIDestination], engine: String) -> AIAnswer {
+        var message = ""
+        var ids: [String] = []
+        if let start = raw.firstIndex(of: "{"), let end = raw.lastIndex(of: "}"),
+           let data = String(raw[start...end]).data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            message = obj["message"] as? String ?? ""
+            ids = obj["ids"] as? [String] ?? []
+        }
+        if ids.isEmpty {
+            // Salvage any catalog IDs mentioned in the reply.
+            ids = catalog.filter { raw.contains($0.id) }.map(\.id)
+        }
+        let byID = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0) })
+        let destinations = ids.compactMap { byID[$0] }
+        if destinations.isEmpty {
+            return keywordFallback(raw, catalog: catalog,
+                                   note: "AIの回答から該当項目を特定できなかったため、キーワード検索で探しました。")
+        }
+        return AIAnswer(message: message.isEmpty ? "こちらが合っていそうです。" : message,
+                        destinations: destinations, engineName: engine)
+    }
+
+    static func keywordFallback(_ question: String, catalog: [AIDestination], note: String) -> AIAnswer {
+        let terms = question
+            .components(separatedBy: CharacterSet(charactersIn: " 　、。・！？!?「」"))
+            .filter { $0.count >= 2 }
+        func score(_ d: AIDestination) -> Int {
+            let haystack = d.title + " " + d.detail + " " + d.keywords
+            var s = 0
+            for term in terms where haystack.localizedCaseInsensitiveContains(term) {
+                s += d.title.localizedCaseInsensitiveContains(term) ? 3 : 1
+            }
+            // Common intent synonyms.
+            let synonyms: [(String, [String])] = [
+                ("電池", ["省電力", "充電", "AOD", "常時表示"]),
+                ("熱", ["電池と熱", "デーモン"]),
+                ("容量", ["キャッシュ", "アプリとキャッシュ"]),
+                ("島", ["Dynamic Island", "ホームバー"]),
+                ("Siri", ["Apple Intelligence", "生成モデル", "Siri AI"]),
+                ("壁紙", ["壁紙", "視差"]),
+                ("戻", ["バックアップ", "差分"]),
+            ]
+            for (needle, boosts) in synonyms where question.contains(needle) {
+                if boosts.contains(where: { d.title.contains($0) }) { s += 2 }
+            }
+            return s
+        }
+        let ranked = catalog.map { ($0, score($0)) }
+            .filter { $0.1 > 0 }
+            .sorted { $0.1 > $1.1 }
+            .prefix(5)
+            .map(\.0)
+        return AIAnswer(message: note,
+                        destinations: Array(ranked),
+                        engineName: "キーワード検索（AI利用不可時の代替）")
+    }
+}
+
+enum AIMode: String, CaseIterable {
+    case auto, onDevice, remote
+    var label: String {
+        switch self {
+        case .auto: return "自動"
+        case .onDevice: return "オンデバイス"
+        case .remote: return "リモート"
+        }
+    }
+}
+
+// MARK: - Optional user-configured remote model (no embedded credentials)
+
+enum RemoteAI {
+    static var endpoint: String {
+        get { UserDefaults.standard.string(forKey: "poth0le.ai.endpoint") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "poth0le.ai.endpoint") }
+    }
+    static var model: String {
+        get { UserDefaults.standard.string(forKey: "poth0le.ai.model") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "poth0le.ai.model") }
+    }
+    static var isConfigured: Bool { !endpoint.isEmpty && !model.isEmpty }
+
+    static func ask(_ question: String, instructions: String, catalog: String) async throws -> String {
+        guard let url = URL(string: endpoint), isConfigured else {
+            throw URLError(.badURL)
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let key = Keychain.read(), !key.isEmpty {
+            request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        }
+        let body: [String: Any] = [
+            "model": model,
+            "temperature": 0.2,
+            "messages": [
+                ["role": "system", "content": instructions],
+                ["role": "user", "content": "カタログ:\n\(catalog)\n\nユーザーの希望: \(question)"],
+            ],
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choices = obj["choices"] as? [[String: Any]],
+              let message = choices.first?["message"] as? [String: Any],
+              let content = message["content"] as? String else {
+            throw URLError(.badServerResponse)
+        }
+        return content
+    }
+}
+
+enum Keychain {
+    private static let service = "com.poth0le.app.ai"
+    private static let account = "remote-api-key"
+
+    static func save(_ value: String) {
+        delete()
+        guard !value.isEmpty, let data = value.data(using: .utf8) else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        SecItemAdd(query as CFDictionary, nil)
+    }
+
+    static func read() -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func delete() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+}
+
+// MARK: - AI guide screen
+
+struct AIGuideView: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @State private var question = ""
+    @State private var asking = false
+    @State private var answer: AIAnswer?
+    @AppStorage("poth0le.ai.mode") private var modeRaw = AIMode.auto.rawValue
+    @State private var endpoint = RemoteAI.endpoint
+    @State private var model = RemoteAI.model
+    @State private var apiKey = ""
+    @State private var savedNote = ""
+
+    private let examples = [
+        "電池持ちを良くしたい",
+        "ロック画面を常時表示にしたいけど省電力で",
+        "Dynamic Islandとホームバーを付けたい",
+        "Apple Intelligenceを使えるようにしたい",
+        "容量を空けたい",
+        "変更を元に戻したい",
+    ]
+
+    var body: some View {
+        List {
+            Section {
+                TextField("どんなことをしたい？", text: $question, axis: .vertical)
+                    .lineLimit(2...4)
+                Button {
+                    ask()
+                } label: {
+                    if asking {
+                        HStack { ProgressView(); Text("考え中…") }
+                    } else {
+                        Label("AIに聞く", systemImage: "sparkles")
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(asking || question.trimmingCharacters(in: .whitespaces).isEmpty)
+            } header: {
+                Text("やりたいことを言うだけ")
+            } footer: {
+                Text("自然な言葉で入力すると、AIが意図を理解して該当するプリセット・キー・設定画面へ案内します。")
+            }
+
+            Section("例") {
+                ForEach(examples, id: \.self) { example in
+                    Button(example) { question = example; ask() }
+                        .foregroundStyle(.primary)
+                }
+            }
+
+            if let answer {
+                Section {
+                    Text(answer.message)
+                    if answer.destinations.isEmpty {
+                        Text("該当する項目が見つかりませんでした。言い方を変えてみてください。")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(answer.destinations) { destination in
+                        destinationRow(destination)
+                    }
+                } header: {
+                    Text("案内")
+                } footer: {
+                    Text("使用エンジン：" + answer.engineName)
+                }
+            }
+
+            Section {
+                LabeledContent("オンデバイスAI", value: AIEngine.foundationAvailabilityText)
+                Picker("使うAI", selection: $modeRaw) {
+                    ForEach(AIMode.allCases, id: \.rawValue) { mode in
+                        Text(mode.label).tag(mode.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("AIの状態")
+            } footer: {
+                Text("オンデバイスAIはApple Foundation Models（Apple Intelligenceの端末内LLM）です。通信なし・キー不要で動きます。使えない端末では、下のリモートAIを自分の接続先で設定できます。")
+            }
+
+            Section {
+                TextField("エンドポイントURL（OpenAI互換）", text: $endpoint)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    .font(.system(.footnote, design: .monospaced))
+                TextField("モデル名", text: $model)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                SecureField("APIキー（任意・Keychainに保存）", text: $apiKey)
+                Button("接続先を保存") {
+                    RemoteAI.endpoint = endpoint.trimmingCharacters(in: .whitespaces)
+                    RemoteAI.model = model.trimmingCharacters(in: .whitespaces)
+                    if !apiKey.isEmpty { Keychain.save(apiKey); apiKey = "" }
+                    savedNote = "保存しました。"
+                }
+                .buttonStyle(.glass)
+                if !savedNote.isEmpty {
+                    Text(savedNote).font(.footnote).foregroundStyle(.green)
+                }
+                if RemoteAI.isConfigured {
+                    Button(role: .destructive) {
+                        RemoteAI.endpoint = ""; RemoteAI.model = ""
+                        endpoint = ""; model = ""
+                        Keychain.delete()
+                        savedNote = "接続先を消しました。"
+                    } label: {
+                        Label("接続先を消す", systemImage: "trash")
+                    }
+                }
+            } header: {
+                Text("リモートAI（任意）")
+            } footer: {
+                Text("自分のAIサーバーやAPIに接続する場合だけ設定してください。認証情報はアプリに埋め込まれておらず、入力したキーはこの端末のKeychainにだけ保存されます。入力した希望文とカタログが接続先へ送信されます。")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("AIに聞く")
+    }
+
+    @ViewBuilder
+    private func destinationRow(_ destination: AIDestination) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            RowLabel(title: destination.title, detail: destination.detail,
+                     symbol: destination.symbol, color: destination.color)
+            HStack(spacing: 10) {
+                Button("開く") { open(destination) }
+                    .buttonStyle(.glassProminent)
+                if case .preset(let preset) = destination.kind {
+                    Toggle("予約", isOn: Binding(
+                        get: { store.isPresetOn(preset) },
+                        set: { _ in store.togglePreset(preset) }))
+                        .fixedSize()
+                        .disabled(!store.loaded)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func open(_ destination: AIDestination) {
+        switch destination.kind {
+        case .preset(let preset): router.openPreset(preset)
+        case .tool(let route): router.openTool(route)
+        case .key(let key): router.openKey(key)
+        case .tab(let index): router.openTab(index)
+        }
+    }
+
+    private func ask() {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, !asking else { return }
+        asking = true
+        let mode = AIMode(rawValue: modeRaw) ?? .auto
+        Task {
+            let result = await AIEngine.ask(q, mode: mode)
+            await MainActor.run {
+                answer = result
+                asking = false
+            }
+        }
+    }
+}
