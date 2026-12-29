@@ -110,6 +110,7 @@ struct ProfilesView: View {
             Section {
                 HStack {
                     TextField("プロファイル名", text: $newName)
+                        .submitLabel(.done)
                     Button("保存") {
                         store.saveProfile(name: newName.isEmpty ? "無題のプロファイル" : newName)
                         newName = ""
@@ -403,6 +404,7 @@ struct BatteryView: View {
                     Text(level >= 0 ? "\(Int(level * 100))%" : "—")
                         .font(.system(size: 44, weight: .bold, design: .rounded))
                     Text(stateText).foregroundStyle(.secondary)
+                        .accessibilityLabel(level >= 0 ? "電池残量 \(Int(level * 100))パーセント、\(stateText)" : stateText)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)

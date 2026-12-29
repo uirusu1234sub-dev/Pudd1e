@@ -12,7 +12,8 @@ enum AccentChoice: String, CaseIterable {
     case cyan, orange, pink, green, purple
     var color: Color {
         switch self {
-        case .cyan: return .cyan
+        // Deeper than system cyan so info icons/links pass contrast on white.
+        case .cyan: return Color(red: 0.0, green: 0.52, blue: 0.78)
         case .orange: return .orange
         case .pink: return .pink
         case .green: return .green
@@ -110,6 +111,7 @@ struct FPSView: View {
                         .minimumScaleFactor(0.6).lineLimit(1)
                         .monospacedDigit()
                     Text("fps（実測）").foregroundStyle(.secondary)
+                        .accessibilityLabel("描画fps \(String(format: "%.1f", meter.fps))")
                     Text(String(format: "1フレーム %.2f ms · 画面の最大 %dHz",
                                 meter.frameMS, UIScreen.main.maximumFramesPerSecond))
                         .font(.footnote).foregroundStyle(.secondary)

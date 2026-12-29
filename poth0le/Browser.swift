@@ -102,8 +102,10 @@ struct DirectoryView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name).lineLimit(1)
                 Text(entry.isDirectory ? "フォルダ"
-                     : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
+                     : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file)
+                       + (entry.modified.map { " · " + $0.formatted(date: .abbreviated, time: .omitted) } ?? ""))
                     .font(.footnote).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.tail)
             }
         }
     }
