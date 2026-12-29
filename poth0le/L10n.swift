@@ -54,12 +54,7 @@ enum L10n {
         let language = resolved
         if language == "ja" { return text }
         if cachedLanguage != language {
-            let table: [String: String]
-            switch language {
-            case "zh": table = L10nTables.zh
-            case "es": table = L10nTables.es
-            default: table = L10nTables.en
-            }
+            let table = L10nTables.table(language)
             cachedPairs = table.sorted { $0.key.count > $1.key.count }
             cachedLanguage = language
         }
