@@ -200,6 +200,7 @@ struct ContentView: View {
             Tab("プリセット", systemImage: "slider.horizontal.3", value: 1) {
                 NavigationStack { PresetsView() }
             }
+            .badge(store.staged.count)
             Tab("キー編集", systemImage: "list.bullet.rectangle", value: 2) {
                 NavigationStack { FieldsView() }
             }
