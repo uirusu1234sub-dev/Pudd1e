@@ -4,7 +4,9 @@ iPhone / iPad 向けの MobileGestalt カスタマイズアプリです。脱獄
 
 画面は日本語、英語、中国語（簡体字）、スペイン語に対応し、システム言語にも合わせられます。
 
-[English](README.en.md)Liquid Glass は iOS 26 の公式 API によるシステム素材を使い、ライト／ダークはシステム設定に自動で追従します。アイコンには SF Symbols を使用しています。
+[English](README.en.md)
+
+Liquid Glass は iOS 26 の公式 API によるシステム素材を使い、ライト／ダークはシステム設定に自動で追従します。アイコンには SF Symbols を使用しています。
 
 ## 機能
 
