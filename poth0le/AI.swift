@@ -89,7 +89,7 @@ enum AICatalog {
             (.wallpaper, "壁紙とPosterBoard", ".tendies の中身確認と壁紙画像メーカー", "photo.on.rectangle.angled", .cyan, "壁紙 ロック画面 tendies posterboard"),
             (.icon, "アイコン作成", "Liquid Glass風アイコンを作成して書き出します", "app.gift.fill", .orange, "アイコン 画像 作る"),
             (.daemons, "デーモン一覧", "止められる／止められないデーモンの解説", "gearshape.2.fill", .gray, "デーモン 止める 無効化 thermalmonitord 熱"),
-            (.diagnostics, "診断と設定", "アクセス経路の切り替えと接続診断", "stethoscope", .red, "診断 接続 エラー hotd0g 経路"),
+            (.diagnostics, "診断と設定", "アクセス経路の切り替えと接続診断。リスプリングはツールタブから実行できます", "stethoscope", .red, "診断 接続 エラー hotd0g 経路 リスプリング respring SpringBoard 再起動"),
             (.appearance, "外観", "アクセントカラーを変える", "paintbrush.fill", .purple, "色 外観 アクセント テーマ"),
             (.log, "ログ", "アクセス層のログ", "terminal.fill", .gray, "ログ エラー 記録"),
         ]

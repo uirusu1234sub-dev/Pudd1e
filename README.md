@@ -23,6 +23,7 @@ iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。
 | キー編集 | CacheExtra 全キーの検索（日本語名対応）・編集・追加・削除、お気に入り |
 | プロファイル | 変更の組み合わせを保存・共有（識別子キーは除外）・JSON読み込み |
 | 安全策 | 適用前の自動バックアップ、書き込み後検証、バックアップ一覧・作成、復元、書き出し、変更履歴、変更の差分確認 |
+| リスプリング | アプリ単体で SpringBoard を再起動できます。適用・復元の直後に案内が表示され、ホームとツールからも実行できます。反映されない場合は端末を再起動してください |
 | AIによるご案内 | 「どんなことをしたい？」と自然な言葉で入力すると、AIが意図を理解して該当プリセット・キー・画面へ案内。Apple Foundation Models（オンデバイスLLM、通信なし・キー不要）を使用。任意で自分のリモートAI（OpenAI互換エンドポイント）も接続可能（キーはKeychain保存、埋め込みなし）。AIが使えない場合はキーワード検索に切り替わり、その旨を表示 |
 | ツール | ファイルブラウザ（Library/Media/Containers、読み取り専用）、アプリ一覧とキャッシュ整理、デバイス情報、バッテリーと温度ライブ表示、画面更新の実測（FPS計測）、状態チェック、外観のアクセントカラー、.tendies/.batter中身確認、壁紙・アイコン画像メーカー、デーモン一覧、アクセス経路切り替えと診断、ログ |
 
@@ -40,7 +41,7 @@ iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。
 - iOS / iPadOS 26.0 以降（本物の Liquid Glass を使うため。27.3 以降は hotd0g 経由、27.2 以前は worse_query 経由。ツール＞診断と設定で切り替え可能）
 - 署名には使用可能な **App Group が最低1つ** 必要です。IPA にはエンタイトルメント入りの ad-hoc 署名がされているため、再署名時に App Group を登録できます。
 - **LiveContainer**（iOS 27.3 以降）：未使用の追加 App Group が最低1つ必要です。ない場合は単体インストールしてください。
-- 適用後は **再起動** してください。元に戻すときはプリセットをオフにして適用するか、バックアップから復元してください。
+- 適用後はアプリ内の案内から **リスプリング** してください。反映されない場合は端末を再起動してください。元に戻すときはプリセットをオフにして適用するか、バックアップから復元してください。
 
 ## 未検証点
 
@@ -49,7 +50,7 @@ iPhone / iPad 向けの万能 MobileGestalt カスタマイズアプリです。
 
 ## クレジットとライセンス
 
-UI とアプリ本体は新規実装です。MobileGestalt へのアクセス層は [GestaltX](https://github.com/huami1314/GestaltX)（huamidev）の実装を参考に組み込んでいます。hotd0g は [lostfnm](https://github.com/lostfnm/hotd0g)、worse_query は forcequitOS / Taj C、キー対応表は MGKeys / Nugget を参照しました。Liquid Glass の設定項目とタブのアイコンは、Apple の SF Symbols（iOS 27 のシステムシンボル）そのものを使用しています（アプリのアイコンパック画像や自作描画は使っていません）。シンボルは Liquid Glass の角丸四角の中に配置し、すべてのアイコンは同じ大きさで、中心が枠の中心に一致するよう計算しています。配置の寸法は sparrowcode/SettingsIconGenerator（MIT）の iOS 27.1 設定アプリ実測値（プレート28pt・グリフ約17.4pt）を参考にし、シンボル名は Nirma/SFSymbol（MIT、SF Symbols 27.3 収録）と Rspoon3/SFSymbols（MIT）で確認しました。ライト／ダークはシステムモードに自動で追従します。タブバーは純正の Liquid Glass タブバー（浮遊するガラスのカプセル、選択タブのガラスピル、スクロール時の最小化、下部アクセサリ）です。UIパターンは [GonzaloFuentes28/LiquidGlassCheatsheet](https://github.com/GonzaloFuentes28/LiquidGlassCheatsheet)（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装し、設定行コンポーネントは [rryam/ErabiKit](https://github.com/rryam/ErabiKit)（MIT）を適応しています。
+UI とアプリ本体は新規実装です。MobileGestalt へのアクセス層は [GestaltX](https://github.com/huami1314/GestaltX)（huamidev）の実装を参考に組み込んでいます。hotd0g は [lostfnm](https://github.com/lostfnm/hotd0g)、worse_query は forcequitOS / Taj C、キー対応表は MGKeys / Nugget を参照しました。Liquid Glass の設定項目とタブのアイコンは、Apple の SF Symbols（iOS 27 のシステムシンボル）そのものを使用しています（アプリのアイコンパック画像や自作描画は使っていません）。シンボルは Liquid Glass の角丸四角の中に配置し、すべてのアイコンは同じ大きさで、中心が枠の中心に一致するよう計算しています。配置の寸法は sparrowcode/SettingsIconGenerator（MIT）の iOS 27.1 設定アプリ実測値（プレート28pt・グリフ約17.4pt）を参考にし、シンボル名は Nirma/SFSymbol（MIT、SF Symbols 27.3 収録）と Rspoon3/SFSymbols（MIT）で確認しました。ライト／ダークはシステムモードに自動で追従します。タブバーは純正の Liquid Glass タブバー（浮遊するガラスのカプセル、選択タブのガラスピル、スクロール時の最小化、下部アクセサリ）です。UIパターンは [GonzaloFuentes28/LiquidGlassCheatsheet](https://github.com/GonzaloFuentes28/LiquidGlassCheatsheet)（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式APIで実装し、設定行コンポーネントは [rryam/ErabiKit](https://github.com/rryam/ErabiKit)（MIT）を適応しています。リスプリングは NeoSpring（neonmodder123 の手法、skadz108 の Swift 実装、[rooootdev/neospring](https://github.com/rooootdev/neospring)）を使用し、[Nouvborne/Ketamine](https://github.com/Nouvborne/Ketamine) および GestaltX の GPL-3.0 実装を適応しています。
 
 ライセンス：[GNU GPL v3](LICENSE)
 
@@ -63,10 +64,10 @@ UI とアプリ本体は新規実装です。MobileGestalt へのアクセス層
 
 ```json
 {
-  "version": "2.6.0",
-  "build": 6,
+  "version": "2.7.0",
+  "build": 7,
   "notes": "変更点",
-  "ipaURL": "https://…/poth0le-2.6.0.ipa",
+  "ipaURL": "https://…/poth0le-2.7.0.ipa",
   "releasedAt": "2027-01-05"
 }
 ```

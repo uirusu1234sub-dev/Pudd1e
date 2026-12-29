@@ -208,7 +208,7 @@ extension Store {
                     self.loaded = true
                     self.staged.removeAll()
                     self.busy = false
-                    self.show("戻しました", "再起動すると反映されます。")
+                    self.offerRespring("戻しました", "リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。")
                     self.recordHistory(title: "復元", detail: name)
                 }
             } catch {

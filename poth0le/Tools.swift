@@ -51,6 +51,15 @@ struct ToolsView: View {
     var body: some View {
         NavigationStack(path: $router.toolsPath) {
             List {
+                if query.isEmpty {
+                    Section {
+                        RespringActionRow()
+                    } header: {
+                        Text("リスプリング")
+                    } footer: {
+                        Text("SpringBoardを再起動します。適用や復元のあとに実行してください。反映されない場合は端末を再起動してください。")
+                    }
+                }
                 if sections.allSatisfy({ shown($0).isEmpty }) {
                     ContentUnavailableView.search(text: query)
                         .listRowBackground(Color.clear)
@@ -264,7 +273,7 @@ struct BackupsView: View {
             }
             Button("キャンセル", role: .cancel) { restoring = nil }
         } message: {
-            Text("現在の状態は上書きされます。変更を反映するには、再起動が必要です。")
+            Text("現在の状態は上書きされます。復元後はリスプリングしてください。反映されない場合は端末を再起動してください。")
         }
         .confirmationDialog("バックアップを削除しますか？",
                             isPresented: Binding(get: { deleting != nil },
@@ -591,7 +600,7 @@ struct DiagnosticsView: View {
             } header: {
                 Text("その他")
             } footer: {
-                Text("適用後は再起動してください。")
+                Text("適用後はリスプリングしてください。反映されない場合は端末を再起動してください。")
             }
         }
         .listStyle(.insetGrouped)

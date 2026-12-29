@@ -21,6 +21,15 @@ final class Store: ObservableObject {
     @Published var staged: [String: StagedValue] = [:]
     @Published var log: [String] = []
     @Published var message: String?
+    /// Set after a successful apply / restore so the interface can
+    /// offer an in-app respring instead of asking for a reboot.
+    @Published var respringPromptTitle: String?
+    @Published var respringPromptMessage: String?
+    @Published var showingRespring = false
+    func offerRespring(_ title: String, _ text: String) {
+        respringPromptTitle = title
+        respringPromptMessage = text
+    }
     /// Alert title matching the outcome, instead of a generic app name
     /// for both success and failure.
     @Published var alertTitle = "poth0le"
@@ -220,7 +229,7 @@ final class Store: ObservableObject {
                     self.lastBackupName = backupName
                     self.busy = false
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    self.show("適用しました", "再起動すると反映されます。")
+                    self.offerRespring("適用しました", "リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。")
                     self.appendLog("適用完了。バックアップ：" + backupName)
                     self.recordHistory(title: "適用", detail: "\(changes.count) 件のキーを変更。バックアップ：" + backupName)
                     self.refreshBackups()
@@ -313,7 +322,7 @@ final class Store: ObservableObject {
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
                     self.staged.removeAll()
                     self.busy = false
-                    self.show("戻しました", "再起動すると反映されます。")
+                    self.offerRespring("戻しました", "リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。")
                     self.recordHistory(title: "復元", detail: latest.lastPathComponent)
                 }
             } catch {

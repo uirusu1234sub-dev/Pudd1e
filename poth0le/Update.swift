@@ -5,7 +5,7 @@
 // embedded credentials). The app checks a small JSON manifest on
 // launch (throttled) and on demand:
 //
-//   { "version": "2.6.0", "build": 6, "notes": "…",
+//   { "version": "2.7.0", "build": 7, "notes": "…",
 //     "ipaURL": "https://…/poth0le-2.6.0.ipa",
 //     "releasedAt": "2027-01-05" }
 //

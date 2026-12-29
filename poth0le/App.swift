@@ -162,7 +162,7 @@ struct InfoButton: View {
                             .fixedSize(horizontal: false, vertical: true)
                     } footer: {
                         if caution {
-                            Text("適用後は再起動が必要です。合わなければオフに戻して適用してください。")
+                            Text("適用後はリスプリングしてください。反映されない場合は端末を再起動し、合わなければオフに戻して適用してください。")
                         }
                     }
                 }
@@ -242,10 +242,27 @@ struct ContentView: View {
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
         .onAppear { store.loadExtras(); if !store.loaded { store.load() } }
         .task { await UpdateChecker.shared.checkOnLaunch() }
-        .alert(store.alertTitle, isPresented: Binding(get: { store.message != nil },
-                                              set: { if !$0 { store.message = nil } })) {
-            Button("OK") { store.message = nil }
-        } message: { Text(store.message ?? "") }
+        .alert(store.respringPromptTitle ?? store.alertTitle,
+               isPresented: Binding(
+                   get: { store.message != nil || store.respringPromptMessage != nil },
+                   set: { if !$0 { store.message = nil; store.respringPromptMessage = nil; store.respringPromptTitle = nil } })) {
+            if store.respringPromptMessage != nil {
+                Button("リスプリング") {
+                    store.respringPromptMessage = nil
+                    store.respringPromptTitle = nil
+                    store.showingRespring = true
+                }
+                Button("あとで", role: .cancel) {
+                    store.respringPromptMessage = nil
+                    store.respringPromptTitle = nil
+                }
+            } else {
+                Button("OK") { store.message = nil }
+            }
+        } message: { Text(store.respringPromptMessage ?? store.message ?? "") }
+        .fullScreenCover(isPresented: $store.showingRespring) {
+            NeoSpringView()
+        }
     }
 
     private var tabs: some View {
@@ -336,7 +353,7 @@ struct ApplyBar: View {
             Button("\(store.staged.count) 件を適用する") { store.apply() }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("適用前に自動でバックアップします。反映には再起動が必要です。")
+            Text("適用前に自動でバックアップします。適用後はリスプリングしてください。反映されない場合は端末を再起動してください。")
         }
     }
 }
@@ -391,7 +408,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.loaded ? "読み込み済み" : "読み込めていません")
                         Text(store.loaded
-                             ? "キー \(store.extra.count) 件 · 適用後は再起動が必要です"
+                             ? "キー \(store.extra.count) 件 · 適用後はリスプリングしてください"
                              : "署名にはApp Groupが必要です")
                             .font(.footnote).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.tail)
@@ -410,6 +427,7 @@ struct HomeView: View {
                                   symbol: "clock.arrow.circlepath", color: .green,
                                   role: .destructive) { confirmingRestore = true }
                     .disabled(store.backups.isEmpty)
+                RespringActionRow()
                 if !store.staged.isEmpty {
                     NavigationLink(destination: DiffView()) {
                         RowLabel(title: "変更の差分",
@@ -437,7 +455,7 @@ struct HomeView: View {
             Button("復元", role: .destructive) { store.restoreLatestBackup() }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("現在の状態は上書きされます。変更を反映するには、再起動が必要です。")
+            Text("現在の状態は上書きされます。復元後はリスプリングしてください。反映されない場合は端末を再起動してください。")
         }
     }
 }
@@ -830,7 +848,7 @@ struct AboutView: View {
                 HStack(spacing: 8) {
                     Text("ご利用いただける機能").frame(maxWidth: .infinity, alignment: .leading)
                     InfoButton(title: "ご利用いただける機能",
-                               message: "プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、ファイルの閲覧、キャッシュの削除、バッテリーと温度の確認、画面更新の測定、AIによるご案内などをご利用いただけます。すべてiPhone上で完結します。")
+                               message: "プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、リスプリング、ファイルの閲覧、キャッシュの削除、バッテリーと温度の確認、画面更新の測定、AIによるご案内などをご利用いただけます。すべてiPhone上で完結します。")
                 }
                 HStack(spacing: 8) {
                     Text("ご利用いただけない機能").frame(maxWidth: .infinity, alignment: .leading)
@@ -843,7 +861,7 @@ struct AboutView: View {
                 HStack(spacing: 8) {
                     Text("クレジット").frame(maxWidth: .infinity, alignment: .leading)
                     InfoButton(title: "クレジット",
-                               message: "UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目とタブのアイコンは、AppleのSF Symbols（iOS 27のシステムシンボル）そのものを使用しています。配置の寸法は、sparrowcode/SettingsIconGenerator（MIT）のiOS 27.1設定アプリ実測値を参考にしています。シンボル名の確認には、Nirma/SFSymbol（MIT、SF Symbols 27.3収録）およびRspoon3/SFSymbols（MIT）を参照しました。")
+                               message: "UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目とタブのアイコンは、AppleのSF Symbols（iOS 27のシステムシンボル）そのものを使用しています。配置の寸法は、sparrowcode/SettingsIconGenerator（MIT）のiOS 27.1設定アプリ実測値を参考にしています。シンボル名の確認には、Nirma/SFSymbol（MIT、SF Symbols 27.3収録）およびRspoon3/SFSymbols（MIT）を参照しました。リスプリングはNeoSpring（neonmodder123の手法、skadz108のSwift実装、rooootdevのプロジェクト）を使用し、Nouvborne/KetamineおよびGestaltXのGPL-3.0実装を適応しています。")
                 }
                 SettingsValueRow(title: "バージョン", symbol: "info.circle.fill", color: .gray, value: version)
                 SettingsValueRow(title: "ライセンス", symbol: "doc.text.fill", color: .gray, value: "GNU GPL v3")
