@@ -29,12 +29,20 @@ struct RowIcon: View {
     let symbol: String
     var color: IconColor = .cyan
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = DS.rowIcon
+    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
         // IconKit (jhao941/IconKit, MIT): SF Symbol + color rendered
-        // as a system Settings icon in the iOS 27 Liquid Glass look,
-        // following light/dark automatically.
-        IconView(SymbolIcon(symbol, on: color))
-            .frame(width: size, height: size)
+        // as a system Settings icon in the iOS 27 Liquid Glass look.
+        // Appearance is passed explicitly so light/dark always match
+        // the system mode. Exact fit: the icon is drawn into a
+        // size x size square, centered in an identical square frame
+        // (alignment .center, no offset, no scaling), so every icon
+        // is the same size with its center on the frame's center.
+        IconView(SymbolIcon(symbol, on: color),
+                 appearance: colorScheme == .dark ? .dark : .light)
+            .frame(width: size, height: size, alignment: .center)
+            .fixedSize()
+            .frame(width: size, height: size, alignment: .center)
             .accessibilityHidden(true)
     }
 }

@@ -76,7 +76,7 @@ enum AICatalog {
                 kind: .preset(preset),
                 keywords: preset.category))
         }
-        let tools: [(ToolRoute, String, String, String, Color, String)] = [
+        let tools: [(ToolRoute, String, String, String, IconColor, String)] = [
             (.files, "ファイルブラウザ", "Library / Media / Containers を読み取り専用で閲覧", "folder.fill", .blue, "ファイル フォルダ 中身 見る"),
             (.apps, "アプリとキャッシュ", "アプリ一覧とキャッシュ整理で容量を空ける", "app.badge.fill", .indigo, "容量 空き ストレージ 整理 消す 軽く"),
             (.profiles, "プロファイル", "変更の組み合わせを保存・共有・読み込み", "person.crop.rectangle.stack.fill", .purple, "保存 共有 組み合わせ セット"),
