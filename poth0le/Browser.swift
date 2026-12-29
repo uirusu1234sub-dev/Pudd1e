@@ -268,11 +268,6 @@ struct AppsView: View {
         }
     }
 
-    private func retry() {
-        loading = true; errorText = nil; entries = []
-        load()
-    }
-
     private func load() {
         guard loading else { return }
         let store = self.store

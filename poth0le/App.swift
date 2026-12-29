@@ -735,8 +735,8 @@ struct AboutView: View {
                 }
                 HStack(spacing: 8) {
                     Text("できないこと").frame(maxWidth: .infinity, alignment: .leading)
-                    InfoButton(title: "できないこと", caution: true,
-                               message: "液晶パネルのリフレッシュレートは下げられません（60Hz固定・LTPOなし）。デーモン無効化とPosterBoardへの壁紙直接インストールは未対応です。電池の最大容量・サイクル数は取得できません。")
+                    InfoButton(title: "できないこと",
+                               message: "液晶パネルのリフレッシュレートは下げられません（60Hz固定・LTPOなし）。デーモン無効化とPosterBoardへの壁紙直接インストールは未対応です。電池の最大容量・サイクル数は取得できません。", caution: true)
                 }
             }
 
