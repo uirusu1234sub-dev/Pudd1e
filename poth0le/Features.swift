@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// poth0le — history, profiles, backups, favorites, file/app tools.
+// Everything here runs on-device. File access goes through the same
+// hotd0g / worse_query access layer as the MobileGestalt editor, so it
+// reaches /private/var/mobile/{Containers,Media,Library} on iOS 27.3.
+import Foundation
+import UIKit
+
+// MARK: - Models
+
+struct HistoryEntry: Codable, Identifiable {
+    var id = UUID()
+    var date: Date
+    var title: String
+    var detail: String
+}
+
+struct BackupInfo: Identifiable {
+    var id: String { name }
+    let name: String
+    let date: Date
+    let size: Int64
+}
+
+enum ProfileValue: Codable {
+    case bool(Bool)
+    case int(Int64)
+    case double(Double)
+    case string(String)
+    case ints([Int])
+    case remove
+
+    private enum CodingKeys: String, CodingKey { case type, value }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        switch try c.decode(String.self, forKey: .type) {
+        case "bool": self = .bool(try c.decode(Bool.self, forKey: .value))
+        case "int": self = .int(try c.decode(Int64.self, forKey: .value))
+        case "double": self = .double(try c.decode(Double.self, forKey: .value))
+        case "string": self = .string(try c.decode(String.self, forKey: .value))
+        case "ints": self = .ints(try c.decode([Int].self, forKey: .value))
+        default: self = .remove
+        }
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .bool(let v): try c.encode("bool", forKey: .type); try c.encode(v, forKey: .value)
+        case .int(let v): try c.encode("int", forKey: .type); try c.encode(v, forKey: .value)
+        case .double(let v): try c.encode("double", forKey: .type); try c.encode(v, forKey: .value)
+        case .string(let v): try c.encode("string", forKey: .type); try c.encode(v, forKey: .value)
+        case .ints(let v): try c.encode("ints", forKey: .type); try c.encode(v, forKey: .value)
+        case .remove: try c.encode("remove", forKey: .type)
+        }
+    }
+
+    var anyValue: Any? {
+        switch self {
+        case .bool(let v): return NSNumber(value: v)
+        case .int(let v): return NSNumber(value: v)
+        case .double(let v): return NSNumber(value: v)
+        case .string(let v): return v
+        case .ints(let v): return v
+        case .remove: return nil
+        }
+    }
+
+    init?(_ any: Any) {
+        if let n = any as? NSNumber {
+            if CFGetTypeID(n) == CFBooleanGetTypeID() { self = .bool(n.boolValue) }
+            else if n.doubleValue == Double(n.int64Value) { self = .int(n.int64Value) }
+            else { self = .double(n.doubleValue) }
+        } else if let s = any as? String { self = .string(s) }
+        else if let a = any as? [Any] {
+            let ints = a.compactMap { ($0 as? NSNumber)?.intValue }
+            guard ints.count == a.count else { return nil }
+            self = .ints(ints)
+        } else { return nil }
+    }
+}
+
+struct Profile: Codable, Identifiable {
+    var id = UUID()
+    var name: String
+    var date: Date
+    var values: [String: ProfileValue]
+}
+
+struct FileEntry: Identifiable {
+    var id: String { path }
+    let name: String
+    let path: String
+    let isDirectory: Bool
+    let size: Int64
+    let modified: Date?
+}
+
+struct AppEntry: Identifiable {
+    var id: String { identifier }
+    let identifier: String
+    let name: String
+}
+
+// MARK: - Known keys (Japanese names for search/display)
+
+enum KnownKeys {
+    static let names: [String: String] = [
+        "2OOJf1VhaM7NxfRok3HbWQ": "常時表示（AOD）",
+        "j8/Omm6s1lsmTDFsXjsBfA": "常時表示（AOD）補助",
+        "aoJSd/MXk7M40NgXTM6x+g": "AODフリップブック",
+        "qqrspu7CpuPdZwSDxNY+Fg": "フリップブック件数",
+        "ykpu7qyhqFweVMKtxNylWA": "AOD Vibrancy",
+        "7brdL5xrEUWnlF9C0kdg5A": "高輝度AOD",
+        "YlEtTtHlNesRBMal1CqRaA": "Dynamic Island",
+        "SAGvsp6O6kAQ4fEfDJpC4Q": "Liquid Glass低電力",
+        "UIParallaxCapability": "壁紙の視差効果",
+        "a1r7npIrhXsZ7SmKRKC1eA": "HDR写真表示",
+        "6IejgN+1Fmu5/QrZFOIeNw": "PWM調光フラグ",
+        "QHxt+hGLaBPbQJbXiUJX3w": "起動・終了音",
+        "37NVydb//GP/GrhuTN+exg": "充電上限",
+        "yZf3GTRMGTuwSV/lD7Cagw": "タップしてスリープ解除",
+        "cT44WE1EohiwRzhsZ8xEsw": "アクションボタン",
+        "CwvKxM2cEogD3p+HYgaW0Q": "カメラコントロール",
+        "oOV1jhJbdV3AddkcCg0AEA": "カメラコントロール補助",
+        "HCzWusHQwZDea6nNhaKndw": "衝突事故検出SOS",
+        "qeaj75wk3HF4DwQ8qbIi7g": "ステージマネージャ",
+        "9MZ5AdH43csAUajl/dU+IQ": "iPadアプリ互換タイプ",
+        "A62OafQ85EJAiiqKn4agtg": "Apple Intelligence機能フラグ",
+        "I3lidq+FVH2CeOi/ARa0tg": "生成モデルシステム",
+        "a3n5T9sFtlyQ74NEp9ESxg": "Siri AIモード",
+        "h63QSdBCiT/z0WU6rdQv6Q": "地域コード",
+        "EqrsVvjcYDdxHBiQmGhAWw": "Apple内部機能",
+        "LBJfwOEzExRxzlAnSuI7eg": "InternalBuild",
+        "XYlJKKkj2hztRP1NWWnhlw": "Security Research Device",
+        "oPeik/9e8lQWMszEjbPzng": "ArtworkTraits（外観・サブタイプ）",
+        "h9jDsbgj7xIVeIQ8S3/X3Q": "ProductType（機種）",
+        "97JDvERpVwO+GHtthIh7hA": "規制モデル番号",
+        "Z/dqyWS6OZTRy10UcmUAhw": "機種名",
+        "bbtR9jQx50Fv5Af/affNtA": "機種名（補助）",
+        "oYicEKzVTz4/CxxE05pEgQ": "ボードID",
+        "5pYKlGnYYBzGvAlIU8RjEQ": "CPU名",
+        "yK+xavymRGZ3xWc1tb8XDg": "販売地域サフィックス",
+        "+1TeoctsaQC55zwHZ6MESg": "オーディオ構成",
+        "+3Uf0Pm5F8Xy7Onyvko0vA": "デバイス区分",
+    ]
+}
+
+// MARK: - Store extensions
+
+extension Store {
+    // History
+    private var historyURL: URL { Self.supportDirectory.appendingPathComponent("history.json") }
+    private var profilesURL: URL { Self.supportDirectory.appendingPathComponent("profiles.json") }
+
+    func recordHistory(title: String, detail: String) {
+        history.insert(HistoryEntry(date: Date(), title: title, detail: detail), at: 0)
+        if history.count > 200 { history.removeLast(history.count - 200) }
+        saveJSON(history, to: historyURL)
+    }
+
+    func clearHistory() {
+        history.removeAll()
+        saveJSON(history, to: historyURL)
+    }
+
+    private func saveJSON<T: Encodable>(_ value: T, to url: URL) {
+        let dir = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(value) { try? data.write(to: url) }
+    }
+
+    func loadExtras() {
+        if let data = try? Data(contentsOf: historyURL),
+           let decoded = try? JSONDecoder().decode([HistoryEntry].self, from: data) {
+            history = decoded
+        }
+        if let data = try? Data(contentsOf: profilesURL),
+           let decoded = try? JSONDecoder().decode([Profile].self, from: data) {
+            profiles = decoded
+        }
+        refreshBackups()
+    }
+
+    // Backups
+    func refreshBackups() {
+        let dir = Self.backupsDirectory
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
+        backups = files.filter { $0.pathExtension == "plist" }.map { url in
+            let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            return BackupInfo(name: url.lastPathComponent,
+                              date: v?.contentModificationDate ?? .distantPast,
+                              size: Int64(v?.fileSize ?? 0))
+        }.sorted { $0.date > $1.date }
+    }
+
+    func restoreBackup(named name: String) {
+        guard !busy else { return }
+        busy = true; message = nil
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            do {
+                let data = try Data(contentsOf: Self.backupsDirectory.appendingPathComponent(name))
+                try self.withAccess { try data.write(to: URL(fileURLWithPath: Self.devicePath)) }
+                let root = try self.readRootPublic()
+                await MainActor.run {
+                    self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
+                    self.loaded = true
+                    self.staged.removeAll()
+                    self.busy = false
+                    self.message = "バックアップ（\(name)）に戻しました。再起動してください。"
+                    self.recordHistory(title: "復元", detail: name)
+                }
+            } catch {
+                await MainActor.run {
+                    self.busy = false
+                    self.message = "戻せませんでした。" + error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func deleteBackup(named name: String) {
+        try? FileManager.default.removeItem(at: Self.backupsDirectory.appendingPathComponent(name))
+        refreshBackups()
+        recordHistory(title: "バックアップ削除", detail: name)
+    }
+
+    nonisolated func readRootPublic() throws -> [String: Any] {
+        try withAccess {
+            let data = try Data(contentsOf: URL(fileURLWithPath: Self.devicePath))
+            guard let root = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+                throw NSError(domain: "poth0le", code: -8, userInfo: [
+                    NSLocalizedDescriptionKey: "MobileGestalt plistが読み取れませんでした。"])
+            }
+            return root
+        }
+    }
+
+    // Favorites
+    func toggleFavorite(_ key: String) {
+        if favoriteKeys.contains(key) { favoriteKeys.remove(key) } else { favoriteKeys.insert(key) }
+        UserDefaults.standard.set(Array(favoriteKeys), forKey: "poth0le.favorites")
+    }
+
+    // Profiles
+    func saveProfile(name: String) {
+        var values: [String: ProfileValue] = [:]
+        for (key, change) in staged {
+            switch change {
+            case .set(let v): if let pv = ProfileValue(v) { values[key] = pv }
+            case .remove: values[key] = .remove
+            }
+        }
+        guard !values.isEmpty else {
+            message = "予約中の変更がありません。プリセットやキー編集で変更を予約してから保存してください。"
+            return
+        }
+        profiles.insert(Profile(name: name, date: Date(), values: values), at: 0)
+        saveJSON(profiles, to: profilesURL)
+        recordHistory(title: "プロファイル保存", detail: "\(name)（\(values.count) 件）")
+        message = "プロファイル「\(name)」を保存しました。"
+    }
+
+    func applyProfile(_ profile: Profile) {
+        for (key, value) in profile.values {
+            if let any = value.anyValue { staged[key] = .set(any) } else { staged[key] = .remove }
+        }
+        appendLog("プロファイルを予約：" + profile.name)
+        recordHistory(title: "プロファイル予約", detail: profile.name)
+    }
+
+    func deleteProfile(_ profile: Profile) {
+        profiles.removeAll { $0.id == profile.id }
+        saveJSON(profiles, to: profilesURL)
+    }
+
+    /// JSON for sharing. Device-identity keys are stripped out.
+    func exportData(for profile: Profile) -> Data? {
+        var copy = profile
+        copy.values = profile.values.filter { !Self.identityKeys.contains($0.key) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? encoder.encode(copy)
+    }
+
+    func importProfile(data: Data) {
+        do {
+            var profile = try JSONDecoder().decode(Profile.self, from: data)
+            profile.id = UUID()
+            profile.date = Date()
+            profiles.insert(profile, at: 0)
+            saveJSON(profiles, to: profilesURL)
+            recordHistory(title: "プロファイル読み込み", detail: profile.name)
+            message = "プロファイル「\(profile.name)」を読み込みました。"
+        } catch {
+            message = "プロファイルを読み込めませんでした。poth0leのプロファイルJSONか確認してください。"
+        }
+    }
+
+    // Access route / diagnostics
+    var accessRoute: Int {
+        get { GXCustomizationAccess.selectedAccessRoute() }
+        set { GXCustomizationAccess.setSelectedAccessRoute(newValue); objectWillChange.send() }
+    }
+
+    func diagnosticsText() -> String {
+        var lines: [String] = []
+        lines.append("経路：" + GXCustomizationAccess.accessRouteName(forValue: accessRoute))
+        lines.append("hotd0g対応：" + (GXHotd0gAccess.supported() ? "はい" : "いいえ"))
+        lines.append("hotd0g接続：" + (GXHotd0gAccess.available() ? "OK" : "未接続"))
+        lines.append("バックエンド：" + GXHotd0gAccess.backendTag())
+        for (k, v) in GXHotd0gAccess.diagnostics().sorted(by: { $0.key < $1.key }) {
+            lines.append("\(k)：\(v)")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    // File browser (read-only)
+    nonisolated func listDirectory(_ path: String) throws -> [FileEntry] {
+        try withAccessPath(path) {
+            let urls = try FileManager.default.contentsOfDirectory(
+                at: URL(fileURLWithPath: path),
+                includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])
+            return urls.map { url in
+                let v = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])
+                return FileEntry(name: url.lastPathComponent, path: url.path,
+                                 isDirectory: v?.isDirectory ?? false,
+                                 size: Int64(v?.fileSize ?? 0),
+                                 modified: v?.contentModificationDate)
+            }.sorted {
+                if $0.isDirectory != $1.isDirectory { return $0.isDirectory }
+                return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+            }
+        }
+    }
+
+    nonisolated func previewFile(_ path: String) throws -> String {
+        let dir = (path as NSString).deletingLastPathComponent
+        return try withAccessPath(dir) {
+            let data = try Data(contentsOf: URL(fileURLWithPath: path))
+            if data.count > 512_000 { return "（\(data.count) バイトのためプレビュー省略）" }
+            if let obj = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) {
+                return String(describing: obj)
+            }
+            if let text = String(data: data, encoding: .utf8) { return text }
+            return "（バイナリファイル \(data.count) バイト）"
+        }
+    }
+
+    nonisolated func directorySize(_ path: String) -> Int64 {
+        var total: Int64 = 0
+        guard let walker = FileManager.default.enumerator(
+            at: URL(fileURLWithPath: path), includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        for case let url as URL in walker {
+            total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        }
+        return total
+    }
+
+    // Apps + cache cleaner
+    nonisolated func installedApps() -> [AppEntry] {
+        GXCustomizationAccess.launchApplications().compactMap { dict in
+            guard let id = dict["identifier"] else { return nil }
+            return AppEntry(identifier: id, name: dict["name"] ?? id)
+        }
+    }
+
+    func openApp(_ identifier: String) {
+        _ = GXCustomizationAccess.openApplication(identifier)
+    }
+
+    /// Empties only Library/Caches and tmp inside the app's data container.
+    func cleanCache(for app: AppEntry, completion: @escaping (String) -> Void) {
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            let result: String
+            do {
+                guard let container = GXCustomizationAccess.launchContainer(for: app.identifier) else {
+                    throw NSError(domain: "poth0le", code: -9, userInfo: [
+                        NSLocalizedDescriptionKey: "アプリのデータ領域が見つかりませんでした。"])
+                }
+                var freed: Int64 = 0
+                for sub in ["Library/Caches", "tmp"] {
+                    let dir = container + "/" + sub
+                    freed += try self.withAccessPath(dir) { () -> Int64 in
+                        let size = self.directorySize(dir)
+                        let items = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+                        for item in items {
+                            try? FileManager.default.removeItem(atPath: dir + "/" + item)
+                        }
+                        return size
+                    }
+                }
+                result = "\(app.name) のキャッシュを空にしました（約 \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file))）。"
+            } catch {
+                result = "キャッシュを空にできませんでした。" + error.localizedDescription
+            }
+            await MainActor.run {
+                self.recordHistory(title: "キャッシュ整理", detail: app.name)
+                completion(result)
+            }
+        }
+    }
+
+    func cacheSize(for app: AppEntry, completion: @escaping (Int64?) -> Void) {
+        Task.detached(priority: .utility) { [weak self] in
+            guard let self, let container = GXCustomizationAccess.launchContainer(for: app.identifier) else {
+                await MainActor.run { completion(nil) }
+                return
+            }
+            var total: Int64 = 0
+            for sub in ["Library/Caches", "tmp"] {
+                let dir = container + "/" + sub
+                total += (try? self.withAccessPath(dir) { self.directorySize(dir) }) ?? 0
+            }
+            await MainActor.run { completion(total) }
+        }
+    }
+}

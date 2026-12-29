@@ -1,0 +1,472 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// poth0le — file browser, apps/cache, wallpaper & icon tools.
+// Read-only browsing through the hotd0g / worse_query access layer.
+import SwiftUI
+import UIKit
+import PhotosUI
+import UniformTypeIdentifiers
+
+// MARK: - File browser
+
+struct FileBrowserView: View {
+    private let roots: [(String, String, String)] = [
+        ("Library", "/private/var/mobile/Library", "books.vertical.fill"),
+        ("Media", "/private/var/mobile/Media", "photo.stack.fill"),
+        ("Containers", "/private/var/mobile/Containers", "shippingbox.fill"),
+    ]
+    var body: some View {
+        toolScreen("ファイルブラウザ") {
+            Text("hotd0g経由で到達できる範囲を読み取り専用で閲覧します。書き換えや削除はできません。")
+                .font(.footnote).foregroundStyle(.secondary)
+            ForEach(roots, id: \.1) { root in
+                NavigationLink(destination: DirectoryView(path: root.1, title: root.0)) {
+                    HStack(spacing: 14) {
+                        Image(systemName: root.2).font(.title3).foregroundStyle(.cyan).frame(width: 34)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(root.0).font(.headline).foregroundStyle(.primary)
+                            Text(root.1).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                    }
+                    .padding(16).glassCard(corner: 20)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+struct DirectoryView: View {
+    @EnvironmentObject var store: Store
+    let path: String
+    let title: String
+    @State private var entries: [FileEntry] = []
+    @State private var errorText: String?
+    @State private var loading = true
+    @State private var query = ""
+
+    private var shown: [FileEntry] {
+        query.isEmpty ? entries : entries.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+
+    var body: some View {
+        toolScreen(title) {
+            Text(path).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+            TextField("名前で絞り込む", text: $query)
+                .textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            if loading {
+                HStack { ProgressView(); Text("読み込み中…").foregroundStyle(.secondary) }
+            }
+            if let errorText {
+                Text(errorText).font(.footnote).foregroundStyle(.yellow)
+            }
+            ForEach(shown) { entry in
+                if entry.isDirectory {
+                    NavigationLink(destination: DirectoryView(path: entry.path, title: entry.name)) {
+                        row(entry, symbol: "folder.fill")
+                    }.buttonStyle(.plain)
+                } else {
+                    NavigationLink(destination: FilePreviewView(entry: entry)) {
+                        row(entry, symbol: "doc.fill")
+                    }.buttonStyle(.plain)
+                }
+            }
+            if !loading && shown.isEmpty && errorText == nil {
+                Text("空のフォルダです。").foregroundStyle(.secondary)
+            }
+        }
+        .onAppear(perform: load)
+    }
+
+    private func row(_ entry: FileEntry, symbol: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).foregroundStyle(.cyan).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.name).font(.subheadline).foregroundStyle(.primary).lineLimit(1)
+                Text(entry.isDirectory ? "フォルダ"
+                     : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(13).glassCard(corner: 16)
+    }
+
+    private func load() {
+        guard loading else { return }
+        let store = self.store
+        let path = self.path
+        Task.detached(priority: .userInitiated) {
+            do {
+                let result = try store.listDirectory(path)
+                await MainActor.run { entries = result; loading = false }
+            } catch {
+                await MainActor.run {
+                    errorText = "開けませんでした。" + error.localizedDescription
+                    loading = false
+                }
+            }
+        }
+    }
+}
+
+struct FilePreviewView: View {
+    @EnvironmentObject var store: Store
+    let entry: FileEntry
+    @State private var text = "読み込み中…"
+
+    var body: some View {
+        toolScreen(entry.name) {
+            Text(entry.path).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+            Text("\(ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))")
+                .font(.caption).foregroundStyle(.secondary)
+            ScrollView([.vertical, .horizontal]) {
+                Text(text).font(.system(.caption, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(14).glassCard(corner: 16)
+        }
+        .onAppear {
+            let store = self.store
+            let path = entry.path
+            Task.detached(priority: .userInitiated) {
+                let result: String
+                do { result = try store.previewFile(path) }
+                catch { result = "読めませんでした。" + error.localizedDescription }
+                await MainActor.run { text = result }
+            }
+        }
+    }
+}
+
+// MARK: - Apps + cache
+
+struct AppsView: View {
+    @EnvironmentObject var store: Store
+    @State private var apps: [AppEntry] = []
+    @State private var loading = true
+    @State private var query = ""
+    @State private var message: String?
+    @State private var sizes: [String: Int64] = [:]
+    @State private var confirmClean: AppEntry?
+
+    private var shown: [AppEntry] {
+        query.isEmpty ? apps : apps.filter {
+            $0.name.localizedCaseInsensitiveContains(query) || $0.identifier.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    var body: some View {
+        toolScreen("アプリとキャッシュ") {
+            Text("キャッシュ整理は各アプリの Library/Caches と tmp だけを空にします。書類や設定は消しません。")
+                .font(.footnote).foregroundStyle(.secondary)
+            TextField("アプリを検索", text: $query)
+                .textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            if loading {
+                HStack { ProgressView(); Text("アプリ一覧を取得中…（最大15秒ほど）").foregroundStyle(.secondary) }
+            }
+            if let message { Text(message).font(.footnote).foregroundStyle(.cyan) }
+            ForEach(shown) { app in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(app.name).font(.headline)
+                    Text(app.identifier).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                    if let size = sizes[app.identifier] {
+                        Text("キャッシュ約 \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Button("開く") { store.openApp(app.identifier) }.buttonStyle(.bordered)
+                        Button("容量を測る") {
+                            store.cacheSize(for: app) { sizes[app.identifier] = $0 }
+                        }.buttonStyle(.bordered)
+                        Spacer()
+                        Button("キャッシュを空にする") { confirmClean = app }
+                            .buttonStyle(.borderedProminent).tint(.cyan)
+                    }
+                }
+                .padding(16).glassCard(corner: 20)
+            }
+        }
+        .onAppear(perform: load)
+        .confirmationDialog("キャッシュを空にしますか？",
+                            isPresented: Binding(get: { confirmClean != nil },
+                                                 set: { if !$0 { confirmClean = nil } }),
+                            titleVisibility: .visible) {
+            Button("空にする", role: .destructive) {
+                if let app = confirmClean {
+                    store.cleanCache(for: app) { message = $0; sizes[app.identifier] = 0 }
+                }
+                confirmClean = nil
+            }
+            Button("やめる", role: .cancel) { confirmClean = nil }
+        } message: {
+            Text("\(confirmClean?.name ?? "") の Library/Caches と tmp だけを空にします。")
+        }
+    }
+
+    private func load() {
+        guard loading else { return }
+        let store = self.store
+        Task.detached(priority: .userInitiated) {
+            let result = store.installedApps()
+            await MainActor.run { apps = result; loading = false }
+        }
+    }
+}
+
+// MARK: - Wallpaper / PosterBoard
+
+struct WallpaperView: View {
+    @EnvironmentObject var store: Store
+    @State private var importing = false
+    @State private var packageInfo: [String] = []
+    @State private var packageName = ""
+    @State private var photoItem: PhotosPickerItem?
+    @State private var dimmed: UIImage?
+    @State private var dimAmount = 0.55
+
+    var body: some View {
+        toolScreen("壁紙とPosterBoard") {
+            Text("PosterBoardへの直接インストールは、iOS 27.3ではworse_queryが塞がれており、このアプリでは未対応です（hotd0g単独での確実な手順が確認できていないため、できるようには見せていません）。ここでは.tendies／.batterの中身確認と、常時表示向けの暗い壁紙画像作りができます。")
+                .font(.footnote).foregroundStyle(.yellow)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text(".tendies / .batter を調べる").font(.headline)
+                Button { importing = true } label: {
+                    Label("パッケージを選ぶ", systemImage: "shippingbox.fill")
+                }.buttonStyle(.borderedProminent).tint(.cyan)
+                if !packageName.isEmpty {
+                    Text(packageName).font(.subheadline.bold())
+                    ForEach(packageInfo, id: \.self) { line in
+                        Text(line).font(.system(.caption, design: .monospaced))
+                    }
+                }
+            }
+            .padding(18).glassCard()
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("常時表示向け・暗い壁紙メーカー").font(.headline)
+                Text("写真を選んで暗くした画像を書き出します。液晶では消費電力はほぼ変わりませんが、常時表示が見やすくなります。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    Label("写真を選ぶ", systemImage: "photo.fill")
+                }.buttonStyle(.bordered)
+                HStack {
+                    Text("暗さ")
+                    Slider(value: $dimAmount, in: 0.1...0.9)
+                    Text("\(Int(dimAmount * 100))%").monospacedDigit()
+                }
+                if let dimmed {
+                    Image(uiImage: dimmed).resizable().scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                    if let data = dimmed.pngData() {
+                        let url = FileManager.default.temporaryDirectory.appendingPathComponent("poth0le-wallpaper.png")
+                        ShareLink(item: writeTemp(data, to: url)) {
+                            Label("書き出す", systemImage: "square.and.arrow.up")
+                        }.buttonStyle(.borderedProminent).tint(.cyan)
+                    }
+                }
+            }
+            .padding(18).glassCard()
+
+            NavigationLink(destination: DirectoryView(
+                path: "/private/var/mobile/Containers/Data/Application", title: "アプリ領域")) {
+                HStack {
+                    Image(systemName: "folder.fill").foregroundStyle(.cyan)
+                    Text("PosterBoard等のアプリ領域を見る").foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                }
+                .padding(16).glassCard(corner: 20)
+            }
+            .buttonStyle(.plain)
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.zip, .data]) { result in
+            if case .success(let url) = result, url.startAccessingSecurityScopedResource() {
+                defer { url.stopAccessingSecurityScopedResource() }
+                packageName = url.lastPathComponent
+                packageInfo = Self.inspectZip(url)
+            }
+        }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    dimmed = Self.dim(image, amount: dimAmount)
+                }
+            }
+        }
+        .onChange(of: dimAmount) { _, _ in
+            // Re-dim from the picked photo if we still have it.
+            guard let item = photoItem else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    dimmed = Self.dim(image, amount: dimAmount)
+                }
+            }
+        }
+    }
+
+    private func writeTemp(_ data: Data, to url: URL) -> URL {
+        try? data.write(to: url)
+        return url
+    }
+
+    static func dim(_ image: UIImage, amount: Double) -> UIImage {
+        let size = image.size
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { ctx in
+            image.draw(in: CGRect(origin: .zero, size: size))
+            UIColor.black.withAlphaComponent(CGFloat(amount)).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
+    }
+
+    /// Lists entries of a zip-based package (.tendies / .batter) without extracting.
+    static func inspectZip(_ url: URL) -> [String] {
+        guard let data = try? Data(contentsOf: url), data.count > 22 else {
+            return ["読めませんでした。"]
+        }
+        let bytes = [UInt8](data)
+        func u16(_ i: Int) -> Int { Int(bytes[i]) | Int(bytes[i + 1]) << 8 }
+        func u32(_ i: Int) -> Int { u16(i) | u16(i + 2) << 16 }
+        // Find End Of Central Directory.
+        var eocd = -1
+        var i = bytes.count - 22
+        while i >= 0 {
+            if bytes[i] == 0x50 && bytes[i + 1] == 0x4B && bytes[i + 2] == 0x05 && bytes[i + 3] == 0x06 {
+                eocd = i; break
+            }
+            i -= 1
+        }
+        guard eocd >= 0 else { return ["ZIP形式ではありませんでした。"] }
+        let count = u16(eocd + 10)
+        var offset = u32(eocd + 16)
+        var lines: [String] = ["エントリー \(count) 件"]
+        for _ in 0..<count {
+            guard offset + 46 <= bytes.count,
+                  bytes[offset] == 0x50, bytes[offset + 1] == 0x4B,
+                  bytes[offset + 2] == 0x01, bytes[offset + 3] == 0x02 else { break }
+            let size = u32(offset + 24)
+            let nameLen = u16(offset + 28)
+            let extraLen = u16(offset + 30)
+            let commentLen = u16(offset + 32)
+            let nameStart = offset + 46
+            guard nameStart + nameLen <= bytes.count else { break }
+            let name = String(bytes: bytes[nameStart..<(nameStart + nameLen)], encoding: .utf8) ?? "?"
+            lines.append("\(name)  (\(size) バイト)")
+            offset = nameStart + nameLen + extraLen + commentLen
+            if lines.count > 80 { lines.append("…以下省略"); break }
+        }
+        let hasDescriptor = lines.contains { $0.contains("Descriptor") }
+        lines.append(hasDescriptor ? "PosterBoard用Descriptorが見つかりました。" : "Descriptorが見つかりません。PosterBoard用パッケージではない可能性があります。")
+        return lines
+    }
+}
+
+// MARK: - Icon maker
+
+struct IconMakerView: View {
+    @State private var photoItem: PhotosPickerItem?
+    @State private var source: UIImage?
+    @State private var style = 0
+    private let styles = ["ガラス枠", "オーロラ", "モノクロ", "ネオン"]
+
+    private var rendered: UIImage? {
+        guard let source else { return nil }
+        return Self.render(source, style: style)
+    }
+
+    var body: some View {
+        toolScreen("アイコンメーカー") {
+            Text("写真からガラス風のアイコン画像（1024×1024）を作って書き出します。ホーム画面への直接適用は非脱獄ではできないため、ショートカット等のアイコンとして使ってください。")
+                .font(.footnote).foregroundStyle(.secondary)
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                Label("写真を選ぶ", systemImage: "photo.fill")
+            }.buttonStyle(.borderedProminent).tint(.cyan)
+            Picker("スタイル", selection: $style) {
+                ForEach(styles.indices, id: \.self) { Text(styles[$0]).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            if let rendered {
+                Image(uiImage: rendered).resizable().scaledToFit()
+                    .frame(maxWidth: 280)
+                    .clipShape(RoundedRectangle(cornerRadius: 56))
+                    .frame(maxWidth: .infinity)
+                if let data = rendered.pngData() {
+                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("poth0le-icon.png")
+                    ShareLink(item: writeTemp(data, to: url)) {
+                        Label("書き出す", systemImage: "square.and.arrow.up")
+                    }.buttonStyle(.borderedProminent).tint(.cyan)
+                }
+            }
+        }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    source = UIImage(data: data)
+                }
+            }
+        }
+    }
+
+    private func writeTemp(_ data: Data, to url: URL) -> URL {
+        try? data.write(to: url)
+        return url
+    }
+
+    static func render(_ image: UIImage, style: Int) -> UIImage {
+        let size = CGSize(width: 1024, height: 1024)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { ctx in
+            let rect = CGRect(origin: .zero, size: size)
+            // Background per style.
+            let colors: [UIColor]
+            switch style {
+            case 1: colors = [UIColor(red: 0.05, green: 0.05, blue: 0.25, alpha: 1),
+                              UIColor(red: 0.0, green: 0.45, blue: 0.55, alpha: 1)]
+            case 2: colors = [UIColor(white: 0.08, alpha: 1), UIColor(white: 0.35, alpha: 1)]
+            case 3: colors = [UIColor(red: 0.10, green: 0.0, blue: 0.25, alpha: 1),
+                              UIColor(red: 0.55, green: 0.0, blue: 0.45, alpha: 1)]
+            default: colors = [UIColor(red: 0.06, green: 0.08, blue: 0.22, alpha: 1),
+                               UIColor(red: 0.10, green: 0.20, blue: 0.50, alpha: 1)]
+            }
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                      colors: colors.map { $0.cgColor } as CFArray,
+                                      locations: [0, 1])!
+            ctx.cgContext.drawLinearGradient(gradient, start: .zero,
+                                             end: CGPoint(x: size.width, y: size.height), options: [])
+            // Center-cropped photo inside a glass rounded square.
+            let inset: CGFloat = 110
+            let frame = rect.insetBy(dx: inset, dy: inset)
+            let clip = UIBezierPath(roundedRect: frame, cornerRadius: 210)
+            ctx.cgContext.saveGState()
+            clip.addClip()
+            let scale = max(frame.width / image.size.width, frame.height / image.size.height)
+            let drawSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            let origin = CGPoint(x: frame.midX - drawSize.width / 2, y: frame.midY - drawSize.height / 2)
+            if style == 2 {
+                // Monochrome wash.
+                image.draw(in: CGRect(origin: origin, size: drawSize))
+                UIColor(white: 0.5, alpha: 0.55).setFill()
+                ctx.fill(frame)
+            } else {
+                image.draw(in: CGRect(origin: origin, size: drawSize))
+            }
+            // Specular highlight.
+            UIColor.white.withAlphaComponent(0.18).setFill()
+            UIBezierPath(ovalIn: CGRect(x: frame.minX - 200, y: frame.minY - 420,
+                                        width: frame.width, height: 520)).fill()
+            ctx.cgContext.restoreGState()
+            // Glass edge.
+            UIColor.white.withAlphaComponent(0.75).setStroke()
+            clip.lineWidth = 6
+            clip.stroke()
+        }
+    }
+}

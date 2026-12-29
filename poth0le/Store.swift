@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// poth0le — original MobileGestalt document store.
+// Access to the MobileGestalt cache uses the GX* access layer adapted from
+// GestaltX (GPL-3.0, huamidev), which chains hotd0g (lostfnm) with a
+// containermanagerd query so it works on iOS 27.3 and later.
+import Foundation
+import UIKit
+
+enum StagedValue {
+    case set(Any)
+    case remove
+}
+
+@MainActor
+final class Store: ObservableObject {
+    nonisolated static let devicePath = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist"
+
+    @Published var loaded = false
+    @Published var busy = false
+    @Published var extra: [String: Any] = [:]
+    @Published var staged: [String: StagedValue] = [:]
+    @Published var log: [String] = []
+    @Published var message: String?
+    @Published var lastBackupName: String?
+    @Published var history: [HistoryEntry] = []
+    @Published var backups: [BackupInfo] = []
+    @Published var profiles: [Profile] = []
+    @Published var favoriteKeys: Set<String> = []
+
+    private var root: [String: Any] = [:]
+    private var observer: NSObjectProtocol?
+
+    init() {
+        favoriteKeys = Set(UserDefaults.standard.stringArray(forKey: "poth0le.favorites") ?? [])
+        observer = NotificationCenter.default.addObserver(
+            forName: Notification.Name("GestaltX.worse_query.log"), object: nil, queue: .main
+        ) { [weak self] note in
+            if let text = note.userInfo?["message"] as? String {
+                Task { @MainActor in self?.appendLog(text) }
+            }
+        }
+    }
+
+    func appendLog(_ text: String) {
+        log.append(text)
+        if log.count > 300 { log.removeFirst(log.count - 300) }
+    }
+
+    var deviceSummary: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(UIDevice.current.model) · iOS \(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
+    }
+
+    // MARK: - Access helpers (run off the main actor)
+
+    nonisolated func withAccess<T>(_ body: () throws -> T) throws -> T {
+        try withAccessPath((Self.devicePath as NSString).deletingLastPathComponent, body)
+    }
+
+    nonisolated func withAccessPath<T>(_ dir: String, _ body: () throws -> T) throws -> T {
+        let handle = GXCustomizationAccess.acquirePath(dir)
+        guard handle >= 0 else {
+            if handle == GXMGTokenError.protectedGroup.rawValue {
+                throw NSError(domain: "poth0le", code: Int(handle), userInfo: [
+                    NSLocalizedDescriptionKey: "LiveContainerの証明書とApp Groupデータを守るため、iOS 27.3以降では止めています。LiveContainerに未使用のApp Groupを追加して署名するか、poth0leを単体でインストールしてください。"])
+            }
+            throw NSError(domain: "poth0le", code: Int(handle), userInfo: [
+                NSLocalizedDescriptionKey: "MobileGestaltへのアクセスが拒否されました。OSのバージョン、App Group付きで署名されているか、ログを確認してください。"])
+        }
+        defer { worse_query_release(handle) }
+        return try body()
+    }
+
+    private nonisolated func readRoot() throws -> [String: Any] {
+        try withAccess {
+            let data = try Data(contentsOf: URL(fileURLWithPath: Self.devicePath))
+            guard let root = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+                  root["CacheExtra"] is [String: Any] else {
+                throw NSError(domain: "poth0le", code: -1, userInfo: [
+                    NSLocalizedDescriptionKey: "CacheExtraを含むMobileGestalt plistが読み取れませんでした。"])
+            }
+            return root
+        }
+    }
+
+    // MARK: - Load / apply / restore
+
+    func load() {
+        guard !busy else { return }
+        busy = true; message = nil
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            do {
+                let root = try self.readRoot()
+                await MainActor.run {
+                    self.root = root
+                    self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
+                    self.loaded = true
+                    self.busy = false
+                    self.appendLog("読み込み完了：CacheExtra \(self.extra.count ?? 0) 件")
+                }
+            } catch {
+                await MainActor.run {
+                    self.busy = false
+                    self.message = error.localizedDescription
+                    self.appendLog("読み込み失敗：" + error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func currentValue(for key: String) -> Any? {
+        if case .set(let v) = staged[key] { return v }
+        if case .remove = staged[key] { return nil }
+        return extra[key]
+    }
+
+    func isPresetOn(_ preset: Preset) -> Bool {
+        preset.values.allSatisfy { key, value in
+            guard let current = currentValue(for: key) else { return false }
+            if preset.merge, let want = value as? [String: Any], let have = current as? [String: Any] {
+                return want.allSatisfy { sub in have[sub.key].map { Self.valuesEqual($0, sub.value) } ?? false }
+            }
+            return Self.valuesEqual(current, value)
+        }
+    }
+
+    func togglePreset(_ preset: Preset) {
+        if isPresetOn(preset) {
+            for (key, value) in preset.values {
+                if preset.merge, let want = value as? [String: Any],
+                   var have = currentValue(for: key) as? [String: Any] {
+                    for sub in want.keys { have.removeValue(forKey: sub) }
+                    staged[key] = have.isEmpty ? .remove : .set(have)
+                } else {
+                    staged[key] = .remove
+                }
+            }
+            appendLog("プリセットを外す予約：" + preset.title)
+        } else {
+            for (key, value) in preset.values {
+                if preset.merge, let want = value as? [String: Any] {
+                    var have = currentValue(for: key) as? [String: Any] ?? [:]
+                    for (sub, subValue) in want { have[sub] = subValue }
+                    staged[key] = .set(have)
+                } else {
+                    staged[key] = .set(value)
+                }
+            }
+            appendLog("プリセットを有効にする予約：" + preset.title)
+        }
+    }
+
+    /// Stage removal of every preset key (merge presets only lose their subkeys).
+    func stageRemoveAllPresets() {
+        for preset in Presets.all where isPresetOn(preset) { togglePreset(preset) }
+        appendLog("全プリセットを外す予約をしました")
+    }
+
+    func stage(key: String, value: StagedValue) { staged[key] = value }
+    func clearStaged() { staged.removeAll() }
+
+    func apply() {
+        guard loaded, !staged.isEmpty, !busy else { return }
+        busy = true; message = nil
+        let changes = staged
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            do {
+                let backupName = try self.performApply(changes)
+                let root = try self.readRoot()
+                await MainActor.run {
+                    self.root = root
+                    self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
+                    self.staged.removeAll()
+                    self.lastBackupName = backupName
+                    self.busy = false
+                    self.message = "適用しました。再起動すると反映されます。バックアップ：" + backupName
+                    self.appendLog("適用完了。バックアップ：" + backupName)
+                    self.recordHistory(title: "適用", detail: "\(changes.count) 件のキーを変更。バックアップ：" + backupName)
+                    self.refreshBackups()
+                }
+            } catch {
+                await MainActor.run {
+                    self.busy = false
+                    self.message = "適用できませんでした。" + error.localizedDescription
+                    self.appendLog("適用失敗：" + error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private nonisolated func performApply(_ changes: [String: StagedValue]) throws -> String {
+        try withAccess {
+            let url = URL(fileURLWithPath: Self.devicePath)
+            let originalData = try Data(contentsOf: url)
+            guard var root = try PropertyListSerialization.propertyList(from: originalData, options: [], format: nil) as? [String: Any],
+                  var extra = root["CacheExtra"] as? [String: Any] else {
+                throw NSError(domain: "poth0le", code: -2, userInfo: [
+                    NSLocalizedDescriptionKey: "現在のMobileGestaltが読み取れなかったため、何も変更していません。"])
+            }
+            // Backup first, inside this app's container. Never shared outside.
+            let dir = Self.backupsDirectory
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+            let name = "backup-" + stamp + ".plist"
+            try originalData.write(to: dir.appendingPathComponent(name))
+
+            for (key, change) in changes {
+                switch change {
+                case .set(let value): extra[key] = value
+                case .remove: extra.removeValue(forKey: key)
+                }
+            }
+            root["CacheExtra"] = extra
+            guard PropertyListSerialization.propertyList(root, isValidFor: .binary) else {
+                throw NSError(domain: "poth0le", code: -3, userInfo: [
+                    NSLocalizedDescriptionKey: "編集後の内容が正しいplistにならなかったため、書き込んでいません。"])
+            }
+            let data = try PropertyListSerialization.data(fromPropertyList: root, format: .binary, options: 0)
+            try data.write(to: url)
+            // Verify by re-reading.
+            let verify = try Data(contentsOf: url)
+            guard let check = try PropertyListSerialization.propertyList(from: verify, options: [], format: nil) as? [String: Any],
+                  let checkExtra = check["CacheExtra"] as? [String: Any] else {
+                throw NSError(domain: "poth0le", code: -4, userInfo: [
+                    NSLocalizedDescriptionKey: "書き込み後の確認ができませんでした。バックアップから戻すことを検討してください。"])
+            }
+            for (key, change) in changes {
+                switch change {
+                case .set(let value):
+                    guard let got = checkExtra[key], Self.valuesEqual(got, value) else {
+                        throw NSError(domain: "poth0le", code: -5, userInfo: [
+                            NSLocalizedDescriptionKey: "キー \(key) が書き込まれたか確認できませんでした。"])
+                    }
+                case .remove:
+                    guard checkExtra[key] == nil else {
+                        throw NSError(domain: "poth0le", code: -6, userInfo: [
+                            NSLocalizedDescriptionKey: "キー \(key) が削除されたか確認できませんでした。"])
+                    }
+                }
+            }
+            return name
+        }
+    }
+
+    func restoreLatestBackup() {
+        guard !busy else { return }
+        busy = true; message = nil
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            do {
+                let dir = Self.backupsDirectory
+                let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])
+                    .filter { $0.pathExtension == "plist" }
+                    .sorted { (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast >
+                              (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
+                guard let latest = files.first else {
+                    throw NSError(domain: "poth0le", code: -7, userInfo: [
+                        NSLocalizedDescriptionKey: "バックアップがまだありません。"])
+                }
+                let data = try Data(contentsOf: latest)
+                try self.withAccess { try data.write(to: URL(fileURLWithPath: Self.devicePath)) }
+                let root = try self.readRoot()
+                await MainActor.run {
+                    self.root = root
+                    self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
+                    self.staged.removeAll()
+                    self.busy = false
+                    self.message = "バックアップ（\(latest.lastPathComponent)）に戻しました。再起動してください。"
+                    self.recordHistory(title: "復元", detail: latest.lastPathComponent)
+                }
+            } catch {
+                await MainActor.run {
+                    self.busy = false
+                    self.message = "戻せませんでした。" + error.localizedDescription
+                }
+            }
+        }
+    }
+
+    nonisolated static var backupsDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("poth0le/Backups", isDirectory: true)
+    }
+
+    nonisolated static var supportDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("poth0le", isDirectory: true)
+    }
+
+    /// Keys that identify this specific device. Never put them in a shared profile.
+    nonisolated static let identityKeys: Set<String> = [
+        "h9jDsbgj7xIVeIQ8S3/X3Q", "97JDvERpVwO+GHtthIh7hA", "Z/dqyWS6OZTRy10UcmUAhw",
+        "bbtR9jQx50Fv5Af/affNtA", "oYicEKzVTz4/CxxE05pEgQ", "5pYKlGnYYBzGvAlIU8RjEQ",
+        "yK+xavymRGZ3xWc1tb8XDg",
+    ]
+
+    nonisolated static func valuesEqual(_ a: Any, _ b: Any) -> Bool {
+        if let x = a as? NSNumber, let y = b as? NSNumber { return x.compare(y) == .orderedSame }
+        if let x = a as? String, let y = b as? String { return x == y }
+        if let x = a as? [Any], let y = b as? [Any] {
+            return x.count == y.count && zip(x, y).allSatisfy { valuesEqual($0.0, $0.1) }
+        }
+        if let x = a as? [String: Any], let y = b as? [String: Any] {
+            return x.count == y.count && x.allSatisfy { entry in y[entry.key].map { valuesEqual(entry.value, $0) } ?? false }
+        }
+        return "\(a)" == "\(b)"
+    }
+
+    nonisolated static func describe(_ value: Any?) -> String {
+        guard let value else { return "（なし）" }
+        if let n = value as? NSNumber {
+            if CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue ? "true" : "false" }
+            return n.stringValue
+        }
+        if let s = value as? String { return s }
+        if let d = value as? Data { return "データ \(d.count) バイト" }
+        if let a = value as? [Any] { return "配列 \(a.count) 件" }
+        if let d = value as? [String: Any] { return "辞書 \(d.count) 件" }
+        return "\(value)"
+    }
+}
