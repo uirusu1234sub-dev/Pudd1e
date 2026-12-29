@@ -2,94 +2,96 @@
 // poth0le — tools hub: profiles, history, backups, device, battery,
 // daemons catalog, diagnostics. Settings-style grouped lists on the
 // system background; Liquid Glass comes from the system bars and the
-// system bars; in-list buttons use bordered styles.
+// in-list buttons use bordered styles.
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
 struct ToolsView: View {
     @EnvironmentObject var router: Router
-    var body: some View {
-        NavigationStack(path: $router.toolsPath) {
-        List {
-            Section("探す") {
-                toolLink("ファイルブラウザ", "folder.fill", .blue,
-                         "読み取り専用") { FileBrowserView() }
-                toolLink("アプリとキャッシュ", "app.badge.fill", .indigo,
-                         "キャッシュ整理") { AppsView() }
-            }
-            Section("管理") {
-                toolLink("プロファイル", "person.crop.rectangle.stack.fill", .purple,
-                         "保存・共有") { ProfilesView() }
-                toolLink("バックアップ", "clock.arrow.circlepath", .green,
-                         "復元・削除") { BackupsView() }
-                toolLink("変更履歴", "list.bullet.clipboard.fill", .orange,
-                         "適用・復元の記録") { HistoryView() }
-                toolLink("変更の差分", "arrow.left.arrow.right", .teal,
-                         "適用前の確認") { DiffView() }
-            }
-            Section("端末") {
-                toolLink("デバイス情報", "iphone", .gray,
-                         "機種・OS・容量") { DeviceInfoView() }
-                toolLink("電池と熱", "battery.75percent", .green,
-                         "残量・発熱") { BatteryView() }
-                toolLink("画面の更新を測る", "gauge.with.dots.needle.67percent", .blue,
-                         "描画fpsの実測") { FPSView() }
-                toolLink("状態チェック", "heart.text.square.fill", .pink,
-                         "読み取り専用") { HealthCheckView() }
-            }
-            Section("作る") {
-                toolLink("壁紙とPosterBoard", "photo.on.rectangle.angled", .cyan,
-                         "中身確認・壁紙作成") { WallpaperView() }
-                toolLink("アイコンメーカー", "app.gift.fill", .orange,
-                         "画像を書き出し") { IconMakerView() }
-            }
-            Section("その他") {
-                NavigationLink(destination: AIGuideView()) {
-                    RowLabel(title: "AIに聞く",
-                             detail: "やりたいことを言うだけ",
-                             symbol: "sparkles", color: .purple)
-                }
-                toolLink("デーモン図鑑", "gearshape.2.fill", .gray,
-                         "解説のみ") { DaemonsView() }
-                toolLink("診断と設定", "stethoscope", .red,
-                         "経路・接続診断") { DiagnosticsView() }
-                toolLink("外観", "paintbrush.fill", .purple,
-                         "アクセントカラー") { AppearanceView() }
-                toolLink("ログ", "terminal.fill", .black,
-                         "アクセス層の記録") { LogView() }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle("ツール")
-        .navigationDestination(for: ToolRoute.self) { route in
-            switch route {
-            case .files: FileBrowserView()
-            case .apps: AppsView()
-            case .profiles: ProfilesView()
-            case .backups: BackupsView()
-            case .history: HistoryView()
-            case .diff: DiffView()
-            case .device: DeviceInfoView()
-            case .battery: BatteryView()
-            case .fps: FPSView()
-            case .health: HealthCheckView()
-            case .wallpaper: WallpaperView()
-            case .icon: IconMakerView()
-            case .daemons: DaemonsView()
-            case .diagnostics: DiagnosticsView()
-            case .appearance: AppearanceView()
-            case .log: LogView()
-            }
-        }
+    @State private var query = ""
+
+    private struct Item: Identifiable {
+        let route: ToolRoute
+        let section: String
+        let title: String
+        let symbol: String
+        let color: Color
+        let detail: String
+        var id: ToolRoute { route }
+    }
+    private let items: [Item] = [
+        Item(route: .files, section: "探す", title: "ファイルブラウザ", symbol: "folder.fill", color: .blue, detail: "読み取り専用"),
+        Item(route: .apps, section: "探す", title: "アプリとキャッシュ", symbol: "app.badge.fill", color: .indigo, detail: "キャッシュ整理"),
+        Item(route: .profiles, section: "管理", title: "プロファイル", symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: "保存・共有"),
+        Item(route: .backups, section: "管理", title: "バックアップ", symbol: "clock.arrow.circlepath", color: .green, detail: "復元・削除"),
+        Item(route: .history, section: "管理", title: "変更履歴", symbol: "list.bullet.clipboard.fill", color: .orange, detail: "適用・復元の記録"),
+        Item(route: .diff, section: "管理", title: "変更の差分", symbol: "arrow.left.arrow.right", color: .teal, detail: "適用前の確認"),
+        Item(route: .device, section: "端末", title: "デバイス情報", symbol: "iphone", color: .gray, detail: "機種・OS・容量"),
+        Item(route: .battery, section: "端末", title: "電池と熱", symbol: "battery.75percent", color: .green, detail: "残量・発熱"),
+        Item(route: .fps, section: "端末", title: "画面の更新を測る", symbol: "gauge.with.dots.needle.67percent", color: .blue, detail: "描画fpsの実測"),
+        Item(route: .health, section: "端末", title: "状態チェック", symbol: "heart.text.square.fill", color: .pink, detail: "読み取り専用"),
+        Item(route: .wallpaper, section: "作る", title: "壁紙とPosterBoard", symbol: "photo.on.rectangle.angled", color: .cyan, detail: "中身確認・壁紙作成"),
+        Item(route: .icon, section: "作る", title: "アイコンメーカー", symbol: "app.gift.fill", color: .orange, detail: "画像を書き出し"),
+        Item(route: .ai, section: "その他", title: "AIに聞く", symbol: "sparkles", color: .purple, detail: "やりたいことを言うだけ"),
+        Item(route: .daemons, section: "その他", title: "デーモン図鑑", symbol: "gearshape.2.fill", color: .gray, detail: "解説のみ"),
+        Item(route: .diagnostics, section: "その他", title: "診断と設定", symbol: "stethoscope", color: .red, detail: "経路・接続診断"),
+        Item(route: .appearance, section: "その他", title: "外観", symbol: "paintbrush.fill", color: .purple, detail: "アクセントカラー"),
+        Item(route: .log, section: "その他", title: "ログ", symbol: "terminal.fill", color: .black, detail: "アクセス層の記録"),
+    ]
+    private let sections = ["探す", "管理", "端末", "作る", "その他"]
+    private func shown(_ section: String) -> [Item] {
+        items.filter {
+            $0.section == section &&
+            (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
+             || $0.detail.localizedCaseInsensitiveContains(query))
         }
     }
 
-    private func toolLink<Destination: View>(_ title: String, _ symbol: String,
-                                             _ color: Color, _ detail: String,
-                                             @ViewBuilder destination: @escaping () -> Destination) -> some View {
-        NavigationLink(destination: destination) {
-            RowLabel(title: title, detail: detail, symbol: symbol, color: color)
+    var body: some View {
+        NavigationStack(path: $router.toolsPath) {
+            List {
+                if sections.allSatisfy({ shown($0).isEmpty }) {
+                    ContentUnavailableView.search(text: query)
+                        .listRowBackground(Color.clear)
+                }
+                ForEach(sections, id: \.self) { section in
+                    if !shown(section).isEmpty {
+                        Section(section) {
+                            ForEach(shown(section)) { item in
+                                NavigationLink(value: item.route) {
+                                    RowLabel(title: item.title, detail: item.detail,
+                                             symbol: item.symbol, color: item.color)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("ツール")
+            .searchable(text: $query, prompt: "ツールを検索")
+            .navigationDestination(for: ToolRoute.self) { route in
+                switch route {
+                case .files: FileBrowserView()
+                case .apps: AppsView()
+                case .profiles: ProfilesView()
+                case .backups: BackupsView()
+                case .history: HistoryView()
+                case .diff: DiffView()
+                case .device: DeviceInfoView()
+                case .battery: BatteryView()
+                case .fps: FPSView()
+                case .health: HealthCheckView()
+                case .wallpaper: WallpaperView()
+                case .icon: IconMakerView()
+                case .daemons: DaemonsView()
+                case .diagnostics: DiagnosticsView()
+                case .appearance: AppearanceView()
+                case .log: LogView()
+                case .ai: AIGuideView()
+                }
+            }
         }
     }
 }
@@ -430,6 +432,13 @@ struct BatteryView: View {
                     }
                     .frame(height: 84)
                     .accessibilityLabel("電池残量の推移")
+                    HStack {
+                        Text("古い").font(.caption2).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("100%").font(.caption2).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("新しい").font(.caption2).foregroundStyle(.secondary)
+                    }
                     .padding(.vertical, 6)
                 }
             }
@@ -486,6 +495,7 @@ struct BatteryView: View {
 // MARK: - Daemons catalog (honest: no fake toggles)
 
 struct DaemonsView: View {
+    @State private var query = ""
     private let daemons: [(String, String, Bool)] = [
         ("OTAd", "iOSアップデートの確認・ダウンロード。止めるとアップデート通知が来なくなります。", true),
         ("Tipsd", "「ヒント」アプリの通知。止めても実害はほぼありません。", true),
@@ -503,7 +513,10 @@ struct DaemonsView: View {
     var body: some View {
         List {
             Section {
-                ForEach(daemons, id: \.0) { daemon in
+                ForEach(daemons.filter {
+                    query.isEmpty || $0.0.localizedCaseInsensitiveContains(query)
+                    || $0.1.localizedCaseInsensitiveContains(query)
+                }, id: \.0) { daemon in
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(daemon.0).lineLimit(1)
@@ -524,6 +537,7 @@ struct DaemonsView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("デーモン図鑑")
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, prompt: "デーモンを検索")
     }
 }
 

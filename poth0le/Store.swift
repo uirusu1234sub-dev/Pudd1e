@@ -137,19 +137,51 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Original values recorded when a preset is first enabled, so
+    /// disabling restores them (GestaltX-style per-preset restore)
+    /// instead of blindly deleting keys that may have existed before.
+    private var presetOriginals: [String: [String: ProfileValue]] {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: "poth0le.presetOriginals"),
+                  let decoded = try? JSONDecoder().decode([String: [String: ProfileValue]].self, from: data)
+            else { return [:] }
+            return decoded
+        }
+        set {
+            if let data = try? JSONEncoder().encode(newValue) {
+                UserDefaults.standard.set(data, forKey: "poth0le.presetOriginals")
+            }
+        }
+    }
+
     func togglePreset(_ preset: Preset) {
         if isPresetOn(preset) {
+            let originals = presetOriginals[preset.id] ?? [:]
             for (key, value) in preset.values {
                 if preset.merge, let want = value as? [String: Any],
                    var have = currentValue(for: key) as? [String: Any] {
                     for sub in want.keys { have.removeValue(forKey: sub) }
                     staged[key] = have.isEmpty ? .remove : .set(have)
+                } else if let original = originals[key], let any = original.anyValue {
+                    staged[key] = .set(any)
                 } else {
                     staged[key] = .remove
                 }
             }
             appendLog("プリセットを外す予約：" + preset.title)
         } else {
+            // Record what was there before, once.
+            var all = presetOriginals
+            if all[preset.id] == nil {
+                var recorded: [String: ProfileValue] = [:]
+                for key in preset.values.keys {
+                    if let current = extra[key], let pv = ProfileValue(current) {
+                        recorded[key] = pv
+                    }
+                }
+                all[preset.id] = recorded
+                presetOriginals = all
+            }
             for (key, value) in preset.values {
                 if preset.merge, let want = value as? [String: Any] {
                     var have = currentValue(for: key) as? [String: Any] ?? [:]
@@ -187,6 +219,7 @@ final class Store: ObservableObject {
                     self.staged.removeAll()
                     self.lastBackupName = backupName
                     self.busy = false
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
                     self.show("適用しました", "再起動すると反映されます。")
                     self.appendLog("適用完了。バックアップ：" + backupName)
                     self.recordHistory(title: "適用", detail: "\(changes.count) 件のキーを変更。バックアップ：" + backupName)
@@ -195,6 +228,7 @@ final class Store: ObservableObject {
             } catch {
                 await MainActor.run {
                     self.busy = false
+                    UINotificationFeedbackGenerator().notificationOccurred(.error)
                     self.show("適用できませんでした", error.localizedDescription)
                     self.appendLog("適用失敗：" + error.localizedDescription)
                 }

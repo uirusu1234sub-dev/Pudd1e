@@ -136,6 +136,13 @@ struct FPSView: View {
                     }
                     .frame(height: 94)
                     .accessibilityLabel("fpsの推移")
+                    HStack {
+                        Text("古い").font(.caption2).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("120fps").font(.caption2).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("新しい").font(.caption2).foregroundStyle(.secondary)
+                    }
                     .padding(.vertical, 6)
                 }
             }

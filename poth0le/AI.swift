@@ -19,7 +19,7 @@ import Security
 enum ToolRoute: String, Hashable, CaseIterable {
     case files, apps, profiles, backups, history, diff
     case device, battery, fps, health, wallpaper, icon
-    case daemons, diagnostics, appearance, log
+    case daemons, diagnostics, appearance, log, ai
 }
 
 @MainActor
@@ -378,7 +378,7 @@ struct AIGuideView: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.borderedProminent)
                 .disabled(asking || question.trimmingCharacters(in: .whitespaces).isEmpty)
             } header: {
                 Text("やりたいことを言うだけ")

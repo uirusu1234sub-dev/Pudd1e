@@ -223,17 +223,26 @@ struct ContentView: View {
 /// text running under the buttons; details live in the confirmation.
 struct ApplyBar: View {
     @EnvironmentObject var store: Store
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     @State private var confirming = false
+    private var inline: Bool { placement == .inline }
     var body: some View {
         HStack(spacing: 10) {
-            Text("変更 \(store.staged.count) 件")
+            Text(inline ? "\(store.staged.count) 件" : "変更 \(store.staged.count) 件")
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .fixedSize()
             Spacer(minLength: 0)
-            Button("取り消す") { store.clearStaged() }
-                .buttonStyle(.glass)
+            if inline {
+                Button { store.clearStaged() } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .accessibilityLabel("取り消す")
                 .disabled(store.busy)
+            } else {
+                Button("取り消す") { store.clearStaged() }
+                    .disabled(store.busy)
+            }
             Button {
                 confirming = true
             } label: {
@@ -273,7 +282,7 @@ struct HomeView: View {
                         .font(.system(size: 34))
                         .foregroundStyle(Color.accentColor)
                         .frame(width: 64, height: 64)
-                        .glassEffect(.clear.interactive(), in: .circle)
+                        .background(Color.accentColor.opacity(0.12), in: .circle)
                         .accessibilityHidden(true)
                     Text("道路の穴ぼこから、端末を掘り直す。")
                         .font(.subheadline).foregroundStyle(.secondary)
@@ -709,7 +718,7 @@ struct AboutView: View {
                         .font(.system(size: 34))
                         .foregroundStyle(Color.accentColor)
                         .frame(width: 64, height: 64)
-                        .glassEffect(.clear.interactive(), in: .circle)
+                        .background(Color.accentColor.opacity(0.12), in: .circle)
                         .accessibilityHidden(true)
                     Text("poth0le").font(.title3.bold())
                     Text("道路の穴ぼこから、端末を掘り直す。")
