@@ -13,6 +13,7 @@
 // the .ipa asset's browser_download_url are read from it.
 // The source URL is user-configurable in the update screen.
 import SwiftUI
+import UserNotifications
 
 struct UpdateInfo: Codable, Equatable {
     var version: String
@@ -73,6 +74,7 @@ final class UpdateChecker: ObservableObject {
                let cached = try? JSONDecoder().decode(UpdateInfo.self, from: data),
                Self.isNewer(cached.version, than: currentVersion) {
                 available = cached
+                notifyIfNeeded(cached)
             }
             return
         }
@@ -99,6 +101,7 @@ final class UpdateChecker: ObservableObject {
             if Self.isNewer(info.version, than: currentVersion)
                 || (info.version == currentVersion && (info.build ?? 0) > currentBuild) {
                 available = info
+                notifyIfNeeded(info)
                 if let encoded = try? JSONEncoder().encode(info) {
                     UserDefaults.standard.set(encoded, forKey: "poth0le.updateCached")
                 }
@@ -132,6 +135,33 @@ final class UpdateChecker: ObservableObject {
                           notes: release.body ?? "",
                           ipaURL: ipa.browser_download_url,
                           releasedAt: release.published_at)
+    }
+
+    /// Detection-based reminder: the moment a newly published
+    /// version is found (not on any fixed weekday), post a local
+    /// notification once per version, if the user allows it.
+    var notificationsEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "poth0le.updateNotify") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "poth0le.updateNotify") }
+    }
+
+    private func notifyIfNeeded(_ info: UpdateInfo) {
+        guard notificationsEnabled else { return }
+        let key = "poth0le.updateNotifiedVersion"
+        guard UserDefaults.standard.string(forKey: key) != info.version else { return }
+        UserDefaults.standard.set(info.version, forKey: key)
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "poth0le \(info.version) が利用可能です"
+            content.body = "ソフトウェアアップデートからダウンロードできます。"
+            content.sound = .default
+            let request = UNNotificationRequest(
+                identifier: "poth0le.update.\(info.version)",
+                content: content, trigger: nil)
+            center.add(request)
+        }
     }
 
     /// Downloads the IPA into Documents so it can be handed to
@@ -238,7 +268,7 @@ struct SoftwareUpdateView: View {
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     }
                 } footer: {
-                    Text("毎週、新しいバージョンが公開されます。")
+                    Text("新しいバージョンが公開されたらお知らせします。")
                 }
             } else {
                 Section {
@@ -281,6 +311,9 @@ struct SoftwareUpdateView: View {
                     }
                 }
                 .disabled(checker.checking)
+                Toggle("新バージョンを通知", isOn: Binding(
+                    get: { checker.notificationsEnabled },
+                    set: { checker.notificationsEnabled = $0 }))
                 LabeledContent("現在のバージョン",
                                value: "\(checker.currentVersion) (\(checker.currentBuild))")
                 if let last = checker.lastChecked {
