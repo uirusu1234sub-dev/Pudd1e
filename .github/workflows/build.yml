@@ -21,6 +21,20 @@ jobs:
           stage="$(mktemp -d)"; mkdir -p "$stage/Payload"
           cp -R build/Release-iphoneos/poth0le.app "$stage/Payload/"
           app="$stage/Payload/poth0le.app"
+          # Updates must reuse the same App ID: the Bundle ID is fixed
+          # across versions and the app ships no app extensions, so
+          # signing never consumes extra App IDs. Fail the build if
+          # either ever changes.
+          bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          if [ "$bundle_id" != "com.poth0le.app" ]; then
+            echo "Unexpected Bundle ID: $bundle_id (expected com.poth0le.app)" >&2
+            exit 1
+          fi
+          if find "$app" \( -name '*.appex' -o -name 'PlugIns' -o -name 'Watch' \) | grep -q .; then
+            echo "App extensions found; they would consume extra App IDs" >&2
+            find "$app" \( -name '*.appex' -o -name 'PlugIns' -o -name 'Watch' \) >&2
+            exit 1
+          fi
           find "$app" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \;
           codesign -f -s - --entitlements poth0le/poth0le.entitlements "$app"
           codesign --verify --strict "$app"
