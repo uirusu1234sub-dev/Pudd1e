@@ -116,7 +116,7 @@ struct ProfilesView: View {
                     Label("JSONを読み込む", systemImage: "square.and.arrow.down")
                 }
             } footer: {
-                Text("いま予約中の変更をプロファイルとして保存できます。共有用JSONには端末を特定するキーは含まれません。")
+                Text("共有JSONに識別子は含まれません。")
             }
 
             Section {
@@ -182,7 +182,7 @@ struct BackupsView: View {
                     Label("一覧を更新", systemImage: "arrow.clockwise")
                 }
             } footer: {
-                Text("適用のたびに自動で取るMobileGestaltのバックアップです。端末の識別子を含むため、外部に共有しないでください。")
+                Text("外部に共有しないでください。")
             }
             Section {
                 if store.backups.isEmpty {
@@ -262,7 +262,7 @@ struct DeviceInfoView: View {
                     }
                 }
             } footer: {
-                Text("MobileGestaltの値はこの端末の中だけで表示しています。スクリーンショットを共有するときは識別子に注意してください。")
+                Text("識別子に注意してください。")
             }
         }
         .listStyle(.insetGrouped)
@@ -351,7 +351,7 @@ struct BatteryView: View {
                 LabeledContent("省電力モード", value: lowPower ? "オン" : "オフ")
                 LabeledContent("画面の最大Hz", value: "\(UIScreen.main.maximumFramesPerSecond)Hz")
             } footer: {
-                Text("電池の劣化具合（最大容量）やサイクル数は、非脱獄ではアプリから取得できません。設定＞バッテリーで確認してください。")
+                Text("最大容量は取得できません。")
             }
 
             if samples.count > 1 {
@@ -448,7 +448,7 @@ struct DaemonsView: View {
                     .padding(.vertical, 2)
                 }
             } footer: {
-                Text("デーモンの無効化は、launchdのdisabled.plistを書き換える方式です。iPhone単体ではblobswap＋ペアリング（minimuxer）経由の別経路が必要で、このアプリにはその仕組みが入っていません。できるように見せかけるトグルは付けていません。")
+                Text("無効化は未対応です。")
             }
         }
         .listStyle(.insetGrouped)
@@ -475,7 +475,7 @@ struct DiagnosticsView: View {
             } header: {
                 Text("アクセス経路")
             } footer: {
-                Text("iOS 27.3以降はworse_queryが塞がれているため、自動またはhotd0gを使ってください。")
+                Text("27.3以降は自動かhotd0gを。")
             }
 
             Section {
@@ -496,7 +496,7 @@ struct DiagnosticsView: View {
             } header: {
                 Text("その他")
             } footer: {
-                Text("適用した変更は再起動で反映されます。再起動は電源ボタン＋音量ボタンから行ってください。")
+                Text("適用後は再起動してください。")
             }
         }
         .listStyle(.insetGrouped)

@@ -381,7 +381,7 @@ struct AIGuideView: View {
             } header: {
                 Text("やりたいことを言うだけ")
             } footer: {
-                Text("自然な言葉で入力すると、AIが意図を理解して該当するプリセット・キー・設定画面へ案内します。")
+                Text("やりたいことを入力してください。")
             }
 
             Section("例") {
@@ -419,7 +419,7 @@ struct AIGuideView: View {
             } header: {
                 Text("AIの状態")
             } footer: {
-                Text("オンデバイスAIはApple Foundation Models（Apple Intelligenceの端末内LLM）です。通信なし・キー不要で動きます。使えない端末では、下のリモートAIを自分の接続先で設定できます。")
+                Text("通信なし・キー不要。")
             }
 
             Section {
@@ -455,7 +455,7 @@ struct AIGuideView: View {
             } header: {
                 Text("リモートAI（任意）")
             } footer: {
-                Text("自分のAIサーバーやAPIに接続する場合だけ設定してください。認証情報はアプリに埋め込まれておらず、入力したキーはこの端末のKeychainにだけ保存されます。入力した希望文とカタログが接続先へ送信されます。")
+                Text("キーはKeychainにだけ保存されます。")
             }
         }
         .listStyle(.insetGrouped)
@@ -465,19 +465,20 @@ struct AIGuideView: View {
     @ViewBuilder
     private func destinationRow(_ destination: AIDestination) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            RowLabel(title: destination.title, detail: destination.detail,
-                     symbol: destination.symbol, color: destination.color)
-            HStack(spacing: 10) {
-                Button("開く") { open(destination) }
-                    .buttonStyle(.glassProminent)
-                if case .preset(let preset) = destination.kind {
-                    Toggle("予約", isOn: Binding(
-                        get: { store.isPresetOn(preset) },
-                        set: { _ in store.togglePreset(preset) }))
-                        .fixedSize()
-                        .disabled(!store.loaded)
+            if case .preset(let preset) = destination.kind {
+                PresetToggleRow(preset: preset,
+                                isOn: Binding(get: { store.isPresetOn(preset) },
+                                              set: { _ in store.togglePreset(preset) }),
+                                disabled: !store.loaded)
+            } else {
+                HStack(spacing: 10) {
+                    RowLabel(title: destination.title, detail: destination.detail,
+                             symbol: destination.symbol, color: destination.color)
+                    InfoButton(title: destination.title, message: destination.detail)
                 }
             }
+            Button("開く") { open(destination) }
+                .buttonStyle(.glassProminent)
         }
         .padding(.vertical, 4)
     }

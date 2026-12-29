@@ -53,7 +53,7 @@ struct AppearanceView: View {
             } header: {
                 Text("アクセントカラー")
             } footer: {
-                Text("アプリ全体のアクセントカラーを選べます。タブバーやボタンなど、Liquid Glassの色味にもすぐに反映されます。アプリアイコンは通常／ダーク／tinted（色合い）の3種入りです。ホーム画面の編集からアイコンの見た目を切り替えられます。")
+                Text("アイコンは通常／ダーク／tinted入り。")
             }
         }
         .listStyle(.insetGrouped)
@@ -115,7 +115,7 @@ struct FPSView: View {
                 .padding(.vertical, 10)
                 .listRowBackground(Color.clear)
             } footer: {
-                Text("これはアプリの描画フレームレートの実測です。SEの液晶パネルは60Hz固定でLTPOがないため、パネル自体のリフレッシュレートは下げられません。AOD低更新モードで減らせるのはロック画面の描画更新だけです。スクロール中と静止中で数値がどう変わるか見てみてください。")
+                Text("描画fpsの実測です。パネルは60Hz固定。")
             }
 
             if meter.history.count > 1 {
@@ -256,7 +256,7 @@ struct HealthCheckView: View {
                     Label("読み直す", systemImage: "arrow.clockwise")
                 }
             } footer: {
-                Text("いまの端末の状態を読み取り専用でまとめます。何も書き換えません。")
+                Text("読み取り専用です。")
             }
         }
         .listStyle(.insetGrouped)

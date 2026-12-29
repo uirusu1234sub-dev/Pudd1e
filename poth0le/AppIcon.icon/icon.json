@@ -1,0 +1,123 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.99000,0.99500,1.00000,1.00000",
+          "extended-srgb:0.86000,0.91000,0.96000,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.10000,0.16000,0.26000,1.00000",
+          "extended-srgb:0.02000,0.03000,0.06000,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Pothole Depth",
+      "layers": [
+        {
+          "name": "Hole",
+          "image-name": "hole.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "extended-srgb:0.82000,0.88000,0.93000,1.00000",
+                  "extended-srgb:0.62000,0.71000,0.80000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "extended-srgb:0.07000,0.12000,0.22000,1.00000",
+                  "extended-srgb:0.01000,0.02000,0.05000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-srgb:0.45000,0.45000,0.45000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "combined",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.35
+      },
+      "refractivity": {
+        "enabled": true,
+        "depth": 0.6,
+        "strength": 0.7
+      },
+      "blur-material": 0.4
+    },
+    {
+      "name": "Pothole Rim",
+      "layers": [
+        {
+          "name": "Rim",
+          "image-name": "rim.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:1.00000,1.00000,1.00000,0.90000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.55000,0.75000,1.00000,0.90000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-srgb:0.85000,0.85000,0.85000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "combined",
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.0
+      },
+      "specular": "inside",
+      "translucency": {
+        "enabled": true,
+        "value": 0.5
+      },
+      "refractivity": {
+        "enabled": true,
+        "depth": 0.4,
+        "strength": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "iOS"
+    ]
+  }
+}

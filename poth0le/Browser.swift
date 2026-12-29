@@ -32,7 +32,7 @@ struct FileBrowserView: View {
                     }
                 }
             } footer: {
-                Text("hotd0g経由で到達できる範囲を読み取り専用で閲覧します。書き換えや削除はできません。")
+                Text("読み取り専用です。")
             }
         }
         .listStyle(.insetGrouped)
@@ -212,7 +212,7 @@ struct AppsView: View {
                     .padding(.vertical, 4)
                 }
             } footer: {
-                Text("キャッシュ整理は各アプリの Library/Caches と tmp だけを空にします。書類や設定は消しません。")
+                Text("Cachesとtmpだけを空にします。")
             }
         }
         .listStyle(.insetGrouped)
@@ -271,7 +271,7 @@ struct WallpaperView: View {
             } header: {
                 Text(".tendies / .batter を調べる")
             } footer: {
-                Text("PosterBoardへの直接インストールは、iOS 27.3ではworse_queryが塞がれており、このアプリでは未対応です（hotd0g単独での確実な手順が確認できていないため、できるようには見せていません）。ここでは.tendies／.batterの中身確認と、常時表示向けの暗い壁紙画像作りができます。")
+                Text("直接インストールは27.3未対応です。")
             }
 
             Section {
@@ -298,7 +298,7 @@ struct WallpaperView: View {
             } header: {
                 Text("常時表示向け・暗い壁紙メーカー")
             } footer: {
-                Text("写真を選んで暗くした画像を書き出します。液晶では消費電力はほぼ変わりませんが、常時表示が見やすくなります。")
+                Text("暗い壁紙画像を書き出します。")
             }
 
             Section {
@@ -434,7 +434,7 @@ struct IconMakerView: View {
                     }
                 }
             } footer: {
-                Text("写真からガラス風のアイコン画像（1024×1024）を作って書き出します。ホーム画面への直接適用は非脱獄ではできないため、ショートカット等のアイコンとして使ってください。")
+                Text("1024×1024で書き出します。")
             }
         }
         .listStyle(.insetGrouped)

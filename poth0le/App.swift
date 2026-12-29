@@ -44,10 +44,14 @@ struct RowLabel: View {
             if let symbol { RowIcon(symbol: symbol, color: color) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundStyle(.primary)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 if let detail {
                     Text(detail).font(.footnote).foregroundStyle(.secondary)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
         }
     }
 }
@@ -62,6 +66,84 @@ func categoryColor(_ category: String) -> Color {
     case "インテリジェンス": return .pink
     case "上級者向け": return .red
     default: return .accentColor
+    }
+}
+
+/// "!" / "i" in a circle, like Erosion's PlainToggle info button.
+/// Sits between the text and the switch; tapping it shows the full
+/// explanation in a sheet so rows stay short and never overlap.
+struct InfoButton: View {
+    let title: String
+    let message: String
+    var caution = false
+    @State private var showing = false
+    var body: some View {
+        Button { showing = true } label: {
+            Image(systemName: caution ? "exclamationmark.circle.fill" : "info.circle")
+                .font(.system(size: 20))
+                .foregroundStyle(caution ? Color.orange : Color.accentColor)
+                .frame(width: 36, height: 36)
+                .glassEffect(.clear.interactive(), in: .circle)
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title)の説明")
+        .sheet(isPresented: $showing) {
+            NavigationStack {
+                List {
+                    Section {
+                        Label(title, systemImage: caution
+                              ? "exclamationmark.circle.fill" : "info.circle.fill")
+                            .font(.headline)
+                            .foregroundStyle(caution ? Color.orange : Color.accentColor)
+                        Text(message)
+                    }
+                }
+                .listStyle(.insetGrouped)
+                .navigationTitle("説明")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("閉じる") { showing = false }
+                            .buttonStyle(.glassProminent)
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+    }
+}
+
+/// Preset toggle row in Erosion's PlainToggle arrangement:
+/// icon, title + one-line subtitle, info button, switch.
+/// Text gets layout priority and truncates before it can ever
+/// run under the info button or the switch.
+struct PresetToggleRow: View {
+    let preset: Preset
+    @Binding var isOn: Bool
+    var disabled = false
+    var body: some View {
+        HStack(spacing: 10) {
+            RowIcon(symbol: preset.symbol, color: categoryColor(preset.category))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(preset.title)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(preset.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(preset.caution ? Color.orange : Color.secondary)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            InfoButton(title: preset.title, message: preset.detail,
+                       caution: preset.caution)
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .fixedSize()
+                .disabled(disabled)
+        }
     }
 }
 
@@ -126,7 +208,7 @@ struct ApplyBar: View {
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
-            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 28))
+            .glassEffect(.regular.interactive().tint(Color.accentColor.opacity(0.18)), in: .rect(cornerRadius: 28))
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 56)
@@ -148,7 +230,7 @@ struct HomeView: View {
                         .font(.system(size: 40))
                         .foregroundStyle(Color.accentColor)
                         .frame(width: 76, height: 76)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .glassEffect(.clear.interactive(), in: .circle)
                     Text("poth0le").font(.largeTitle.bold())
                     Text("道路の穴ぼこから、端末を掘り直す。")
                         .foregroundStyle(.secondary)
@@ -162,22 +244,20 @@ struct HomeView: View {
             Section {
                 NavigationLink(destination: AIGuideView()) {
                     RowLabel(title: "AIに聞く",
-                             detail: "「どんなことをしたい？」と言うだけで設定へ案内",
+                             detail: "やりたいことを言うだけ",
                              symbol: "sparkles", color: .purple)
                 }
             }
 
             Section {
-                Toggle(isOn: Binding(get: { store.isPresetOn(hero) },
-                                     set: { _ in store.togglePreset(hero) })) {
-                    RowLabel(title: hero.title, detail: hero.detail,
-                             symbol: hero.symbol, color: categoryColor(hero.category))
-                }
-                .disabled(!store.loaded)
+                PresetToggleRow(preset: hero,
+                                isOn: Binding(get: { store.isPresetOn(hero) },
+                                              set: { _ in store.togglePreset(hero) }),
+                                disabled: !store.loaded)
             } header: {
                 Text("おすすめ")
             } footer: {
-                Text("正直な限界：SEの液晶は60Hz固定でLTPOがありません。パネル自体のリフレッシュレートは下げられず、減らせるのはロック画面の描画更新だけです。バックライトは点いたままなので、画面オフより電池を使うことがあります。")
+                Text("液晶は60Hz固定。減らせるのは描画更新だけです。")
             }
 
             Section {
@@ -187,9 +267,10 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.loaded ? "MobileGestalt 読み込み済み" : "まだ読み込めていません")
                         Text(store.loaded
-                             ? "CacheExtra \(store.extra.count) 件。変更を予約して下のバーから適用してください。適用後は再起動が必要です。"
-                             : "iOS 27.3以降はhotd0g経由でアクセスします。署名にApp Groupが含まれている必要があります。")
+                             ? "CacheExtra \(store.extra.count) 件。適用後は再起動。"
+                             : "署名にApp Groupが必要です。")
                             .font(.footnote).foregroundStyle(.secondary)
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     if store.busy { ProgressView() }
@@ -210,7 +291,7 @@ struct HomeView: View {
                 LabeledContent("キー", value: "\(store.extra.count)件")
                 LabeledContent("予約中", value: "\(store.staged.count)件")
             } footer: {
-                Text("変更前に必ずバックアップを取ります。MobileGestaltのplistには端末の識別子が含まれるため、外部に共有しないでください。")
+                Text("plistは外部に共有しないでください。")
             }
         }
         .listStyle(.insetGrouped)
@@ -263,23 +344,10 @@ struct PresetRow: View {
     @EnvironmentObject var store: Store
     let preset: Preset
     var body: some View {
-        Toggle(isOn: Binding(get: { store.isPresetOn(preset) },
-                             set: { _ in store.togglePreset(preset) })) {
-            HStack(spacing: 12) {
-                RowIcon(symbol: preset.symbol, color: categoryColor(preset.category))
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
-                        Text(preset.title)
-                        if preset.caution {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.caption).foregroundStyle(.yellow)
-                        }
-                    }
-                    Text(preset.detail).font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .disabled(!store.loaded)
+        PresetToggleRow(preset: preset,
+                        isOn: Binding(get: { store.isPresetOn(preset) },
+                                      set: { _ in store.togglePreset(preset) }),
+                        disabled: !store.loaded)
     }
 }
 
@@ -307,11 +375,18 @@ struct FieldsView: View {
     var body: some View {
         List {
             Section {
-                Toggle("お気に入りだけ表示", isOn: $favoritesOnly)
+                HStack(spacing: 10) {
+                    Text("お気に入りだけ表示")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(1)
+                    InfoButton(title: "キー編集",
+                               message: "CacheExtraの全キーです。行をタップして編集できます。数字は整数、true / false は真偽値、それ以外は文字列として書き込みます。")
+                    Toggle("", isOn: $favoritesOnly).labelsHidden().fixedSize()
+                }
             } footer: {
-                Text(store.loaded
-                     ? "CacheExtraの全キーです。行をタップして編集できます。数字は整数、true / false は真偽値、それ以外は文字列として書き込みます。"
-                     : "まだ読み込めていません。ホームで「読み直す」を押してください。")
+                if !store.loaded {
+                    Text("まだ読み込めていません。ホームで「読み直す」を押してください。")
+                }
             }
 
             Section {
@@ -459,7 +534,7 @@ struct AboutView: View {
                         .font(.system(size: 40))
                         .foregroundStyle(Color.accentColor)
                         .frame(width: 76, height: 76)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .glassEffect(.clear.interactive(), in: .circle)
                     Text("poth0le").font(.title.bold())
                     Text("道路の穴ぼこから、端末を掘り直す。")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -470,24 +545,24 @@ struct AboutView: View {
             }
 
             Section("名前の由来") {
-                Text("potholeは道路の穴ぼこ。誰もが避けて通る日常の嫌なものです。でも脱獄界では「穴」こそが入口で、hotd0gやworse_queryのようなexploitの穴を通って、非脱獄でも端末を掘り直せます。poth0leはその穴ぼこを、oを0に置き換える脱獄界のノリ（unc0ver、hotd0g）で名付けた万能カスタマイズアプリです。避けるはずの穴に、あえて落ちてみる。")
+                Text("pothole＝道路の穴ぼこ。脱獄界では「穴」こそ入口。oを0に置き換えた、万能カスタマイズアプリです。")
             }
 
             Section("できること") {
-                Text("・プリセット\(Presets.all.count)件（パック、常時表示の低更新モード、Dynamic Island、Apple Intelligenceなど）\n・MobileGestalt（CacheExtra）の全キー編集、お気に入り、日本語名検索\n・プロファイル保存・共有・読み込み、変更履歴、バックアップ一覧と復元\n・ファイルブラウザ（Library / Media / Containers、読み取り専用）\n・アプリ一覧とキャッシュ整理、デバイス情報、電池・熱のライブ表示\n・.tendies／.batterの中身確認、壁紙・アイコン画像メーカー\n・アクセス経路（hotd0g / worse_query）の切り替えと診断\n・画面更新の実測（FPS計測）、変更の差分確認、状態チェック、外観のアクセントカラー")
+                Text("プリセット\(Presets.all.count)件、全キー編集、プロファイル、バックアップ、ファイルブラウザ、キャッシュ整理、電池・熱、FPS実測、AI案内など。")
             }
 
             Section("できないこと（正直に）") {
-                Text("・SEの液晶パネルは60Hz固定でLTPOがありません。パネル自体のリフレッシュレートは下げられません。減らせるのはロック画面の描画更新だけです。\n・デーモンの無効化はblobswap＋ペアリング経由の別経路が必要で、このアプリではできません（デーモン図鑑参照）。\n・PosterBoardへの壁紙直接インストールはiOS 27.3では未対応です。\n・電池の最大容量・サイクル数は非脱獄では取得できません。")
+                Text("パネルHzは下げられません。デーモン無効化とPosterBoard直接インストールは未対応。電池の最大容量は取得できません。")
             }
 
             Section {
-                Text("UIとアプリ本体は新規実装です。MobileGestaltへのアクセス層はGestaltX（huamidev、GPL-3.0）の実装を参考に組み込んでいます。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。")
+                Text("アクセス層はGestaltX（GPL-3.0）を参考に実装。hotd0g、worse_query、MGKeys / Nuggetを参照。")
                 LabeledContent("ライセンス", value: "GNU GPL v3")
             } header: {
                 Text("クレジット")
             } footer: {
-                Text("セキュリティ研究と教育目的に限ります。自分が所有している端末でのみ使ってください。変更前にバックアップを取り、自己責任で適用してください。MobileGestaltのplistには端末の識別子が含まれるため、外部に共有しないでください。")
+                Text("自分の端末でのみ、自己責任で。plistは共有しないでください。")
             }
         }
         .listStyle(.insetGrouped)

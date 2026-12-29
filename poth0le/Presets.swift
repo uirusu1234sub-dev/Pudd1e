@@ -219,3 +219,53 @@ enum Presets {
                symbol: "shield.fill", values: ["XYlJKKkj2hztRP1NWWnhlw": NSNumber(value: 1)], caution: true),
     ]
 }
+
+extension Preset {
+    /// One-line subtitle shown in the row (Erosion PlainToggle style).
+    /// The full explanation lives behind the info button.
+    var subtitle: String {
+        switch id {
+        case "packPowerSave": return "AOD低更新＋低電力描画"
+        case "packProLike": return "島・AOD・充電上限など"
+        case "packAI": return "生成モデル＋Siri AI"
+        case "packDisplayMax": return "高輝度AOD＋HDR写真"
+        case "packSELife": return "AOD低更新＋充電上限"
+        case "packIslandHomeBar": return "島とホームバーを表示"
+        case "packCamera": return "カメラ設定＋HDR写真"
+        case "packExperiment": return "内部機能などの実験用"
+        case "aodLowUpdate": return "ロック画面の更新を最小に"
+        case "aod": return "ロック画面を常時点灯"
+        case "aodFlipbook": return "AODウィジェットを有効化"
+        case "aodFlipbookCount1": return "更新は最も少ない"
+        case "aodFlipbookCount3": return "エントリー数 3"
+        case "aodFlipbookCount5": return "エントリー数 5"
+        case "aodVibrancy": return "AODの描画を調整"
+        case "aodHighLuminance": return "AODを明るく"
+        case "dynamicIsland": return "島の機能を有効化"
+        case "liquidGlass": return "描画負荷を下げる"
+        case "parallaxOff": return "壁紙の動きを止める"
+        case "hdrPhoto": return "写真をHDR表示"
+        case "pwm": return "PWM対応を名乗る"
+        case "homeBar2436": return "SEにホームバーを表示"
+        case "subtype2556": return "島系サブタイプ"
+        case "subtype2736": return "Air系サブタイプ"
+        case "bootChime": return "起動・終了音の設定"
+        case "chargeLimit": return "充電上限の設定"
+        case "tapToWake": return "タップで解除の設定"
+        case "actionButton": return "設定ページを表示"
+        case "cameraControl": return "設定ページを表示"
+        case "collisionSOS": return "衝突検出を表示"
+        case "stageManager": return "対応を名乗る"
+        case "ipadApps": return "iPadアプリを許可"
+        case "ai": return "機能フラグを立てる"
+        case "generative": return "生成モデルを有効化"
+        case "siriAIMode": return "SiriModeを2に"
+        case "regionUS": return "地域コード LL"
+        case "regionJP": return "地域コード J"
+        case "internal": return "内部メニューを表示"
+        case "internalBuild": return "内部ビルド扱いに"
+        case "srd": return "SRD能力フラグ"
+        default: return ""
+        }
+    }
+}
