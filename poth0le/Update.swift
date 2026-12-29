@@ -27,8 +27,8 @@ struct UpdateInfo: Codable, Equatable {
 final class UpdateChecker: ObservableObject {
     static let shared = UpdateChecker()
 
-    /// Public release manifest. No token needed; the weekly build
-    /// publishes update.json + the IPA to this public repository.
+    /// Public release manifest. No token needed; update.json and
+    /// the IPA are published in this public repository.
     static let defaultSource =
         "https://raw.githubusercontent.com/uirusu1234sub-dev/poth0le-releases/main/update.json"
 
