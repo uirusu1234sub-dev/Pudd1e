@@ -17,7 +17,7 @@ struct Preset: Identifiable {
 }
 
 enum Presets {
-    static let categories = ["パック", "常時表示", "ディスプレイ", "デバイス", "インテリジェンス", "上級者向け"]
+    static let categories = ["パック", "常時表示", "ディスプレイ", "デバイス", "インテリジェンス", "機種偽装", "上級者向け"]
 
     static let all: [Preset] = [
         // MARK: Packs (combinations of the presets below)
@@ -207,6 +207,15 @@ enum Presets {
         Preset(id: "regionJP", category: "インテリジェンス", title: "地域コード 日本（J）",
                detail: "地域コードをJに戻します。",
                symbol: "globe.asia.australia.fill", values: ["h63QSdBCiT/z0WU6rdQv6Q": "J"]),
+        // MARK: Device spoofing
+        Preset(id: "spoofDuo", category: "機種偽装", title: "iPhone Duoとして扱う",
+               detail: "ProductTypeをiPhone19,4に変更します。前面カメラでのロック解除など、対応機能が表示されることがあります。実際に使えるかどうかはハードウェアによります。",
+               symbol: "iphone.gen3",
+               values: ["h9jDsbgj7xIVeIQ8S3/X3Q": "iPhone19,4"], caution: true),
+        Preset(id: "salesSuffixLLA", category: "機種偽装", title: "販売地域サフィックス LL/A",
+               detail: "販売地域のサフィックスをLL/Aに変更します。地域制限の判定に影響することがあります。",
+               symbol: "globe.americas.fill",
+               values: ["yK+xavymRGZ3xWc1tb8XDg": "LL/A"], caution: true),
         // MARK: Advanced
         Preset(id: "internal", category: "上級者向け", title: "Apple内部機能",
                detail: "内部メニューを表示します。一部のシステムサービスの動作が変わることがあります。",
@@ -262,6 +271,8 @@ extension Preset {
         case "siriAIMode": return "SiriModeを2に設定"
         case "regionUS": return "地域コード LL"
         case "regionJP": return "地域コード J"
+        case "spoofDuo": return "ProductTypeを変更"
+        case "salesSuffixLLA": return "販売地域 LL/A"
         case "internal": return "内部メニューを表示"
         case "internalBuild": return "内部ビルドとして扱う"
         case "srd": return "SRD能力フラグ"

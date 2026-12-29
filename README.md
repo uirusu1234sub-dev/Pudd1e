@@ -15,6 +15,9 @@ iPhone / iPad 向けの MobileGestalt カスタマイズアプリです。脱獄
 | リスプリング | アプリ単体で SpringBoard を再起動できます。設定の適用・復元の直後に案内が表示され、ホームとツールからも実行できます |
 | AIによるご案内 | 「どんなことをしたい？」と自然な言葉で入力すると、該当するプリセット・キー・画面へ案内します。Apple Foundation Models（オンデバイス、通信なし）を使用し、任意で OpenAI 互換のリモートAIも接続できます |
 | ツール | ファイルブラウザ（読み取り専用）、アプリ一覧とキャッシュ整理、デバイス情報、バッテリーと温度のライブ表示、画面更新の実測、壁紙・アイコン画像メーカー、デーモン一覧、診断とログなど |
+| IPA導入 | IPAをファイル／URLから保管し、Bundle ID・バージョン・拡張機能・署名プロファイルを確認できます。AltStore／SideStore形式のソースも読み込めます。インストールは共有シートやURLスキームで専用ツールへ引き渡します |
+| App IDと署名 | 消費したApp IDの記録と次に空く目安、このアプリの署名期限と再署名リマインド、.mobileprovisionの確認、ペアリングファイルの保管ができます |
+| その他 | デーモン無効化の選択書き出し、PosterBoardパック（.tendies／.batter）の保管と確認、リフレッシュレート情報、機種偽装（ProductType・機種名・サブタイプ）に対応しています |
 
 ## 対応環境と導入
 
@@ -31,6 +34,11 @@ iPhone / iPad 向けの MobileGestalt カスタマイズアプリです。脱獄
 - 機能フラグを切り替えても、対応するハードウェアがない機能は動作しません
 - 電池の最大容量やサイクル数は、脱獄していない環境では取得できません
 - MobileGestalt の plist には端末の識別子が含まれるため、外部に共有しないでください
+- poth0le自体はApple IDでの署名、端末とのペアリング、直接インストール、再署名はできません。署名とインストールにはAltLoad、SideStore、Feather、LiveContainerなどの専用ツールが必要です
+- デーモンの直接無効化とPosterBoardへの直接適用はできません。ペアリングと専用転送を使う対応ツールへ、選択やパックを引き渡す形になります
+- ゲストアプリをコンテナ内で実行する機能はありません
+- パネル自体のリフレッシュレートはハードウェアで決まります。液晶モデルでは60Hz固定で、ソフトウェアでは変更できません
+- ペアリングファイルや証明書は秘密情報です。外部に共有しないでください
 - 自分が所有している端末でのみ使ってください。変更は自己責任です
 
 ## アップデート
@@ -53,7 +61,7 @@ open poth0le.xcodeproj
 
 ## クレジットとライセンス
 
-MobileGestalt へのアクセス層は [GestaltX](https://github.com/huami1314/GestaltX)（huamidev）の実装を参考に組み込んでいます。hotd0g は [lostfnm](https://github.com/lostfnm/hotd0g)、worse_query は forcequitOS / Taj C、キー対応表は MGKeys / Nugget を参照しました。リスプリングは NeoSpring（neonmodder123 の手法、skadz108 の Swift 実装、[rooootdev/neospring](https://github.com/rooootdev/neospring)）を使用し、[Nouvborne/Ketamine](https://github.com/Nouvborne/Ketamine) および GestaltX の GPL-3.0 実装を適応しています。UI パターンは [GonzaloFuentes28/LiquidGlassCheatsheet](https://github.com/GonzaloFuentes28/LiquidGlassCheatsheet)（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式 API で実装し、設定行コンポーネントは [rryam/ErabiKit](https://github.com/rryam/ErabiKit)（MIT）を適応しています。アイコンの寸法は sparrowcode/SettingsIconGenerator（MIT）の実測値を参考にし、シンボル名は Nirma/SFSymbol（MIT）と Rspoon3/SFSymbols（MIT）で確認しました。
+MobileGestalt へのアクセス層は [GestaltX](https://github.com/huami1314/GestaltX)（huamidev）の実装を参考に組み込んでいます。hotd0g は [lostfnm](https://github.com/lostfnm/hotd0g)、worse_query は forcequitOS / Taj C、キー対応表は MGKeys / Nugget を参照しました。リスプリングは NeoSpring（neonmodder123 の手法、skadz108 の Swift 実装、[rooootdev/neospring](https://github.com/rooootdev/neospring)）を使用し、[Nouvborne/Ketamine](https://github.com/Nouvborne/Ketamine) および GestaltX の GPL-3.0 実装を適応しています。UI パターンは [GonzaloFuentes28/LiquidGlassCheatsheet](https://github.com/GonzaloFuentes28/LiquidGlassCheatsheet)（MIT）と sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式 API で実装し、設定行コンポーネントは [rryam/ErabiKit](https://github.com/rryam/ErabiKit)（MIT）を適応しています。機能の比較調査では GestaltX、Erosion、WorkTweaks、Facet、ForceDuo、GoldenNugget Mobile、SideStore、AltLoad、Feather、LiveContainer を参照しました（各プロジェクトのライセンスとクレジットは各リポジトリをご確認ください）。アイコンの寸法は sparrowcode/SettingsIconGenerator（MIT）の実測値を参考にし、シンボル名は Nirma/SFSymbol（MIT）と Rspoon3/SFSymbols（MIT）で確認しました。
 
 ライセンス：[GNU GPL v3](LICENSE)
 

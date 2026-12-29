@@ -38,8 +38,15 @@ struct ToolsView: View {
         Item(route: .diagnostics, section: "その他", title: "診断と設定", symbol: "stethoscope", color: .red, detail: "経路・接続診断"),
         Item(route: .appearance, section: "その他", title: "外観", symbol: "paintbrush.fill", color: .purple, detail: "アクセントカラー"),
         Item(route: .log, section: "その他", title: "ログ", symbol: "terminal.fill", color: .gray, detail: "アクセス層の記録"),
+        Item(route: .ipa, section: "導入", title: "IPA導入", symbol: "shippingbox.fill", color: .blue, detail: "保管、確認、引き渡し"),
+        Item(route: .sources, section: "導入", title: "ソース", symbol: "list.bullet.rectangle.fill", color: .indigo, detail: "AltStore / SideStore"),
+        Item(route: .appid, section: "導入", title: "App IDと署名", symbol: "person.text.rectangle.fill", color: .purple, detail: "記録、期限、ペアリング"),
+        Item(route: .daemonPlan, section: "管理", title: "デーモン無効化の準備", symbol: "gearshape.2.fill", color: .gray, detail: "選択を書き出し"),
+        Item(route: .poster, section: "作成", title: "PosterBoardパック", symbol: "photo.stack.fill", color: .pink, detail: "保管、確認、引き渡し"),
+        Item(route: .refresh, section: "端末", title: "リフレッシュレート", symbol: "gauge.with.dots.needle.33percent", color: .teal, detail: "画面の上限と描画制限"),
+        Item(route: .spoof, section: "管理", title: "機種偽装", symbol: "iphone.gen3", color: .orange, detail: "ProductType、機種名"),
     ]
-    private let sections = ["閲覧", "管理", "端末", "作成", "その他"]
+    private let sections = ["閲覧", "管理", "導入", "端末", "作成", "その他"]
     private func shown(_ section: String) -> [Item] {
         items.filter {
             $0.section == section &&
@@ -99,6 +106,13 @@ struct ToolsView: View {
                 case .appearance: AppearanceView()
                 case .log: LogView()
                 case .ai: AIGuideView()
+                case .ipa: IPAInstallView()
+                case .sources: SourcesView()
+                case .appid: AppIDView()
+                case .daemonPlan: DaemonPlanView()
+                case .poster: PosterPackView()
+                case .refresh: RefreshRateView()
+                case .spoof: SpoofView()
                 }
             }
         }
