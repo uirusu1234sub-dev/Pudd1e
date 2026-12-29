@@ -316,7 +316,7 @@ final class IPALibrary: ObservableObject {
     @Published var busy = false
     @Published var message: String?
 
-    static var directory: URL {
+    nonisolated static var directory: URL {
         let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let dir = base.appendingPathComponent("IPAs", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
