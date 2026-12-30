@@ -286,21 +286,16 @@ struct ContentView: View {
             }
             .badge(store.staged.count)
             Tab(value: 2) {
-                NavigationStack { FieldsView() }
-            } label: {
-                Label(L("キー編集"), systemImage: "key.fill")
-            }
-            Tab(value: 3) {
                 ToolsView()
             } label: {
                 Label(L("ツール"), systemImage: "wrench.and.screwdriver.fill")
             }
-            Tab(value: 4) {
-                NavigationStack { PosterPackView() }
+            Tab(value: 3) {
+                NavigationStack { BackupsView() }
             } label: {
-                Label("PosterBoard", systemImage: "photo.stack.fill")
+                Label(L("バックアップ"), systemImage: "clock.arrow.circlepath")
             }
-            Tab(value: 5) {
+            Tab(value: 4) {
                 NavigationStack { AboutView() }
             } label: {
                 Label(L("情報"), systemImage: "info.circle.fill")

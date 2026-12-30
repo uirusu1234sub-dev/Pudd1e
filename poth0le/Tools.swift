@@ -21,6 +21,7 @@ struct ToolsView: View {
         var id: ToolRoute { route }
     }
     private let items: [Item] = [
+        Item(route: .keys, section: L("管理"), title: L("キー編集"), symbol: "key.fill", color: .yellow, detail: L("全キーの編集")),
         Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue, detail: L("読み取り専用")),
         Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
         Item(route: .profiles, section: L("管理"), title: L("プロファイル"), symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: L("保存と共有")),
@@ -42,7 +43,7 @@ struct ToolsView: View {
         Item(route: .sources, section: L("導入"), title: L("ソース"), symbol: "list.bullet.rectangle.fill", color: .indigo, detail: "AltStore / SideStore"),
         Item(route: .appid, section: L("導入"), title: L("App IDと署名"), symbol: "person.text.rectangle.fill", color: .purple, detail: L("記録、期限、ペアリング")),
         Item(route: .daemonPlan, section: L("管理"), title: L("デーモン無効化の準備"), symbol: "gearshape.2.fill", color: .gray, detail: L("選択を書き出し")),
-        Item(route: .poster, section: L("作成"), title: L("PosterBoardパック"), symbol: "photo.stack.fill", color: .pink, detail: L("保管、確認、引き渡し")),
+        Item(route: .poster, section: L("作成"), title: "PosterBoard", symbol: "photo.stack.fill", color: .pink, detail: L("保管、確認、引き渡し")),
         Item(route: .refresh, section: L("端末"), title: L("リフレッシュレート"), symbol: "gauge.with.dots.needle.33percent", color: .teal, detail: L("画面の上限と描画制限")),
         Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名")),
     ]
@@ -89,6 +90,7 @@ struct ToolsView: View {
             .searchable(text: $query, prompt: L("ツールを検索"))
             .navigationDestination(for: ToolRoute.self) { route in
                 switch route {
+                case .keys: FieldsView()
                 case .files: FileBrowserView()
                 case .apps: AppsView()
                 case .profiles: ProfilesView()

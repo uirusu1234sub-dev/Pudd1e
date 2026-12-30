@@ -22,7 +22,7 @@ import Security
 // MARK: - Routing
 
 enum ToolRoute: String, Hashable, CaseIterable {
-    case files, apps, profiles, backups, history, diff
+    case keys, files, apps, profiles, backups, history, diff
     case device, battery, fps, health, wallpaper, icon
     case daemons, diagnostics, appearance, log, ai
     case ipa, sources, appid, daemonPlan, poster, refresh, spoof
