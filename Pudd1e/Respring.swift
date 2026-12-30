@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// poth0le — in-app respring (NeoSpring).
+// Pudd1e — in-app respring (NeoSpring).
 // Adapted from GestaltX's GPL-3.0 NeoSpringView, itself adapted from
 // Nouvborne/Ketamine's GPL-3.0 respring implementation.
 // Original WebKit technique: neonmodder123; Swift implementation:
 // skadz108; NeoSpring project: https://github.com/rooootdev/neospring
-// poth0le changes: Japanese interface and integration with the
+// Pudd1e changes: Japanese interface and integration with the
 // apply / restore flow and the manual respring rows.
 import SwiftUI
 import WebKit

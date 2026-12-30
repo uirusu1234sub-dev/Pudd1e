@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// poth0le — history, profiles, backups, favorites, file/app tools.
+// Pudd1e — history, profiles, backups, favorites, file/app tools.
 // Everything here runs on-device. File access goes through the same
 // hotd0g / worse_query access layer as the MobileGestalt editor, so it
 // reaches /private/var/mobile/{Containers,Media,Library} on iOS 27.3.
@@ -248,7 +248,7 @@ extension Store {
                     let data = try Data(contentsOf: URL(fileURLWithPath: Self.devicePath))
                     guard (try? PropertyListSerialization.propertyList(
                         from: data, options: [], format: nil)) is [String: Any] else {
-                        throw NSError(domain: "poth0le", code: -9, userInfo: [
+                        throw NSError(domain: "Pudd1e", code: -9, userInfo: [
                             NSLocalizedDescriptionKey: L("現在のMobileGestaltが読み取れなかったため、バックアップを作成していません。")])
                     }
                     let dir = Self.backupsDirectory
@@ -289,7 +289,7 @@ extension Store {
         try withAccess {
             let data = try Data(contentsOf: URL(fileURLWithPath: Self.devicePath))
             guard let root = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
-                throw NSError(domain: "poth0le", code: -8, userInfo: [
+                throw NSError(domain: "Pudd1e", code: -8, userInfo: [
                     NSLocalizedDescriptionKey: L("MobileGestalt plistが読み取れませんでした。")])
             }
             return root
@@ -436,7 +436,7 @@ extension Store {
             let result: String
             do {
                 guard let container = GXCustomizationAccess.launchContainer(for: app.identifier) else {
-                    throw NSError(domain: "poth0le", code: -9, userInfo: [
+                    throw NSError(domain: "Pudd1e", code: -9, userInfo: [
                         NSLocalizedDescriptionKey: L("アプリのデータ領域が見つかりませんでした。")])
                 }
                 var freed: Int64 = 0

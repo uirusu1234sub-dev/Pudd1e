@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// poth0le — original MobileGestalt document store.
+// Pudd1e — original MobileGestalt document store.
 // Access to the MobileGestalt cache uses the GX* access layer adapted from
 // GestaltX (GPL-3.0, huamidev), which chains hotd0g (lostfnm) with a
 // containermanagerd query so it works on iOS 27.3 and later.
@@ -74,10 +74,10 @@ final class Store: ObservableObject {
         let handle = GXCustomizationAccess.acquirePath(dir)
         guard handle >= 0 else {
             if handle == GXMGTokenError.protectedGroup.rawValue {
-                throw NSError(domain: "poth0le", code: Int(handle), userInfo: [
+                throw NSError(domain: "Pudd1e", code: Int(handle), userInfo: [
                     NSLocalizedDescriptionKey: L("LiveContainerの証明書とApp Groupデータを守るため、iOS 27.3以降では止めています。LiveContainerに未使用のApp Groupを追加して署名するか、Pudd1eを単体でインストールしてください。")])
             }
-            throw NSError(domain: "poth0le", code: Int(handle), userInfo: [
+            throw NSError(domain: "Pudd1e", code: Int(handle), userInfo: [
                 NSLocalizedDescriptionKey: L("MobileGestaltへのアクセスが拒否されました。OSのバージョン、App Group付きで署名されているか、ログを確認してください。")])
         }
         defer { worse_query_release(handle) }
@@ -89,7 +89,7 @@ final class Store: ObservableObject {
             let data = try Data(contentsOf: URL(fileURLWithPath: Self.devicePath))
             guard let root = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
                   root["CacheExtra"] is [String: Any] else {
-                throw NSError(domain: "poth0le", code: -1, userInfo: [
+                throw NSError(domain: "Pudd1e", code: -1, userInfo: [
                     NSLocalizedDescriptionKey: L("CacheExtraを含むMobileGestalt plistが読み取れませんでした。")])
             }
             return root
@@ -297,7 +297,7 @@ final class Store: ObservableObject {
             let originalData = try Data(contentsOf: url)
             guard var root = try PropertyListSerialization.propertyList(from: originalData, options: [], format: nil) as? [String: Any],
                   var extra = root["CacheExtra"] as? [String: Any] else {
-                throw NSError(domain: "poth0le", code: -2, userInfo: [
+                throw NSError(domain: "Pudd1e", code: -2, userInfo: [
                     NSLocalizedDescriptionKey: L("現在のMobileGestaltが読み取れなかったため、何も変更していません。")])
             }
             // Backup first, inside this app's container. Never shared outside.
@@ -315,7 +315,7 @@ final class Store: ObservableObject {
             }
             root["CacheExtra"] = extra
             guard PropertyListSerialization.propertyList(root, isValidFor: .binary) else {
-                throw NSError(domain: "poth0le", code: -3, userInfo: [
+                throw NSError(domain: "Pudd1e", code: -3, userInfo: [
                     NSLocalizedDescriptionKey: L("編集後の内容が正しいplistにならなかったため、書き込んでいません。")])
             }
             let data = try PropertyListSerialization.data(fromPropertyList: root, format: .binary, options: 0)
@@ -324,19 +324,19 @@ final class Store: ObservableObject {
             let verify = try Data(contentsOf: url)
             guard let check = try PropertyListSerialization.propertyList(from: verify, options: [], format: nil) as? [String: Any],
                   let checkExtra = check["CacheExtra"] as? [String: Any] else {
-                throw NSError(domain: "poth0le", code: -4, userInfo: [
+                throw NSError(domain: "Pudd1e", code: -4, userInfo: [
                     NSLocalizedDescriptionKey: L("書き込み後の確認ができませんでした。バックアップから戻すことを検討してください。")])
             }
             for (key, change) in changes {
                 switch change {
                 case .set(let value):
                     guard let got = checkExtra[key], Self.valuesEqual(got, value) else {
-                        throw NSError(domain: "poth0le", code: -5, userInfo: [
+                        throw NSError(domain: "Pudd1e", code: -5, userInfo: [
                             NSLocalizedDescriptionKey: L("キー \(key) が書き込まれたか確認できませんでした。")])
                     }
                 case .remove:
                     guard checkExtra[key] == nil else {
-                        throw NSError(domain: "poth0le", code: -6, userInfo: [
+                        throw NSError(domain: "Pudd1e", code: -6, userInfo: [
                             NSLocalizedDescriptionKey: L("キー \(key) が削除されたか確認できませんでした。")])
                     }
                 }
@@ -357,7 +357,7 @@ final class Store: ObservableObject {
                     .sorted { (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast >
                               (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
                 guard let latest = files.first else {
-                    throw NSError(domain: "poth0le", code: -7, userInfo: [
+                    throw NSError(domain: "Pudd1e", code: -7, userInfo: [
                         NSLocalizedDescriptionKey: L("バックアップがまだありません。")])
                 }
                 let data = try Data(contentsOf: latest)

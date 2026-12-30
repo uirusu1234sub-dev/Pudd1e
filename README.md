@@ -29,7 +29,7 @@ Liquid Glass は iOS 26 の公式 API によるシステム素材を使い、ラ
 
 ## インストール
 
-最新版は 2.11.0（ビルド 12）です。IPA は [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases) で公開しています。
+最新版は 2.11.1（ビルド 13）です。IPA は [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases) で公開しています。
 
 1. IPA をダウンロードします
 2. SideStore、AltStore、Feather、LiveContainer などで署名してインストールします。PC は不要です
@@ -66,7 +66,7 @@ Bundle ID は全バージョン共通で `com.poth0le.app` に固定し、アプ
 ```sh
 brew install xcodegen
 xcodegen generate
-open poth0le.xcodeproj
+open Pudd1e.xcodeproj
 ```
 
 ## クレジット

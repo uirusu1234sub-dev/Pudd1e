@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// poth0le — SwiftUI interface in Apple's design language.
+// Pudd1e — SwiftUI interface in Apple's design language.
 // Liquid Glass is the real system material (iOS 26+): the tab bar,
 // toolbars and search field adopt it automatically, floating controls
 // use .glassEffect() / GlassEffectContainer, and buttons use the

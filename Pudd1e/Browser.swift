@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// poth0le — file browser, apps/cache, wallpaper & icon tools.
+// Pudd1e — file browser, apps/cache, wallpaper & icon tools.
 // Read-only browsing through the hotd0g / worse_query access layer.
 // Settings-style grouped lists; Liquid Glass from the system bars and
 // the .glass / .glassProminent button styles.

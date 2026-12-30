@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// poth0le — parity tools researched against GestaltX, Erosion,
+// Pudd1e — parity tools researched against GestaltX, Erosion,
 // WorkTweaks, Facet, ForceDuo, GoldenNugget Mobile, SideStore,
 // AltLoad, Feather and LiveContainer (all referenced projects keep
 // their own licenses; this file is original code).
 //
-// Honest scope: poth0le itself does not sign IPAs with an Apple ID,
+// Honest scope: Pudd1e itself does not sign IPAs with an Apple ID,
 // pair with the device, call installation_proxy, disable daemons,
 // write PosterBoard collections, or run guest apps in a container.
 // Those need a native signing/pairing stack (AltLoad/SideStore),
@@ -457,7 +457,7 @@ struct PosterPackView: View {
 
 // MARK: - Display refresh information
 
-/// Applies the chosen frame-rate cap to poth0le's own rendering
+/// Applies the chosen frame-rate cap to Pudd1e's own rendering
 /// via a CADisplayLink with a preferred frame-rate range. A cap
 /// that applies to every app is not possible without a jailbreak.
 final class FrameLimiter {

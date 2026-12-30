@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// poth0le — localization. Japanese is the source language; English,
+// Pudd1e — localization. Japanese is the source language; English,
 // Simplified Chinese and Spanish are complete segment tables in
 // L10nTables.swift (generated and mechanically verified: every
 // Japanese UI segment has a translation, no untranslated segments).

@@ -1,7 +1,7 @@
 {
-  "version": "2.11.0",
-  "build": 12,
+  "version": "2.11.1",
+  "build": 13,
   "notes": "変更点をここに書きます。",
-  "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/Pudd1e-2.11.0.ipa",
+  "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/Pudd1e-2.11.1.ipa",
   "releasedAt": "2027-01-05"
 }

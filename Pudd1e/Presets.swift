@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// poth0le — original preset definitions. Public MobileGestalt key mappings
+// Pudd1e — original preset definitions. Public MobileGestalt key mappings
 // cross-checked against MGKeys / Nugget / GestaltX (GPL-3.0).
 import Foundation
 

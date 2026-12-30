@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// poth0le — extra tools: FPS meter, staged diff, health check, appearance.
+// Pudd1e — extra tools: FPS meter, staged diff, health check, appearance.
 // Settings-style grouped lists; Liquid Glass from the system bars and
 // the .glass / .glassProminent button styles.
 import SwiftUI

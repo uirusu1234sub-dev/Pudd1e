@@ -6,7 +6,7 @@
 // launch (throttled) and on demand:
 //
 //   { "version": "2.7.0", "build": 7, "notes": "…",
-//     "ipaURL": "https://…/poth0le-2.6.0.ipa",
+//     "ipaURL": "https://…/Pudd1e-2.6.0.ipa",
 //     "releasedAt": "2027-01-05" }
 //
 // A GitHub Releases "latest" API URL also works: tag_name / body /
@@ -186,7 +186,7 @@ final class UpdateChecker: ObservableObject {
                 }
             }
             let name = url.lastPathComponent.isEmpty
-                ? "poth0le-\(info.version).ipa" : url.lastPathComponent
+                ? "Pudd1e-\(info.version).ipa" : url.lastPathComponent
             let dest = FileManager.default.urls(for: .documentDirectory,
                                                 in: .userDomainMask)[0]
                 .appendingPathComponent(name)
@@ -201,7 +201,7 @@ final class UpdateChecker: ObservableObject {
 }
 
 /// Settings > General > Software Update, faithfully: gear emblem,
-/// "poth0le X.Y.Z" headline, notes, one prominent download button,
+/// "Pudd1e X.Y.Z" headline, notes, one prominent download button,
 /// and the up-to-date state when there is nothing new.
 struct SoftwareUpdateView: View {
     @ObservedObject private var checker = UpdateChecker.shared

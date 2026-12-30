@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// poth0le — tools hub: profiles, history, backups, device, battery,
+// Pudd1e — tools hub: profiles, history, backups, device, battery,
 // daemons catalog, diagnostics. Settings-style grouped lists on the
 // system background; Liquid Glass comes from the system bars and the
 // in-list buttons use bordered styles.
@@ -210,7 +210,7 @@ struct ProfilesView: View {
         for profile in store.profiles {
             guard let data = store.exportData(for: profile) else { continue }
             let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent(profile.name + ".poth0le.json")
+                .appendingPathComponent(profile.name + ".pudd1e.json")
             try? data.write(to: url)
             urls[profile.id] = url
         }
@@ -665,7 +665,7 @@ struct PresetCodeView: View {
 
     private var currentCode: String {
         let on = Presets.all.filter { store.isPresetOn($0) }.map(\.id)
-        let payload = "poth0le1:" + on.joined(separator: ",")
+        let payload = "pudd1e1:" + on.joined(separator: ",")
         return Data(payload.utf8).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
@@ -775,17 +775,19 @@ struct PresetCodeView: View {
             .replacingOccurrences(of: "_", with: "/")
         while text.count % 4 != 0 { text += "=" }
         let payload: String
-        if text.hasPrefix("poth0le1:") {
-            payload = text
+        // Accept codes issued under the former name as well.
+        let prefixes = ["pudd1e1:", "poth0le1:"]
+        if let prefix = prefixes.first(where: { text.hasPrefix($0) }) {
+            payload = String(text.dropFirst(prefix.count))
         } else if let data = Data(base64Encoded: text),
                   let decoded = String(data: data, encoding: .utf8),
-                  decoded.hasPrefix("poth0le1:") {
-            payload = decoded
+                  let prefix = prefixes.first(where: { decoded.hasPrefix($0) }) {
+            payload = String(decoded.dropFirst(prefix.count))
         } else {
             resultText = L("設定コードとして読み取れませんでした。")
             return
         }
-        let ids = Set(payload.dropFirst("poth0le1:".count)
+        let ids = Set(payload
             .split(separator: ",").map(String.init))
         var stagedCount = 0
         for preset in Presets.all {

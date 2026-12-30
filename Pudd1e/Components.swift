@@ -3,7 +3,7 @@
 // (https://github.com/rryam/ErabiKit, MIT License, rryam):
 // SettingsRow / SettingsActionRow / AppVersionRow patterns —
 // icon, title, optional detail, trailing value or chevron.
-// Adapted to poth0le's Japanese UI, Dynamic Type and VoiceOver.
+// Adapted to Pudd1e's Japanese UI, Dynamic Type and VoiceOver.
 import SwiftUI
 
 /// One design system for every screen, so lengths, text positions

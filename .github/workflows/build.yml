@@ -22,15 +22,15 @@ jobs:
         run: xcodegen generate
       - name: Build
         run: |
-          xcodebuild -project poth0le.xcodeproj -target poth0le -configuration Release \
+          xcodebuild -project Pudd1e.xcodeproj -target Pudd1e -configuration Release \
             -sdk iphoneos SYMROOT="$PWD/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
       - name: Package IPA (ad-hoc signed with entitlements)
         run: |
           set -euo pipefail
           stage="$(mktemp -d)"; mkdir -p "$stage/Payload"
-          cp -R build/Release-iphoneos/poth0le.app "$stage/Payload/"
-          app="$stage/Payload/poth0le.app"
+          cp -R build/Release-iphoneos/Pudd1e.app "$stage/Payload/"
+          app="$stage/Payload/Pudd1e.app"
           # Updates must reuse the same App ID: the Bundle ID is fixed
           # across versions and the app ships no app extensions, so
           # signing never consumes extra App IDs. Fail the build if
@@ -46,7 +46,7 @@ jobs:
             exit 1
           fi
           find "$app" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \;
-          codesign -f -s - --entitlements poth0le/poth0le.entitlements "$app"
+          codesign -f -s - --entitlements Pudd1e/Pudd1e.entitlements "$app"
           codesign --verify --strict "$app"
           codesign -d --entitlements - --xml "$app" | grep -A2 application-groups
           version=$(grep -o 'MARKETING_VERSION: "[^"]*"' project.yml | head -1 | cut -d'"' -f2)
