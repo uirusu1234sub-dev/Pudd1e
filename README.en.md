@@ -16,9 +16,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 | Key editor | Search (with Japanese names), edit, add, and remove every CacheExtra key. Favorites, change diffs, and profiles with JSON export/import are supported |
 | Backups | Automatic backup before applying, plus manual backup creation, export, and restore. Writes are verified and change history is recorded |
 | Respring | Restart SpringBoard from within the app. A prompt appears after applying or restoring, and it is also available from Home and Tools |
-| IPA library | Store IPAs from files or URLs and inspect bundle ID, version, extensions, and signing profile. AltStore/SideStore sources can be loaded. Installation is handed off to a dedicated tool via the share sheet or URL scheme |
-| App IDs and signing | Record consumed App IDs and when the next one frees up, see this app's signing expiry with a re-sign reminder, inspect provisioning profiles, and store a pairing file |
-| Tools | Read-only file browser, app list and cache cleaning, device info, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper and icon makers, PosterBoard pack storage and inspection, daemon list and disable-selection export, diagnostics and logs |
+| Tools | Read-only file browser, app list and cache cleaning, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper, PosterBoard pack storage and inspection, daemon disable-selection export, settings codes, and feedback, diagnostics and logs |
 
 ## Requirements
 
@@ -29,11 +27,11 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 
 ## Installation
 
-The latest IPA is published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
+The latest version is 2.10.0 (build 11). The IPA is published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
 
 1. Download the IPA
 2. Sign and install it with SideStore, AltStore, Feather, LiveContainer, or similar. No computer is needed
-3. On first launch, save your current state from Tools > Backups
+3. On first launch, save your current state from the Backups tab
 
 The bundle ID is fixed as `com.poth0le.app` across all versions and the app contains no app extensions, so signing only ever needs this single App ID. Signing with the same Apple ID and installing over the previous version does not consume a new App ID, and app data carries over. Changing the bundle ID in the signing tool, or signing with a different Apple ID, is treated as a different App ID.
 
@@ -42,7 +40,7 @@ The bundle ID is fixed as `com.poth0le.app` across all versions and the app cont
 1. Choose items in Presets or Key Editor. Changes are staged first, not written immediately
 2. Apply from the bar at the bottom. A backup is created automatically before applying
 3. Respring from the prompt after applying. If nothing changes, restart the device
-4. To revert, turn the preset off and apply, or restore from Tools > Backups
+4. To revert, turn the preset off and apply, or restore from the Backups tab
 
 ## Updates
 
@@ -70,7 +68,6 @@ open poth0le.xcodeproj
 ```
 
 ## Credits
-
 
 - MobileGestalt access layer: adapted with reference to [GestaltX](https://github.com/huami1314/GestaltX) (huamidev, GPL-3.0)
 - hotd0g: [lostfnm](https://github.com/lostfnm/hotd0g); worse_query: forcequitOS / Taj C
