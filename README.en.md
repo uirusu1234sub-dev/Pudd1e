@@ -27,7 +27,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 
 ## Installation
 
-The latest version is 2.10.0 (build 11). The IPA is published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
+The latest version is 2.11.0 (build 12). The IPA is published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
 
 1. Download the IPA
 2. Sign and install it with SideStore, AltStore, Feather, LiveContainer, or similar. No computer is needed

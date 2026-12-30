@@ -29,7 +29,7 @@ Liquid Glass は iOS 26 の公式 API によるシステム素材を使い、ラ
 
 ## インストール
 
-最新版は 2.10.0（ビルド 11）です。IPA は [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases) で公開しています。
+最新版は 2.11.0（ビルド 12）です。IPA は [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases) で公開しています。
 
 1. IPA をダウンロードします
 2. SideStore、AltStore、Feather、LiveContainer などで署名してインストールします。PC は不要です
