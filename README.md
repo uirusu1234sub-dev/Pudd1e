@@ -36,7 +36,7 @@ IPA は2種類あります。現行版（iOS 26 以降）は Liquid Glass の公
 
 ## インストール
 
-最新版は 2.13.0（ビルド 15）です。IPA は [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases) で公開しています。
+IPA は [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases) で公開しています。
 
 1. 端末の OS に合う IPA をダウンロードします（iOS 26 以降は現行版、iOS 16〜25 は `-legacy` の旧OS版）
 2. SideStore、AltStore、Feather、LiveContainer などで署名してインストールします。PC は不要です
