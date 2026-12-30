@@ -60,8 +60,8 @@ enum Presets {
                         "6IejgN+1Fmu5/QrZFOIeNw": NSNumber(value: 1)],
                caution: true),
 
-        Preset(id: "packSELife", category: L("パック"), title: L("iPhone SE向けパック"),
-               detail: L("AOD低更新モード＋充電上限＋タップウェイク＋起動音。iPhone SEをより長く快適にお使いいただくための組み合わせです。"),
+        Preset(id: "packSELife", category: L("パック"), title: L("長持ちパック"),
+               detail: L("AOD低更新モード＋充電上限＋タップウェイク＋起動音。電池を長持ちさせ、快適にお使いいただくための組み合わせです。"),
                symbol: "heart.fill",
                values: ["2OOJf1VhaM7NxfRok3HbWQ": NSNumber(value: 1),
                         "j8/Omm6s1lsmTDFsXjsBfA": NSNumber(value: 1),
@@ -150,12 +150,12 @@ enum Presets {
                detail: L("フリップブックのエントリー数を5件にします。受け付けられる範囲はビルドにより異なります。"),
                symbol: "5.circle.fill", values: ["qqrspu7CpuPdZwSDxNY+Fg": NSNumber(value: 5)], caution: true),
         Preset(id: "homeBar2436", category: L("ディスプレイ"), title: L("ホームバー 2436"),
-               detail: L("ArtworkDeviceSubtypeを2436（iPhone X系）にします。SEでもホームバーが出ることがあります。表示に問題がある場合は、オフに戻してください。"),
+               detail: L("ArtworkDeviceSubtypeを2436にします。機種によってはホームバーが表示されることがあります。表示に問題がある場合は、オフに戻してください。"),
                symbol: "minus.rectangle.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2436)]],
                caution: true, merge: true),
         Preset(id: "subtype2556", category: L("ディスプレイ"), title: L("サブタイプ 2556"),
-               detail: L("ArtworkDeviceSubtypeを2556にします。SE 3ではDynamic Islandが丸くならないことが確認されています。"),
+               detail: L("ArtworkDeviceSubtypeを2556にします。機種によってはDynamic Islandが丸くならない場合があります。"),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2556)]],
                caution: true, merge: true),
@@ -242,7 +242,7 @@ extension Preset {
         case "packIslandHomeBar": return L("Dynamic Islandとホームバーを表示")
         case "packCamera": return L("カメラ設定＋HDR写真")
         case "packExperiment": return L("内部機能などの実験用設定")
-        case "aodLowUpdate": return L("iPhone SE向け・更新を最小限に")
+        case "aodLowUpdate": return L("更新を最小限に")
         case "aod": return L("ロック画面を常時点灯")
         case "aodFlipbook": return L("常時表示ウィジェットを有効化")
         case "aodFlipbookCount1": return L("更新が最も少なくなります")

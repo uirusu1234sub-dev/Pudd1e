@@ -125,7 +125,7 @@ struct FPSView: View {
                 .padding(.vertical, 10)
                 .listRowBackground(Color.clear)
             } footer: {
-                Text(L("描画フレームレートの実測です。パネルは60Hz固定。"))
+                Text(L("描画フレームレートの実測です。"))
             }
 
             if meter.history.count > 1 {

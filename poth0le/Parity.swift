@@ -1017,8 +1017,34 @@ struct PosterPackView: View {
 
 // MARK: - Display refresh information
 
+/// Applies the chosen frame-rate cap to poth0le's own rendering
+/// via a CADisplayLink with a preferred frame-rate range. A cap
+/// that applies to every app is not possible without a jailbreak.
+final class FrameLimiter {
+    static let shared = FrameLimiter()
+    private var link: CADisplayLink?
+    private let target = FrameLimiterTarget()
+
+    func apply(_ limit: Int) {
+        link?.invalidate()
+        link = nil
+        guard limit > 0 else { return }
+        let displayLink = CADisplayLink(target: target,
+                                        selector: #selector(FrameLimiterTarget.tick))
+        displayLink.preferredFrameRateRange = CAFrameRateRange(
+            minimum: Float(limit), maximum: Float(limit),
+            preferred: Float(limit))
+        displayLink.add(to: .main, forMode: .common)
+        link = displayLink
+    }
+}
+
+final class FrameLimiterTarget: NSObject {
+    @objc func tick() {}
+}
+
 struct RefreshRateView: View {
-    @State private var limit = 0
+    @State private var limit = UserDefaults.standard.integer(forKey: "poth0le.frameLimit")
 
     var body: some View {
         List {
@@ -1036,7 +1062,7 @@ struct RefreshRateView: View {
                     Text("60 fps").tag(60)
                     Text("120 fps").tag(120)
                 }
-                Text(L("この設定はpoth0leの画面描画だけに効きます。パネル自体のリフレッシュレートはハードウェアで決まっており、液晶機種では60Hz固定で、ソフトウェアでは変更できません。120Hzや可変リフレッシュは対応パネルでのみ有効です。"))
+                Text(L("全てのアプリに共通するリフレッシュレートの制限は、非脱獄ではできません。この設定はpoth0le内の描画上限です。パネル自体のリフレッシュレートはハードウェアで決まっており、ソフトウェアでは変更できません。"))
                     .font(.footnote).foregroundStyle(.secondary)
             } header: {
                 Text(L("描画の制限"))
@@ -1047,11 +1073,9 @@ struct RefreshRateView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("リフレッシュレート"))
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { FrameLimiter.shared.apply(limit) }
         .onChange(of: limit) { _, value in
-            // Preferred frame-rate range for this app's own rendering.
-            if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                _ = scene
-            }
+            FrameLimiter.shared.apply(value)
             UserDefaults.standard.set(value, forKey: "poth0le.frameLimit")
         }
     }

@@ -835,7 +835,7 @@ struct AboutView: View {
                 HStack(spacing: 8) {
                     Text(L("ご利用いただけない機能")).frame(maxWidth: .infinity, alignment: .leading)
                     InfoButton(title: L("ご利用いただけない機能"),
-                               message: L("液晶パネルのリフレッシュレートは変更できません（60Hz固定、LTPO非搭載）。デーモンの無効化と、PosterBoardへの壁紙の直接インストールには対応していません。バッテリーの最大容量とサイクル数も取得できません。"), caution: true)
+                               message: L("パネル自体のリフレッシュレートはハードウェアで決まっており、ソフトウェアでは変更できません。デーモンの無効化と、PosterBoardへの壁紙の直接インストールには対応していません。バッテリーの最大容量とサイクル数も取得できません。"), caution: true)
                 }
             }
 

@@ -3,9 +3,12 @@
 // jump straight to the matching preset / key / screen.
 //
 // Real language models only, no imitation AI:
-//  1. Apple Foundation Models — the on-device LLM behind Apple
+//  1. Built-in SLM (Qwen2.5-1.5B-Instruct via llama.cpp, see
+//     SLM.swift) once its model file is downloaded — free and
+//     fully on-device.
+//  2. Apple Foundation Models — the on-device LLM behind Apple
 //     Intelligence (iOS 26+), fully offline, no key, no account.
-//  2. Optional user-configured remote endpoint (OpenAI-compatible
+//  3. Optional user-configured remote endpoint (OpenAI-compatible
 //     chat completions). Each user sets their own endpoint / model /
 //     key; the key lives in the Keychain and is never embedded in
 //     the app. The guide never connects to anyone's personal
@@ -157,7 +160,26 @@ enum AIEngine {
 
     static func ask(_ question: String, mode: AIMode) async -> AIAnswer {
         let catalog = AICatalog.all
-        // 1. Remote model, if the user configured one and chose it,
+        // 1. Built-in SLM: the free default once downloaded.
+        if mode == .slm || (mode == .auto && SLMModel.isDownloaded) {
+            if SLMModel.isDownloaded {
+                let candidates = preselect(question, catalog: catalog)
+                let shortCatalog = candidates
+                    .map { "\($0.id) | \($0.title) | \($0.detail)" }
+                    .joined(separator: "\n")
+                if let answer = try? await SLMEngine.shared.generate(
+                    system: instructions,
+                    user: L("カタログ:\n\(shortCatalog)\n\nご希望: \(question)")) {
+                    return resolve(answer, catalog: catalog,
+                                   engine: L("内蔵SLM（Qwen2.5-1.5B・端末内）"))
+                }
+            }
+            if mode == .slm {
+                return keywordFallback(question, catalog: catalog,
+                    note: L("内蔵SLMのモデルがまだダウンロードされていないため、キーワード検索でお探ししました。下の「内蔵SLM」からダウンロードできます。"))
+            }
+        }
+        // 2. Remote model, if the user configured one and chose it,
         //    or in auto mode when on-device AI is unavailable.
         if mode == .remote || (mode == .auto && !foundationAvailable && RemoteAI.isConfigured) {
             if let answer = try? await RemoteAI.ask(question, instructions: instructions,
@@ -169,7 +191,7 @@ enum AIEngine {
                                        note: L("リモートAIに接続できなかったため、キーワード検索でお探ししました。"))
             }
         }
-        // 2. On-device Foundation Models LLM.
+        // 3. On-device Foundation Models LLM.
         if foundationAvailable {
             do {
                 let session = LanguageModelSession(instructions: instructions)
@@ -182,9 +204,33 @@ enum AIEngine {
                                        note: L("オンデバイスAIが応答しなかったため、キーワード検索でお探ししました。"))
             }
         }
-        // 3. Honest non-AI fallback.
+        // 4. Honest non-AI fallback.
         return keywordFallback(question, catalog: catalog,
                                note: L("この端末ではオンデバイスAIをご利用いただけないため、キーワード検索でお探ししました（AIではありません）。「ツール」＞「AIに相談」の設定でリモートAIに接続すると、AIによるご案内をご利用いただけます。"))
+    }
+
+    /// Narrows the catalog for the SLM's context window: keyword
+    /// overlap first, then the head of the catalog to fill up.
+    private static func preselect(_ question: String,
+                                  catalog: [AIDestination]) -> [AIDestination] {
+        let terms = question
+            .components(separatedBy: CharacterSet(charactersIn: L(" 　、。・！？!?「」")))
+            .filter { $0.count >= 2 }
+        func score(_ d: AIDestination) -> Int {
+            let haystack = d.title + " " + d.detail + " " + d.keywords
+            return terms.reduce(0) {
+                $0 + (haystack.localizedCaseInsensitiveContains($1) ? 1 : 0)
+            }
+        }
+        let ranked = catalog.sorted { score($0) > score($1) }
+        var picked = Array(ranked.prefix(24))
+        if picked.count < 24 {
+            for d in catalog where !picked.contains(where: { $0.id == d.id }) {
+                picked.append(d)
+                if picked.count >= 24 { break }
+            }
+        }
+        return picked
     }
 
     private static func resolve(_ raw: String, catalog: [AIDestination], engine: String) -> AIAnswer {
@@ -247,10 +293,11 @@ enum AIEngine {
 }
 
 enum AIMode: String, CaseIterable {
-    case auto, onDevice, remote
+    case auto, slm, onDevice, remote
     var label: String {
         switch self {
         case .auto: return L("自動")
+        case .slm: return L("内蔵SLM")
         case .onDevice: return L("オンデバイス")
         case .remote: return L("リモート")
         }
@@ -442,6 +489,13 @@ struct AIGuideView: View {
                         Text(mode.label).tag(mode.rawValue)
                     }
                 }
+                NavigationLink(destination: SLMSettingsView()) {
+                    RowLabel(title: L("内蔵SLM"),
+                             detail: SLMModel.isDownloaded
+                                 ? L("ダウンロード済み・無料で利用できます")
+                                 : L("未ダウンロード・約1.1GB"),
+                             symbol: "cpu", color: .green)
+                }
                 NavigationLink(destination: RemoteAISettingsView()) {
                     RowLabel(title: L("リモートAI"), detail: L("任意・ご自身の接続先"),
                              symbol: "network", color: .blue)
@@ -449,7 +503,7 @@ struct AIGuideView: View {
             } header: {
                 Text(L("AIの利用状況"))
             } footer: {
-                Text(L("オンデバイスAIは通信なし・キー不要です。"))
+                Text(L("内蔵SLMとオンデバイスAIは、通信なし・キー不要で無料です。"))
             }
         }
         .listStyle(.insetGrouped)
@@ -576,6 +630,74 @@ struct RemoteAISettingsView: View {
                 endpoint = ""; model = ""
                 Keychain.delete()
                 savedNote = L("接続先を消しました。")
+            }
+            Button(L("キャンセル"), role: .cancel) {}
+        }
+    }
+}
+
+
+/// Built-in SLM model management: download (with size shown first),
+/// verify, delete. The model is Qwen2.5-1.5B-Instruct Q4_K_M
+/// (Apache-2.0); the runtime is llama.cpp (MIT).
+struct SLMSettingsView: View {
+    @ObservedObject private var downloader = SLMDownloader.shared
+    @State private var confirmingDelete = false
+    @State private var downloaded = SLMModel.isDownloaded
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent(L("モデル"), value: SLMModel.displayName)
+                LabeledContent(L("状態"),
+                               value: downloaded ? L("ダウンロード済み")
+                                                 : L("未ダウンロード"))
+                if downloader.downloading {
+                    ProgressView(value: downloader.progress) {
+                        Text(L("ダウンロード中… \(Int(downloader.progress * 100))%"))
+                    }
+                    Button(L("キャンセル"), role: .cancel) { downloader.cancel() }
+                } else if !downloaded {
+                    Button(L("モデルをダウンロード（約1.1GB）")) {
+                        downloader.start()
+                    }
+                    .primaryAction()
+                }
+                if !downloader.errorText.isEmpty {
+                    Text(downloader.errorText)
+                        .font(.footnote).foregroundStyle(.red)
+                }
+            } header: {
+                Text(L("内蔵SLM"))
+            } footer: {
+                Text(L("端末内だけで動作する小規模言語モデルです。ダウンロード後は通信なし・無料で、AI案内の既定として使われます。Wi-Fiでのダウンロードをおすすめします。"))
+            }
+            if downloaded {
+                Section {
+                    Button(role: .destructive) { confirmingDelete = true } label: {
+                        Label(L("モデルを削除"), systemImage: "trash")
+                    }
+                }
+            }
+            Section {
+                Text(L("モデル：Qwen2.5-1.5B-Instruct（Qwenチーム、Apache License 2.0）。ランタイム：llama.cpp（MIT License）。"))
+                    .font(.footnote).foregroundStyle(.secondary)
+            } header: {
+                Text(L("ライセンス"))
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(L("内蔵SLM"))
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: downloader.downloading) { _, active in
+            if !active { downloaded = SLMModel.isDownloaded }
+        }
+        .confirmationDialog(L("モデルを削除しますか？"),
+                            isPresented: $confirmingDelete,
+                            titleVisibility: .visible) {
+            Button(L("削除"), role: .destructive) {
+                SLMModel.delete()
+                downloaded = false
             }
             Button(L("キャンセル"), role: .cancel) {}
         }
