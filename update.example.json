@@ -1,15 +1,15 @@
 {
-  "version": "2.13.0",
-  "build": 15,
-  "notes": "Dynamic Islandの常時表示オプションを追加しました。iOS 16〜25用の旧OS版IPAも用意しました。",
-  "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/Pudd1e-2.13.0.ipa",
+  "version": "27",
+  "build": 16,
+  "notes": "Dynamic Islandの常時表示オプションと、iOS 16〜25用の旧OS版IPAを追加しました。アイコンの背景を透過し、情報画面に製作者を表示しました。",
+  "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/Pudd1e-27.ipa",
   "variants": {
     "current": {
-      "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/Pudd1e-2.13.0.ipa",
+      "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/Pudd1e-27.ipa",
       "minimumOS": "26.0"
     },
     "legacy": {
-      "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/Pudd1e-2.13.0-legacy.ipa",
+      "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/Pudd1e-27-legacy.ipa",
       "minimumOS": "16.0"
     }
   },
