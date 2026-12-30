@@ -1732,6 +1732,12 @@ struct AboutView: View {
                     Text(L("UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目とタブのアイコンは、AppleのSF Symbols（iOS 27のシステムシンボル）そのものを使用しています。配置の寸法は、sparrowcode/SettingsIconGenerator（MIT）のiOS 27.1設定アプリ実測値を参考にしています。シンボル名の確認には、Nirma/SFSymbol（MIT、SF Symbols 27.3収録）およびRspoon3/SFSymbols（MIT）を参照しました。リスプリングはNeoSpring（neonmodder123の手法、skadz108のSwift実装、rooootdevのプロジェクト）を使用し、Nouvborne/KetamineおよびGestaltXのGPL-3.0実装を適応しています。Dynamic Islandを常に描画する設定のキーは、SamaeおよびNugget（GPL-3.0）のカタログを参照しました。"))
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    Text(CL("Apple Watch文字盤の同期方法は、HermesEnabler（MIT）を参照しました。",
+                            "The Apple Watch face sync method was cross-checked against HermesEnabler (MIT).",
+                            "Apple Watch 表盘同步方法参考了 HermesEnabler（MIT）。",
+                            "El método de sincronización de esferas del Apple Watch se contrastó con HermesEnabler (MIT)."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 SettingsValueRow(title: L("バージョン"),
                                  symbol: "info.circle.fill", color: .gray,

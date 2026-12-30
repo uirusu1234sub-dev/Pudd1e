@@ -72,6 +72,7 @@ enum FeatureTestTarget {
     case candidate(CandidateFeature)
     case more(MoreFeature)
     case workshop(WorkshopFeature)
+    case watchFace(String)
 }
 
 struct FeatureTestItem: Identifiable {
@@ -141,6 +142,14 @@ enum FeatureTestCatalogue {
             item("wallpaper", toolsSection, L("壁紙"),
                  L("内容の確認と壁紙の作成"),
                  "photo.on.rectangle.angled", .cyan, .wallpaper),
+            item("watch.hermes", toolsSection,
+                 CL("エルメス文字盤", "Hermès Watch Faces", "Hermès 表盘", "Esferas Hermès"),
+                 CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
+                 "applewatch", .orange, .watchFace("hermes")),
+            item("watch.faceFile", toolsSection,
+                 CL("文字盤ファイルの取り込み", "Import a Watch Face File", "导入表盘文件", "Importar un archivo de esfera"),
+                 CL(".watchfaceファイルを確認して追加します", "Review and add a .watchface file", "查看并添加 .watchface 文件", "Revisar y añadir un archivo .watchface"),
+                 "square.and.arrow.down.fill", .cyan, .watchFace("faceFile")),
             item("daemons", toolsSection, L("デーモン無効化"),
                  CL("選んで下のボタンで適用", "Choose, then apply below", "选择后点按下方应用", "Elige y aplica abajo"),
                  "gearshape.2.fill", .gray, .daemons),
@@ -636,6 +645,11 @@ struct FeatureTestDetailView: View {
                 RowLabel(title: item.title, detail: item.detail,
                          symbol: item.symbol, color: item.color)
             }
+        case .watchFace(let page):
+            NavigationLink(destination: watchFaceDestination(page)) {
+                RowLabel(title: item.title, detail: item.detail,
+                         symbol: item.symbol, color: item.color)
+            }
         case .home, .presets, .tools, .backups, .about:
             // Covered by .tab above; kept so the switch stays
             // exhaustive if a target is ever split out.
@@ -643,6 +657,17 @@ struct FeatureTestDetailView: View {
                 title: item.title, detail: item.detail,
                 symbol: item.symbol, color: item.color,
                 showChevron: true) { router.openTab(2) }
+        }
+    }
+}
+
+
+extension FeatureTestDetailView {
+    @ViewBuilder
+    func watchFaceDestination(_ page: String) -> some View {
+        switch page {
+        case "faceFile": WatchFaceFileView()
+        default: WatchHermesFacesView()
         }
     }
 }

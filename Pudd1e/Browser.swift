@@ -320,7 +320,7 @@ struct WallpaperView: View {
             } header: {
                 Text(L(".tendies / .batter を調べる"))
             } footer: {
-                Text(L("直接インストールは27.3未対応です。"))
+                Text(CL("直接インストールには対応していません。", "Direct installation is not supported.", "不支持直接安装。", "La instalación directa no es compatible."))
             }
 
             Section {
@@ -439,7 +439,7 @@ struct WallpaperView: View {
             if lines.count > 80 { lines.append(L("…以下省略")); break }
         }
         let hasDescriptor = lines.contains { $0.contains("Descriptor") }
-        lines.append(hasDescriptor ? L("PosterBoard用Descriptorが見つかりました。") : L("Descriptorが見つかりません。PosterBoard用パッケージではない可能性があります。"))
+        lines.append(hasDescriptor ? CL("壁紙用Descriptorが見つかりました。", "Found a wallpaper Descriptor.", "找到了壁纸 Descriptor。", "Se encontró un Descriptor de fondo.") : CL("Descriptorが見つかりません。壁紙用パッケージではない可能性があります。", "No Descriptor found. This may not be a wallpaper package.", "未找到 Descriptor。这可能不是壁纸包。", "No se encontró ningún Descriptor. Puede que no sea un paquete de fondo."))
         return lines
     }
 

@@ -24,6 +24,7 @@ iPhone / iPad 向けの MobileGestalt カスタマイズアプリです。脱獄
 | カスタマイズ | ステータスバー編集、アプリのバッジ編集、Walletカードの絵柄変更、パスコード・ダイヤル画面のテーマ、アイコンテーマとホーム画面レイアウト、隠し設定のトグル集、AirDrop「すべての人」の常時有効化、CarPlay壁紙、今の壁紙の取り出し、アプリの起動画面・効果音の差し替え、構成プロファイル項目とOTAアップデート停止、ショートカットのバナー消しと隠しシステムアプリ、Liquid Glassの調整（反射や無効化、他社アプリへの適用）。変更前に自動でバックアップを作成し、各画面から元に戻せます |
 | その他のツール | アプリデータのバックアップ・移行、証明書が切れる前のアプリデータ退避、起動時広告のキャッシュ封鎖、ファイル編集（plist、SQLite、Hex、ZIPの圧縮と展開）、Wi-Fiファイル共有（PIN認証、10分で自動停止）、ストレージ分析と重複ファイル探し、クラッシュログの確認、システム着信音の取り込み、ボイスメモとSafariブックマークの書き出し、ネットワーク診断、ショートカット連携（Dynamic Islandの種類、プリセット、個別設定、キー編集、プロファイルを、書き換え許可と確認付きで選んで実行） |
 | 工房と監査 | アプリごとの部分リセット、アプリごとの強制言語・地域設定、アプリ内Webデータの監査とサイト単位削除、構成プロファイル工房、代替アイコン（ライトとダークのみ）、ロック画面フットノート文字と表示小物、ロック画面の挙動調整、ホーム画面と通知まわりの小物、メッセージのアーカイブ・検索・書き出し、写真ライブラリの原本監査と書き出し、留守番電話と通話履歴の書き出し、Podcastとミュージックの統計と書き出し、センサー工房。変更前に自動でバックアップを作成し、各画面から元に戻せます。ウィジェット、コントロール、Live ActivityはApp IDが増えるため入れていません |
+| Apple Watch文字盤 | ツールの「作成」に、壁紙の次に並んでいます。「エルメス文字盤」はiPhone側の文字盤保管場所を書き換えて同期でwatchOS 26用のエルメス Faubourg PartyをApple Watchへ追加します（選択すると落ちる報告があるため、ライブラリへ追加だけして選択中の文字盤は保ちます）。「文字盤ファイルの取り込み」は.watchfaceファイルを確認し、共有シートからWatchアプリへ渡す公式の取り込み、または同期キューへの追加ができます。Apple Watchの変更はiPhone側のプリセット、予約、プロファイル、設定コードの共有には混ざらず、バックアップも分けて保存されます。変更前に自動でバックアップを作成し、書き込んだあとに読み戻して確認し、確認できない場合は自動で変更前の状態に戻します。各画面下部から変更前の状態に戻せます |
 | 情報 | バージョン、ライセンス、対応 OS、製作者（プラネット・マンティス）を表示します |
 
 Dynamic Island を常に描画する設定は、何も表示されていないときもDynamic Island自体を描画し続けるためのものです。反映にはリスプリングが必要です。
@@ -104,6 +105,7 @@ open Pudd1e.xcodeproj
 - UI パターン：[GonzaloFuentes28/LiquidGlassCheatsheet](https://github.com/GonzaloFuentes28/LiquidGlassCheatsheet)（MIT）、sk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に公式 API で実装
 - 設定行コンポーネント：[rryam/ErabiKit](https://github.com/rryam/ErabiKit)（MIT）を適応
 - アイコン寸法：sparrowcode/SettingsIconGenerator（MIT）の実測値を参考にし、シンボル名は Nirma/SFSymbol（MIT）と Rspoon3/SFSymbols（MIT）で確認
+- Apple Watch文字盤の同期方法：[HermesEnabler](https://github.com/pookjw/HermesEnabler)（MIT）を参照しました
 - 機能の比較調査：GestaltMoon、GestaltX、Erosion、WorkTweaks、Facet、ForceDuo、GoldenNugget Mobile、SideStore、AltLoad、Feather、LiveContainer を参照しました。各プロジェクトのライセンスとクレジットは各リポジトリをご確認ください
 
 ## ライセンス

@@ -68,9 +68,26 @@ enum L10n {
             resultCache = [:]
         }
         if let cached = resultCache[text] { return cached }
-        var result = text
-        for (source, translated) in cachedPairs where result.contains(source) {
-            result = result.replacingOccurrences(of: source, with: translated)
+        // Single pass over the source text with longest-match wins.
+        // Replacing segment by segment in the result would re-match
+        // characters inside already-translated text (for example a
+        // Chinese translation containing a character that is also a
+        // Japanese segment key) and corrupt it.
+        var result = ""
+        var index = text.startIndex
+        while index < text.endIndex {
+            var matched = false
+            for (source, translated) in cachedPairs
+            where text[index...].hasPrefix(source) {
+                result += translated
+                index = text.index(index, offsetBy: source.count)
+                matched = true
+                break
+            }
+            if !matched {
+                result.append(text[index])
+                index = text.index(after: index)
+            }
         }
         resultCache[text] = result
         return result

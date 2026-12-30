@@ -24,6 +24,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 | Customization | Status bar editing, app badge editing, Wallet card artwork, passcode and dialer themes, icon themes and home screen layout, hidden settings toggles, AirDrop Everyone always on, CarPlay wallpaper, installed wallpaper export, app launch images and sounds, configuration profile items and OTA update blocking, shortcut banner removal and hidden system apps, and Liquid Glass settings (highlights, disabling, and other apps). A backup is created automatically before each change and can be restored from each screen |
 | More Tools | App data backup and transfer, evacuating app data before signing expires, splash ad cache blocking, file editing (plist, SQLite, Hex, ZIP compress and extract), Wi-Fi file sharing (PIN protected, stops automatically after ten minutes), storage analysis and duplicate finding, crash logs, system ringtone import, voice memo and Safari bookmark export, network diagnostics, and Shortcuts (choose the Dynamic Island type, presets, individual settings, key editing and profiles, with writing permission and confirmation) |
 | Workshops and Audit | per-app partial reset, per-app language and region, in-app web data audit and per-site removal, configuration profile workshop, alternate icon (light and dark only), lock screen footnote and display items, lock screen behavior, home screen and notification extras, messages archive, search and export, photo library originals audit and export, voicemail and call history export, podcast and music statistics and export, and sensor workshop. A backup is created automatically before each change and can be restored from each screen. Widgets, controls and Live Activity are not included because they would consume another App ID |
+| Apple Watch Faces | In Tools > Creation, next to Wallpaper. “Hermès Watch Faces” writes to the face store on the iPhone and adds Hermès Faubourg Party for watchOS 26 to Apple Watch by sync; faces are added to the library only and the selected face is kept, because selecting one has been reported to crash. “Import a Watch Face File” reviews a .watchface file and can hand it to the Watch app through the share sheet for the official import, or add it to the sync queue. Apple Watch changes are never mixed into the iPhone presets, staged changes, profiles or settings-code sharing, and Apple Watch backups are stored separately. A backup is created automatically before each change, the write is verified by reading it back, and the previous state is restored automatically if verification fails. The previous state can also be restored from the bottom of each screen |
 | Info | Shows the version, license, supported OS, and creator (Planet Mantis) |
 
 The always-render Dynamic Island setting keeps Dynamic Island itself drawn even when nothing is shown. A respring is needed for it to take effect.
@@ -79,6 +80,7 @@ Feedback also contains Feature Tests. Every feature can be opened and marked (no
 - Pudd1e itself cannot sign with an Apple ID, pair with the device, install directly, or re-sign. Signing and installation require a dedicated tool such as AltLoad, SideStore, Feather, or LiveContainer
 - Daemons cannot be disabled directly. Selections are handed off to tools that use pairing and a dedicated transport
 - There is no guest-app container runtime
+- Maximum battery capacity and cycle count cannot be obtained without a jailbreak
 - MobileGestalt plists, pairing files, and certificates contain device identifiers and secrets. Do not share them externally
 - Use only on devices you own, at your own risk
 
@@ -94,6 +96,7 @@ open Pudd1e.xcodeproj
 
 ## Credits
 
+- Apple Watch face sync method: cross-checked against [HermesEnabler](https://github.com/pookjw/HermesEnabler) (MIT)
 - Creator: Planet Mantis
 - MobileGestalt access layer: adapted with reference to [GestaltX](https://github.com/huami1314/GestaltX) (huamidev, GPL-3.0)
 - hotd0g: [lostfnm](https://github.com/lostfnm/hotd0g); worse_query: forcequitOS / Taj C

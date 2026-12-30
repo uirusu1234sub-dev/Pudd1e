@@ -59,6 +59,16 @@ struct ToolsView: View {
         Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
         Item(route: .wallpaper, section: L("作成"), title: L("壁紙"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認と壁紙の作成"),
              keywords: CL("壁紙 tendies batter 常時表示", "wallpaper tendies batter always-on display", "壁纸 tendies batter 全天候显示", "fondo tendies batter pantalla siempre activa")),
+        Item(route: .hermesFaces, section: L("作成"),
+             title: CL("エルメス文字盤", "Hermès Watch Faces", "Hermès 表盘", "Esferas Hermès"),
+             symbol: "applewatch", color: .orange,
+             detail: CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
+             keywords: CL("Apple Watch エルメス 文字盤 同期 Faubourg Party watchOS 26", "Apple Watch Hermès watch faces sync Faubourg Party watchOS 26", "Apple Watch Hermès 表盘 同步 Faubourg Party watchOS 26", "Apple Watch Hermès esferas sincronización Faubourg Party watchOS 26")),
+        Item(route: .watchFaceFile, section: L("作成"),
+             title: CL("文字盤ファイルの取り込み", "Import a Watch Face File", "导入表盘文件", "Importar un archivo de esfera"),
+             symbol: "square.and.arrow.down.fill", color: .cyan,
+             detail: CL(".watchfaceファイルを確認して追加します", "Review and add a .watchface file", "查看并添加 .watchface 文件", "Revisar y añadir un archivo .watchface"),
+             keywords: CL("Apple Watch 文字盤 watchface ファイル 取り込み 同期 追加", "Apple Watch watch face watchface file import sync add", "Apple Watch 表盘 watchface 文件 导入 同步 添加", "Apple Watch esfera watchface archivo importar sincronización añadir")),
         Item(route: .candidates, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              title: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              symbol: "paintpalette.fill", color: .pink,
@@ -187,6 +197,8 @@ struct ToolsView: View {
                 case .workshops: WorkshopsView()
                 case .splashAds: MoreDetailView(feature: .splashAds)
                 case .ringtones: MoreDetailView(feature: .ringtones)
+                case .hermesFaces: WatchHermesFacesView()
+                case .watchFaceFile: WatchFaceFileView()
                 }
             }
         }
@@ -1077,15 +1089,15 @@ enum FeedbackRelay {
         string: "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/feedback.json")!
 
     static func loadKey() async -> String {
-        if !embeddedAccessKey.isEmpty { return embeddedAccessKey }
         var request = URLRequest(url: configURL)
         request.timeoutInterval = 10
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let key = object["access_key"] as? String
-        else { return "" }
-        return key.trimmingCharacters(in: .whitespaces)
+        else { return embeddedAccessKey }
+        let trimmed = key.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? embeddedAccessKey : trimmed
     }
 
     static func send(key: String, subject: String,
