@@ -28,7 +28,7 @@ IPA は2種類あります。現行版（iOS 26 以降）は Liquid Glass の公
 | `Pudd1e-<バージョン>-legacy.ipa`（旧OS版） | iOS / iPadOS 16.0〜25.x | 同じタブ・項目の並び。適用バーは画面下部に表示 |
 
 - どちらの IPA も Bundle ID は `com.poth0le.app` で共通です。OS を上げて現行版に乗り換えても、同じ Apple ID で署名すれば App ID とアプリ内のデータは引き継がれます
-- 使えない項目は消えずにグレーで表示され、理由が添えられます。たとえば Liquid Glass 低電力は iOS 26 以降、Apple Intelligence 系は iOS 18.1 以降、Dynamic Island 常時表示は iOS 16.1 以降で使えます。アクセス経路も、選択中の経路がその OS で使えない場合は関連する項目がグレーになります（「診断と設定」または設定画面で自動に戻せます）
+- 使えない項目は消えずにグレーで表示され、理由が添えられます。たとえば Liquid Glass 低電力は iOS 26 以降、Apple Intelligence 系は iOS 18.1 以降、Dynamic Island 常時表示は iOS 16.2 以降で使えます。アクセス経路も、選択中の経路がその OS で使えない場合は関連する項目がグレーになります（「診断と設定」または設定画面で自動に戻せます）
 - アクセス経路として選べるのは自動 / hotd0g / worse_query です。bad_query、SparseRestore、BookRestore、MacDirtyCow、KFD は対応 OS の目安とともにグレーで表示されますが、このアプリでは使えません。選んだ経路が使えない場合に、別の経路へ勝手に切り替えることはありません
 - MobileGestalt の読み書きは iOS 27.3 以降の経路に対応しています。利用できる機能は端末と OS により異なります
 - 署名には使用可能な App Group が最低1つ必要です

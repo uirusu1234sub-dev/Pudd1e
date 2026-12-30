@@ -178,10 +178,10 @@ enum Capability {
         switch route {
         case .island:
             // Live Activities (and the widget extension in both
-            // IPAs) need iOS 16.1. On iOS 16.0 the menu stays,
+            // IPAs) need iOS 16.2. Below that the menu stays,
             // greyed, instead of disappearing.
-            if os < OSVersion(16, 1) {
-                return .disabled(L("iOS 16.1以降で使えます。"))
+            if os < OSVersion(16, 2) {
+                return .disabled(L("iOS 16.2以降で使えます。"))
             }
             return .enabled
         case .keys, .files, .apps, .spoof:

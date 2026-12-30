@@ -68,7 +68,7 @@ targets:
   # same product name; only the deployment target and the
   # LEGACY_OS flag differ. The floor is iOS 16.0 because the
   # UI is built on NavigationStack / LabeledContent /
-  # PhotosPicker (all iOS 16); Live Activities need 16.1 and
+  # PhotosPicker (all iOS 16); Live Activities need 16.2 and
   # are greyed out on 16.0 instead of raising the floor.
   # Published as Pudd1e-<version>-legacy.ipa next to the
   # current Pudd1e-<version>.ipa (iOS 26+).
@@ -114,7 +114,7 @@ targets:
     type: app-extension
     platform: iOS
     deploymentTarget:
-      iOS: "16.1"
+      iOS: "16.2"
     sources:
       - path: Pudd1eWidgets
         excludes:
@@ -129,7 +129,7 @@ targets:
         CURRENT_PROJECT_VERSION: "15"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
-        IPHONEOS_DEPLOYMENT_TARGET: "16.1"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.2"
         INFOPLIST_FILE: Pudd1eWidgets/Info.plist
         CODE_SIGN_ENTITLEMENTS: Pudd1eWidgets/Pudd1eWidgets.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES

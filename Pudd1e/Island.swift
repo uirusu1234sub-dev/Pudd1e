@@ -7,7 +7,7 @@
 import ActivityKit
 import SwiftUI
 
-@available(iOS 16.1, *)
+@available(iOS 16.2, *)
 @MainActor
 final class IslandManager: ObservableObject {
     static let shared = IslandManager()
@@ -90,17 +90,17 @@ final class IslandManager: ObservableObject {
     }
 }
 
-/// Same menu in both builds. Live Activities need iOS 16.1,
+/// Same menu in both builds. Live Activities need iOS 16.2,
 /// so on iOS 16.0 this screen explains instead of vanishing;
 /// the Tools row is greyed out there as well.
 struct IslandView: View {
     var body: some View {
-        if #available(iOS 16.1, *) {
+        if #available(iOS 16.2, *) {
             IslandAvailableView()
         } else {
             List {
                 Section {
-                    Text(L("iOS 16.1以降で使えます。"))
+                    Text(L("iOS 16.2以降で使えます。"))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -111,7 +111,7 @@ struct IslandView: View {
     }
 }
 
-@available(iOS 16.1, *)
+@available(iOS 16.2, *)
 struct IslandAvailableView: View {
     @ObservedObject private var manager = IslandManager.shared
     @State private var enabled = IslandManager.shared.isEnabled

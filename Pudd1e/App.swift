@@ -242,7 +242,7 @@ struct ContentView: View {
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
         .onAppear { store.loadExtras(); if !store.loaded { store.load() } }
         .task {
-            if #available(iOS 16.1, *) { IslandManager.shared.renewIfNeeded() }
+            if #available(iOS 16.2, *) { IslandManager.shared.renewIfNeeded() }
             await UpdateChecker.shared.checkOnLaunch()
         }
         .alert(store.respringPromptTitle ?? store.alertTitle,

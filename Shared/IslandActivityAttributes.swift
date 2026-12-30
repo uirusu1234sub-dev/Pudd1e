@@ -4,7 +4,7 @@
 import ActivityKit
 import Foundation
 
-@available(iOS 16.1, *)
+@available(iOS 16.2, *)
 struct IslandAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         /// 0 = elapsed time, 1 = time remaining, 2 = simple mark.
