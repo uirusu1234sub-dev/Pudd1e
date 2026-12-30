@@ -148,20 +148,20 @@ enum WorkshopFeature: String, CaseIterable, Identifiable {
     var noticeText: String {
         switch noticeKind {
         case .restore:
-            return CL("変更する前に自動でバックアップを作成し、この画面から元に戻せます。",
-                      "A backup is created automatically before each change and can be restored from this screen.",
-                      "每次更改前都会自动创建备份，并可在此画面恢复。",
-                      "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde esta pantalla.")
+            return CL("変更する前に自動でバックアップを作成し、この画面から元に戻せます。実機確認はまだのため、効かない場合があります。",
+                      "A backup is created automatically before each change and can be restored from this screen. This has not yet been confirmed on a real device, so it may not work.",
+                      "每次更改前都会自动创建备份，并可在此画面恢复。尚未在真机上确认，因此可能无效。",
+                      "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde esta pantalla. Aún no se ha confirmado en un dispositivo real, por lo que puede no surtir efecto.")
         case .readOnly:
-            return CL("読み取り専用です。対象のデータは変更しません。書き出したファイルはこのアプリ内に残ります。",
-                      "Read-only. The target data is never changed. Exported files remain inside this app.",
-                      "只读。不会更改目标数据。导出的文件会保留在本应用内。",
-                      "Solo lectura. Los datos de destino nunca se cambian. Los archivos exportados quedan dentro de esta app.")
+            return CL("読み取り専用です。対象のデータは変更しません。書き出したファイルはこのアプリ内に残ります。実機確認はまだのため、読めない場合があります。",
+                      "Read-only. The target data is never changed. Exported files remain inside this app. This has not yet been confirmed on a real device, so it may not be readable.",
+                      "只读。不会更改目标数据。导出的文件会保留在本应用内。尚未在真机上确认，因此可能无法读取。",
+                      "Solo lectura. Los datos de destino nunca se cambian. Los archivos exportados quedan dentro de esta app. Aún no se ha confirmado en un dispositivo real, por lo que puede no poder leerse.")
         case .localOnly:
-            return CL("この画面の操作はPudd1e内と書き出したファイルだけに反映され、バックアップからの復元はありません。",
-                      "This screen only affects Pudd1e itself and files it exports; there is no restore from a backup.",
-                      "此画面的操作仅影响 Pudd1e 本身与导出的文件，没有从备份恢复的功能。",
-                      "Esta pantalla solo afecta a Pudd1e y a los archivos que exporta; no hay restauración desde una copia.")
+            return CL("この画面の操作はPudd1e内と書き出したファイルだけに反映され、バックアップからの復元はありません。実機確認はまだのため、効かない場合があります。",
+                      "This screen only affects Pudd1e itself and files it exports; there is no restore from a backup. This has not yet been confirmed on a real device, so it may not work.",
+                      "此画面的操作仅影响 Pudd1e 本身与导出的文件，没有从备份恢复的功能。尚未在真机上确认，因此可能无效。",
+                      "Esta pantalla solo afecta a Pudd1e y a los archivos que exporta; no hay restauración desde una copia. Aún no se ha confirmado en un dispositivo real, por lo que puede no surtir efecto.")
         }
     }
 
@@ -473,10 +473,10 @@ enum WorkshopSQLite {
             (path as NSString).lastPathComponent)
         guard let data = try MoreFiles.read(store: store, path: path) else {
             throw MoreFiles.error(
-                "対象のデータベースが見つかりませんでした。",
-                "The database was not found.",
-                "找不到目标数据库。",
-                "No se encontró la base de datos.")
+                "対象のデータベースが見つかりませんでした。実機で読めるか確認が必要です。",
+                "The database was not found. Confirmation on a real device is needed to know whether it can be read.",
+                "找不到目标数据库。需要在真机上确认是否可读取。",
+                "No se encontró la base de datos. Hace falta confirmarlo en un dispositivo real para saber si puede leerse.")
         }
         try data.write(to: local, options: .atomic)
         for suffix in ["-wal", "-shm"] {
@@ -492,10 +492,10 @@ enum WorkshopSQLite {
               let db else {
             if let db { sqlite3_close(db) }
             throw MoreFiles.error(
-                "データベースを開けませんでした。",
-                "The database could not be opened.",
-                "无法打开数据库。",
-                "No se pudo abrir la base de datos.")
+                "データベースを開けませんでした。実機で読めるか確認が必要です。",
+                "The database could not be opened. Confirmation on a real device is needed to know whether it can be read.",
+                "无法打开数据库。需要在真机上确认是否可读取。",
+                "No se pudo abrir la base de datos. Hace falta confirmarlo en un dispositivo real para saber si puede leerse.")
         }
         return db
     }
@@ -856,10 +856,10 @@ struct WorkshopWebDataView: View {
                     }
                 }
             } footer: {
-                Text(CL("Cookieの値は表示しません。削除はサイト単位ではなくファイル単位です。そのサイト名を含むファイルごと消えるため、同じファイルにある他のサイトのデータも一緒に消えます。保存場所はiOSの版で変わることがあります。削除前に自動でバックアップを作成します。",
-                        "Cookie values are never shown. Removal works per file, not per site: whole files containing the site name are removed, so other sites' data in the same file goes with them. Storage locations can change between iOS versions. A backup is created before removal.",
-                        "不会显示 Cookie 值。删除按文件进行，而非按站点：包含该站点名的整个文件都会被删除，同一文件中其他站点的数据也会一并消失。存储位置可能随 iOS 版本变化。删除前会自动创建备份。",
-                        "Nunca se muestran los valores de las cookies. El borrado es por archivo, no por sitio: se borran archivos enteros que contienen el nombre, así que los datos de otros sitios en el mismo archivo también desaparecen. Las ubicaciones pueden cambiar entre versiones de iOS. Se crea una copia antes de borrar."))
+                Text(CL("Cookieの値は表示しません。削除はサイト単位ではなくファイル単位です。そのサイト名を含むファイルごと消えるため、同じファイルにある他のサイトのデータも一緒に消えます。保存場所はiOSの版で変わることがあるため、実機確認が必要です。削除前に自動でバックアップを作成します。",
+                        "Cookie values are never shown. Removal works per file, not per site: whole files containing the site name are removed, so other sites' data in the same file goes with them. Storage locations can change between iOS versions, so confirmation on a real device is needed. A backup is created before removal.",
+                        "不会显示 Cookie 值。删除按文件进行，而非按站点：包含该站点名的整个文件都会被删除，同一文件中其他站点的数据也会一并消失。存储位置可能随 iOS 版本变化，因此需要在真机上确认。删除前会自动创建备份。",
+                        "Nunca se muestran los valores de las cookies. El borrado es por archivo, no por sitio: se borran archivos enteros que contienen el nombre, así que los datos de otros sitios en el mismo archivo también desaparecen. Las ubicaciones pueden cambiar entre versiones de iOS, por lo que hace falta confirmarlo en un dispositivo real. Se crea una copia antes de borrar."))
             }
             WorkshopRestoreSection(runner: runner, feature: .webData) {
                 success in
@@ -1025,10 +1025,10 @@ struct WorkshopWebDataView: View {
                 }
             }
             guard !targets.isEmpty else {
-                return (CL("対象のファイルが見つかりませんでした。",
-                           "No matching files were found.",
-                           "找不到匹配的文件。",
-                           "No se encontraron archivos coincidentes."), nil)
+                return (CL("対象のファイルが見つかりませんでした。実機で読めるか確認が必要です。",
+                           "No matching files were found. Confirmation on a real device is needed to know whether they can be read.",
+                           "找不到匹配的文件。需要在真机上确认是否可读取。",
+                           "No se encontraron archivos coincidentes. Hace falta confirmarlo en un dispositivo real para saber si pueden leerse."), nil)
             }
             _ = try MoreFiles.backup(
                 store: store, feature: "workshop-webData", paths: targets)
@@ -1532,10 +1532,10 @@ struct WorkshopPlistToggleView: View {
                         disabled: locked || runner.busy || !loaded)
                 }
             } footer: {
-                Text(CL("トグルを選んで、下の「適用する」を押してください。反映にはリスプリングや再起動が必要な場合があります。項目をオフに戻して適用すると元に戻ります。",
-                        "Choose switches, then tap Apply below. A respring or restart may be needed. Turning an item back off and applying restores it.",
-                        "请选择开关，然后点按下方“应用”。可能需要注销或重启才能生效。将项目关回去并应用即可恢复。",
-                        "Elige interruptores y toca Aplicar abajo. Puede hacer falta un respring o reinicio. Al apagar un elemento y aplicar, se restaura."))
+                Text(CL("トグルを選んで、下の「適用する」を押してください。反映にはリスプリングや再起動が必要な場合があります。効かない項目はオフに戻して適用してください。項目をオフに戻して適用すると元に戻ります。",
+                        "Choose switches, then tap Apply below. A respring or restart may be needed. Turn items that do not work back off and apply. Turning an item back off and applying restores it.",
+                        "请选择开关，然后点按下方“应用”。可能需要注销或重启才能生效。请将无效的项目关回去并应用。将项目关回去并应用即可恢复。",
+                        "Elige interruptores y toca Aplicar abajo. Puede hacer falta un respring o reinicio. Apaga los elementos que no surtan efecto y aplica. Al apagar un elemento y aplicar, se restaura."))
             }
             WorkshopRestoreSection(runner: runner, feature: feature) {
                 success in
@@ -2182,10 +2182,10 @@ struct WorkshopMessagesView: View {
                              "搜索词（可选）", "Texto de búsqueda (opcional)"),
                           text: $query)
             } footer: {
-                Text(CL("読み取り専用です。データベースのコピーを開くため、元のメッセージは変更しません。最近削除した項目の一覧も、表がある場合だけ含めます。",
-                        "Read-only. A copy of the database is opened, so the original messages are never changed. Recently Deleted is included only when its table exists.",
-                        "只读。打开的是数据库副本，不会更改原信息。最近删除项目仅在表存在时包含。",
-                        "Solo lectura. Se abre una copia, así que los mensajes originales no cambian. Eliminados recientes solo si existe su tabla."))
+                Text(CL("読み取り専用です。データベースのコピーを開くため、元のメッセージは変更しません。最近削除した項目の一覧も、表がある場合だけ含めます。実機で読めるか確認が必要です。",
+                        "Read-only. A copy of the database is opened, so the original messages are never changed. Recently Deleted is included only when its table exists. Confirmation on a real device is needed to know whether it can be read.",
+                        "只读。打开的是数据库副本，不会更改原信息。最近删除项目仅在表存在时包含。需要在真机上确认是否可读取。",
+                        "Solo lectura. Se abre una copia, así que los mensajes originales no cambian. Eliminados recientes solo si existe su tabla. Hace falta confirmarlo en un dispositivo real para saber si puede leerse."))
             }
             WorkshopResultSection(runner: runner, feature: .messages)
         }
@@ -2444,10 +2444,10 @@ struct WorkshopCallsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } footer: {
-                Text(CL("読み取り専用です。キャリアにより留守番電話ファイルが端末に残らない場合があります。",
-                        "Read-only. Depending on the carrier, voicemail files may not remain on the device.",
-                        "只读。视运营商而定，语音信箱文件可能不留在设备上。",
-                        "Solo lectura. Según el operador, el buzón de voz puede no quedar en el dispositivo."))
+                Text(CL("読み取り専用です。キャリアにより留守番電話ファイルが端末に残らない場合があります。実機で読めるか確認が必要です。",
+                        "Read-only. Depending on the carrier, voicemail files may not remain on the device. Confirmation on a real device is needed to know whether it can be read.",
+                        "只读。视运营商而定，语音信箱文件可能不留在设备上。需要在真机上确认是否可读取。",
+                        "Solo lectura. Según el operador, el buzón de voz puede no quedar en el dispositivo. Hace falta confirmarlo en un dispositivo real para saber si puede leerse."))
             }
             WorkshopResultSection(runner: runner, feature: .callsVoicemail)
         }

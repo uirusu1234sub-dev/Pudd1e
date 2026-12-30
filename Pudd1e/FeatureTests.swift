@@ -138,8 +138,8 @@ enum FeatureTestCatalogue {
             item("apps", toolsSection, L("アプリとキャッシュ"),
                  L("キャッシュ整理"),
                  "app.badge.fill", .indigo, .apps),
-            item("wallpaper", toolsSection, L("壁紙とPosterBoard"),
-                 L("内容の確認、作成、保管、引き渡し"),
+            item("wallpaper", toolsSection, L("壁紙"),
+                 L("内容の確認と壁紙の作成"),
                  "photo.on.rectangle.angled", .cyan, .wallpaper),
             item("daemons", toolsSection, L("デーモン無効化"),
                  CL("選んで下のボタンで適用", "Choose, then apply below", "选择后点按下方应用", "Elige y aplica abajo"),
@@ -563,7 +563,7 @@ struct FeatureTestDetailView: View {
                          symbol: item.symbol, color: item.color)
             }
         case .wallpaper:
-            NavigationLink(destination: WallpaperHubView()) {
+            NavigationLink(destination: WallpaperView()) {
                 RowLabel(title: item.title, detail: item.detail,
                          symbol: item.symbol, color: item.color)
             }

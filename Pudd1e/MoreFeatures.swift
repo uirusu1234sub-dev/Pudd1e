@@ -483,10 +483,10 @@ final class MoreRunner: ObservableObject {
 
 struct MoreNotice: View {
     var body: some View {
-        Text(CL("変更する前に自動でバックアップを作成し、この画面から元に戻せます。",
-                "A backup is created automatically before each change and can be restored from this screen.",
-                "每次更改前都会自动创建备份，并可在此画面恢复。",
-                "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde esta pantalla."))
+        Text(CL("変更する前に自動でバックアップを作成し、この画面から元に戻せます。実機確認はまだのため、効かない場合があります。",
+                "A backup is created automatically before each change and can be restored from this screen. This has not yet been confirmed on a real device, so it may not work.",
+                "每次更改前都会自动创建备份，并可在此画面恢复。尚未在真机上确认，因此可能无效。",
+                "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde esta pantalla. Aún no se ha confirmado en un dispositivo real, por lo que puede no surtir efecto."))
             .font(.footnote).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -700,10 +700,10 @@ struct MoreFeaturesView: View {
                                              color: feature.color)
                                     InfoButton(title: feature.title,
                                                message: feature.detail + "\n\n"
-                                                + CL("変更する前に自動でバックアップを作成し、各画面から元に戻せます。",
-                                                     "A backup is created automatically before each change and can be restored from each screen.",
-                                                     "每次更改前都会自动创建备份，并可在各画面恢复。",
-                                                     "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde cada pantalla."),
+                                                + CL("変更する前に自動でバックアップを作成し、各画面から元に戻せます。実機確認はまだのため、効かない場合があります。",
+                                                     "A backup is created automatically before each change and can be restored from each screen. This has not yet been confirmed on a real device, so it may not work.",
+                                                     "每次更改前都会自动创建备份，并可在各画面恢复。尚未在真机上确认，因此可能无效。",
+                                                     "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde cada pantalla. Aún no se ha confirmado en un dispositivo real, por lo que puede no surtir efecto."),
                                                caution: feature.dangerous)
                                 }
                             }
@@ -1618,10 +1618,10 @@ struct MoreSplashAdsView: View {
             } header: {
                 Text(CL("封鎖", "Block", "封锁", "Bloquear"))
             } footer: {
-                Text(CL("封鎖する前に中身を自動でバックアップし、フォルダを書き込み不可にします。対象は主に一部のアプリです。",
-                        "Contents are backed up automatically first, then the folders are made read-only. This mainly affects some apps.",
-                        "封锁前会自动备份内容，再将文件夹设为只读。主要对部分应用有效。",
-                        "Primero se copia el contenido y luego las carpetas quedan de solo lectura. Solo afecta a algunas apps."))
+                Text(CL("封鎖する前に中身を自動でバックアップし、フォルダを書き込み不可にします。対象は主に一部のアプリのため、効かない場合があります。",
+                        "Contents are backed up automatically first, then the folders are made read-only. This mainly affects some apps, so it may not work in other cases.",
+                        "封锁前会自动备份内容，再将文件夹设为只读。由于主要针对部分应用，其他情况下可能无效。",
+                        "Primero se copia el contenido y luego las carpetas quedan de solo lectura. Afecta sobre todo a algunas apps, por lo que puede no surtir efecto en otros casos."))
             }
             MoreRestoreSection(runner: runner, feature: .splashAds,
                                disabled: locked)

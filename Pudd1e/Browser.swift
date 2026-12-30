@@ -293,7 +293,7 @@ struct AppsView: View {
     }
 }
 
-// MARK: - Wallpaper / PosterBoard
+// MARK: - Wallpaper
 
 struct WallpaperView: View {
     @EnvironmentObject var store: Store
@@ -349,13 +349,6 @@ struct WallpaperView: View {
                 Text(L("暗い壁紙画像を書き出します。"))
             }
 
-            Section {
-                NavigationLink(destination: DirectoryView(
-                    path: "/private/var/mobile/Containers/Data/Application", title: L("アプリ領域"))) {
-                    RowLabel(title: L("PosterBoard等のアプリ領域を見る"),
-                             symbol: "folder.fill", color: .blue)
-                }
-            }
         }
         .listStyle(.insetGrouped)
         .navigationTitle(L("壁紙"))
@@ -452,30 +445,3 @@ struct WallpaperView: View {
 
 }
 
-/// One entrance for wallpaper and PosterBoard: package checking and
-/// wallpaper making, plus PosterBoard pack storage and hand-off.
-struct WallpaperHubView: View {
-    var body: some View {
-        List {
-            Section {
-                NavigationLink {
-                    WallpaperView()
-                } label: {
-                    RowLabel(title: L("壁紙"),
-                             detail: L("内容の確認と壁紙の作成"),
-                             symbol: "photo.on.rectangle.angled", color: .cyan)
-                }
-                NavigationLink {
-                    PosterPackView()
-                } label: {
-                    RowLabel(title: "PosterBoard",
-                             detail: L("保管、確認、引き渡し"),
-                             symbol: "photo.stack.fill", color: .pink)
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(L("壁紙とPosterBoard"))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}

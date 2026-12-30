@@ -541,10 +541,10 @@ struct CandidateNotice: View {
     let feature: CandidateFeature
     var body: some View {
         VStack(alignment: .leading, spacing: DS.textSpacing) {
-            Text(CL("変更する前に自動でバックアップを作成し、この画面から元に戻せます。",
-                    "A backup is created automatically before each change and can be restored from this screen.",
-                    "每次更改前都会自动创建备份，并可在此画面恢复。",
-                    "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde esta pantalla."))
+            Text(CL("変更する前に自動でバックアップを作成し、この画面から元に戻せます。実機確認はまだのため、効かない場合があります。",
+                    "A backup is created automatically before each change and can be restored from this screen. This has not yet been confirmed on a real device, so it may not work.",
+                    "每次更改前都会自动创建备份，并可在此画面恢复。尚未在真机上确认，因此可能无效。",
+                    "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde esta pantalla. Aún no se ha confirmado en un dispositivo real, por lo que puede no surtir efecto."))
                 .font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(CL("機能の候補とファイルの場所はGestaltMoonとFacet（いずれもGPL-3.0）を参照しました。",
@@ -844,27 +844,27 @@ struct CandidateHeaderSection: View {
                          symbol: feature.symbol, color: feature.color)
                 InfoButton(title: feature.title,
                            message: what + "\n\n" + (feature == .installedWallpaper
-                            ? CL("壁紙自体は変更しないため、バックアップは作成しません。",
-                                 "The wallpaper itself is not changed, so no backup is created.",
-                                 "不会更改壁纸本身，因此不创建备份。",
-                                 "El fondo no se cambia, así que no se crea ninguna copia.")
-                            : CL("変更する前に自動でバックアップを作成し、この画面の「変更前の状態に戻す」から元に戻せます。",
-                                 "A backup is created automatically before each change and can be restored with “Restore the Previous State” on this screen.",
-                                 "每次更改前都会自动创建备份，并可通过此画面的“恢复更改前的状态”恢复。",
-                                 "Se crea una copia automáticamente antes de cada cambio y se puede restaurar con «Restaurar el estado anterior» en esta pantalla.")),
+                            ? CL("壁紙自体は変更しないため、バックアップは作成しません。実機確認はまだのため、読めない場合があります。",
+                                 "The wallpaper itself is not changed, so no backup is created. This has not yet been confirmed on a real device, so it may not be readable.",
+                                 "不会更改壁纸本身，因此不创建备份。尚未在真机上确认，因此可能无法读取。",
+                                 "El fondo no se cambia, así que no se crea ninguna copia. Aún no se ha confirmado en un dispositivo real, por lo que puede no poder leerse.")
+                            : CL("変更する前に自動でバックアップを作成し、この画面の「変更前の状態に戻す」から元に戻せます。実機確認はまだのため、効かない場合があります。",
+                                 "A backup is created automatically before each change and can be restored with “Restore the Previous State” on this screen. This has not yet been confirmed on a real device, so it may not work.",
+                                 "每次更改前都会自动创建备份，并可通过此画面的“恢复更改前的状态”恢复。尚未在真机上确认，因此可能无效。",
+                                 "Se crea una copia automáticamente antes de cada cambio y se puede restaurar con «Restaurar el estado anterior» en esta pantalla. Aún no se ha confirmado en un dispositivo real, por lo que puede no surtir efecto.")),
                            caution: feature.dangerous)
             }
             Text(what)
                 .fixedSize(horizontal: false, vertical: true)
             Text(feature == .installedWallpaper
-                 ? CL("壁紙自体は変更しません。保存したファイルは共有ボタンから送れます。",
-                      "The wallpaper itself is not changed. Send the saved file with the share button.",
-                      "不会更改壁纸本身。保存的文件可通过分享按钮发送。",
-                      "El fondo no se cambia. Envía el archivo guardado con el botón de compartir.")
-                 : CL("変更する前に自動でバックアップを作成します。元に戻すときは、この画面下部の「変更前の状態に戻す」を使ってください。",
-                      "A backup is created automatically before each change. To undo, use “Restore the Previous State” at the bottom of this screen.",
-                      "每次更改前都会自动创建备份。需要撤销时，请使用此画面底部的“恢复更改前的状态”。",
-                      "Se crea una copia automáticamente antes de cada cambio. Para deshacerlo, usa «Restaurar el estado anterior» al final de esta pantalla."))
+                 ? CL("壁紙自体は変更しません。保存したファイルは共有ボタンから送れます。実機確認はまだのため、読めない場合があります。",
+                      "The wallpaper itself is not changed. Send the saved file with the share button. This has not yet been confirmed on a real device, so it may not be readable.",
+                      "不会更改壁纸本身。保存的文件可通过分享按钮发送。尚未在真机上确认，因此可能无法读取。",
+                      "El fondo no se cambia. Envía el archivo guardado con el botón de compartir. Aún no se ha confirmado en un dispositivo real, por lo que puede no poder leerse.")
+                 : CL("変更する前に自動でバックアップを作成します。元に戻すときは、この画面下部の「変更前の状態に戻す」を使ってください。実機確認はまだのため、効かない場合があります。",
+                      "A backup is created automatically before each change. To undo, use “Restore the Previous State” at the bottom of this screen. This has not yet been confirmed on a real device, so it may not work.",
+                      "每次更改前都会自动创建备份。需要撤销时，请使用此画面底部的“恢复更改前的状态”。尚未在真机上确认，因此可能无效。",
+                      "Se crea una copia automáticamente antes de cada cambio. Para deshacerlo, usa «Restaurar el estado anterior» al final de esta pantalla. Aún no se ha confirmado en un dispositivo real, por lo que puede no surtir efecto."))
                 .font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if feature.dangerous {
@@ -1124,10 +1124,10 @@ struct CandidatesView: View {
                                              color: feature.color)
                                     InfoButton(title: feature.title,
                                                message: feature.detail + "\n\n"
-                                                + CL("変更する前に自動でバックアップを作成し、各画面から元に戻せます。",
-                                                     "A backup is created automatically before each change and can be restored from each screen.",
-                                                     "每次更改前都会自动创建备份，并可在各画面恢复。",
-                                                     "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde cada pantalla."),
+                                                + CL("変更する前に自動でバックアップを作成し、各画面から元に戻せます。実機確認はまだのため、効かない場合があります。",
+                                                     "A backup is created automatically before each change and can be restored from each screen. This has not yet been confirmed on a real device, so it may not work.",
+                                                     "每次更改前都会自动创建备份，并可在各画面恢复。尚未在真机上确认，因此可能无效。",
+                                                     "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde cada pantalla. Aún no se ha confirmado en un dispositivo real, por lo que puede no surtir efecto."),
                                                caution: feature.dangerous)
                                 }
                             }
@@ -3481,10 +3481,10 @@ struct LiquidGlassCandidateView: View {
             Item(key: "SBDisableSpecularEverywhere",
                  title: CL("縁の反射を消す", "Remove Rim Highlights",
                            "去除边缘反光", "Quitar reflejos del borde"),
-                 detail: CL("Dockやフォルダなどの明るい縁を弱めます",
-                            "Weakens bright rims on the Dock, folders and more",
-                            "减弱程序坞、文件夹等的明亮边缘",
-                            "Debilita los bordes brillantes del Dock y las carpetas"),
+                 detail: CL("Dockやフォルダなどの明るい縁を弱めます。効かないという報告もあります。",
+                            "Weakens bright rims on the Dock, folders and more. There are also reports that it does not work.",
+                            "减弱程序坞、文件夹等的明亮边缘。也有报告称其无效。",
+                            "Debilita los bordes brillantes del Dock y las carpetas. También hay informes de que no surte efecto."),
                  symbol: "drop.fill"),
             Item(key: "com.apple.SwiftUI.DisableSolarium",
                  title: CL("Liquid Glassを全体で無効化",
@@ -3584,10 +3584,10 @@ struct LiquidGlassCandidateView: View {
             } header: {
                 Text(CL("性能表示", "Performance", "性能", "Rendimiento"))
             } footer: {
-                Text(CL("トグルを選んで、下の「適用する」を押してください。反映にはリスプリングや対象のアプリの開き直しが必要な場合があります。表示が崩れたらオフに戻して適用するか、下の「変更前の状態に戻す」を使ってください。",
-                        "Choose switches, then tap Apply below. A respring or reopening the target app may be needed. If the layout breaks, turn the switch off and apply again, or use “Restore the Previous State” below.",
-                        "请选择开关，然后点按下方“应用”。可能需要注销或重新打开目标应用才能生效。若显示异常，请关闭开关并再次应用，或使用下方的“恢复更改前的状态”。",
-                        "Elige interruptores y toca Aplicar abajo. Puede hacer falta un respring o reabrir la app de destino. Si el diseño se rompe, desactiva el interruptor y aplica de nuevo, o usa «Restaurar el estado anterior» abajo."))
+                Text(CL("トグルを選んで、下の「適用する」を押してください。反映にはリスプリングや対象のアプリの開き直しが必要な場合があります。効かない場合や表示が崩れた場合は、オフに戻して適用するか、下の「変更前の状態に戻す」を使ってください。",
+                        "Choose switches, then tap Apply below. A respring or reopening the target app may be needed. If it does not work or the layout breaks, turn the switch off and apply again, or use “Restore the Previous State” below.",
+                        "请选择开关，然后点按下方“应用”。可能需要注销或重新打开目标应用才能生效。若无效或显示异常，请关闭开关并再次应用，或使用下方的“恢复更改前的状态”。",
+                        "Elige interruptores y toca Aplicar abajo. Puede hacer falta un respring o reabrir la app de destino. Si no surte efecto o el diseño se rompe, desactiva el interruptor y aplica de nuevo, o usa «Restaurar el estado anterior» abajo."))
             }
             CandidateRestoreSection(runner: runner,
                                     feature: .liquidGlassApps)

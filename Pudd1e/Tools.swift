@@ -57,8 +57,8 @@ struct ToolsView: View {
         Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue, detail: L("読み取り専用"),
              keywords: CL("Library Media Containers フォルダ", "Library Media Containers folders", "Library Media Containers 文件夹", "Library Media Containers carpetas")),
         Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
-        Item(route: .wallpaper, section: L("作成"), title: L("壁紙とPosterBoard"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認、作成、保管、引き渡し"),
-             keywords: CL("壁紙 PosterBoard tendies batter 常時表示", "wallpaper PosterBoard tendies batter always-on display", "壁纸 PosterBoard tendies batter 全天候显示", "fondo PosterBoard tendies batter pantalla siempre activa")),
+        Item(route: .wallpaper, section: L("作成"), title: L("壁紙"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認と壁紙の作成"),
+             keywords: CL("壁紙 tendies batter 常時表示", "wallpaper tendies batter always-on display", "壁纸 tendies batter 全天候显示", "fondo tendies batter pantalla siempre activa")),
         Item(route: .candidates, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              title: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              symbol: "paintpalette.fill", color: .pink,
@@ -176,7 +176,7 @@ struct ToolsView: View {
                 case .apps: AppsView()
                 case .backups: BackupsView(showsSettingsButton: false)
                 case .history: HistoryView()
-                case .wallpaper: WallpaperHubView()
+                case .wallpaper: WallpaperView()
                 case .diagnostics: DiagnosticsView()
                 case .appearance: AppearanceView()
                 case .log: LogView()
