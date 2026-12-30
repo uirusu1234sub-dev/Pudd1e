@@ -663,7 +663,18 @@ struct PresetsView: View {
                 ContentUnavailableView.search(text: query)
                     .listRowBackground(Color.clear)
             }
-            ForEach(Presets.categories, id: \.self) { category in
+            // Packs live one level down: the first screen only
+            // shows the entry, the pack list itself is inside.
+            if !shown(L("パック")).isEmpty {
+                Section {
+                    NavigationLink(destination: PackPresetsView()) {
+                        RowLabel(title: L("パック"),
+                                 detail: L("まとめて切り替える設定"),
+                                 symbol: "shippingbox.fill", color: .indigo)
+                    }
+                }
+            }
+            ForEach(Presets.categories.filter { $0 != L("パック") }, id: \.self) { category in
                 if !shown(category).isEmpty {
                     Section(category) {
                         ForEach(shown(category).filter { $0.group == nil }) { preset in
@@ -701,6 +712,38 @@ struct PresetsView: View {
         } message: {
             Text(L("予約として積まれます。適用するまでは変わりません。"))
         }
+    }
+}
+
+/// All packs, one level below the presets screen. Same rows,
+/// same on/off and staging flow as before.
+struct PackPresetsView: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    private var packs: [Preset] {
+        let query = router.presetQuery
+        return Presets.all.filter {
+            $0.category == L("パック") &&
+            (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
+             || $0.subtitle.localizedCaseInsensitiveContains(query)
+             || $0.detail.localizedCaseInsensitiveContains(query))
+        }
+    }
+    var body: some View {
+        List {
+            if packs.isEmpty {
+                ContentUnavailableView.search(text: router.presetQuery)
+                    .listRowBackground(Color.clear)
+            }
+            Section {
+                ForEach(packs) { preset in
+                    PresetRow(preset: preset)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(L("パック"))
+        .refreshable { await store.loadAndWait() }
     }
 }
 
