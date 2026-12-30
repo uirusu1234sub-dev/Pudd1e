@@ -242,7 +242,6 @@ struct ContentView: View {
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
         .onAppear { store.loadExtras(); if !store.loaded { store.load() } }
         .task {
-            if #available(iOS 16.2, *) { IslandManager.shared.renewIfNeeded() }
             await UpdateChecker.shared.checkOnLaunch()
         }
         .alert(store.respringPromptTitle ?? store.alertTitle,
@@ -1161,58 +1160,11 @@ struct LogView: View {
 struct AboutView: View {
     @ObservedObject private var updates = UpdateChecker.shared
     @EnvironmentObject var store: Store
-    // Display-only overrides for the info rows below. Empty means
-    // the original value. The real version (and update detection,
-    // which reads the bundle) is never affected by these.
-    @AppStorage("poth0le.about.versionDisplay") private var versionDisplay = ""
-    @AppStorage("poth0le.about.licenseDisplay") private var licenseDisplay = ""
-    @AppStorage("poth0le.about.supportDisplay") private var supportDisplay = ""
-    @State private var editingField: AboutField?
-    @State private var draft = ""
-
-    private enum AboutField: String, Identifiable {
-        case version, license, support
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .version: return L("バージョン")
-            case .license: return L("ライセンス")
-            case .support: return L("対応")
-            }
-        }
-    }
 
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
         let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
         return "\(v) (\(b))"
-    }
-    private func shown(_ custom: String, default fallback: String) -> String {
-        let trimmed = custom.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? fallback : trimmed
-    }
-    private func beginEditing(_ field: AboutField) {
-        switch field {
-        case .version: draft = versionDisplay
-        case .license: draft = licenseDisplay
-        case .support: draft = supportDisplay
-        }
-        editingField = field
-    }
-    private func saveEditing() {
-        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch editingField {
-        case .version: versionDisplay = value
-        case .license: licenseDisplay = value
-        case .support: supportDisplay = value
-        case nil: break
-        }
-        editingField = nil
-    }
-    private var versionDetail: String? {
-        let custom = versionDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !custom.isEmpty, custom != version else { return nil }
-        return L("実際のバージョン") + " " + version
     }
     var body: some View {
         List {
@@ -1261,27 +1213,17 @@ struct AboutView: View {
             Section {
                 VStack(alignment: .leading, spacing: DS.textSpacing) {
                     Text(L("クレジット"))
-                    Text(L("UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目とタブのアイコンは、AppleのSF Symbols（iOS 27のシステムシンボル）そのものを使用しています。配置の寸法は、sparrowcode/SettingsIconGenerator（MIT）のiOS 27.1設定アプリ実測値を参考にしています。シンボル名の確認には、Nirma/SFSymbol（MIT、SF Symbols 27.3収録）およびRspoon3/SFSymbols（MIT）を参照しました。リスプリングはNeoSpring（neonmodder123の手法、skadz108のSwift実装、rooootdevのプロジェクト）を使用し、Nouvborne/KetamineおよびGestaltXのGPL-3.0実装を適応しています。"))
+                    Text(L("UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目とタブのアイコンは、AppleのSF Symbols（iOS 27のシステムシンボル）そのものを使用しています。配置の寸法は、sparrowcode/SettingsIconGenerator（MIT）のiOS 27.1設定アプリ実測値を参考にしています。シンボル名の確認には、Nirma/SFSymbol（MIT、SF Symbols 27.3収録）およびRspoon3/SFSymbols（MIT）を参照しました。リスプリングはNeoSpring（neonmodder123の手法、skadz108のSwift実装、rooootdevのプロジェクト）を使用し、Nouvborne/KetamineおよびGestaltXのGPL-3.0実装を適応しています。Dynamic Islandを常に描画する設定のキーは、SamaeおよびNugget（GPL-3.0）のカタログを参照しました。"))
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button { beginEditing(.version) } label: {
-                    SettingsValueRow(title: L("バージョン"), detail: versionDetail,
-                                     symbol: "info.circle.fill", color: .gray,
-                                     value: shown(versionDisplay, default: version))
-                }
-                .buttonStyle(.plain)
-                Button { beginEditing(.license) } label: {
-                    SettingsValueRow(title: L("ライセンス"), symbol: "doc.text.fill", color: .gray,
-                                     value: shown(licenseDisplay, default: "GNU GPL v3"))
-                }
-                .buttonStyle(.plain)
-                Button { beginEditing(.support) } label: {
-                    SettingsValueRow(title: L("対応"), symbol: "iphone", color: .gray,
-                                     value: shown(supportDisplay,
-                                                  default: AppVariant.thisBuild.supportedRangeText))
-                }
-                .buttonStyle(.plain)
+                SettingsValueRow(title: L("バージョン"),
+                                 symbol: "info.circle.fill", color: .gray,
+                                 value: version)
+                SettingsValueRow(title: L("ライセンス"), symbol: "doc.text.fill", color: .gray,
+                                 value: "GNU GPL v3")
+                SettingsValueRow(title: L("対応"), symbol: "iphone", color: .gray,
+                                 value: AppVariant.thisBuild.supportedRangeText)
                 SettingsValueRow(title: L("製作者"), symbol: "person.fill", color: .gray,
                                  value: L("プラネット・マンティス"))
                 SettingsValueRow(title: L("このIPA"), symbol: "shippingbox.fill", color: .gray,
@@ -1293,15 +1235,5 @@ struct AboutView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("情報"))
         .tabRootSettingsButton()
-        .alert(editingField?.title ?? "", isPresented: Binding(
-            get: { editingField != nil },
-            set: { if !$0 { editingField = nil } }
-        )) {
-            TextField(editingField?.title ?? "", text: $draft)
-            Button(L("保存")) { saveEditing() }
-            Button(L("キャンセル"), role: .cancel) { editingField = nil }
-        } message: {
-            Text(L("空欄にすると元の表示に戻ります。"))
-        }
     }
 }

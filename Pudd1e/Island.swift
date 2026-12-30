@@ -1,163 +1,188 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Dynamic Island always-rendering option, backed by a Live
-// Activity. The system renders the timer in the island, so it
-// stays visible and keeps updating while the app is suspended.
-// A Live Activity runs for at most eight hours; opening Pudd1e
-// again renews it automatically while the option is on.
-import ActivityKit
+// Dynamic Island always-rendering option, Samae-style: this is
+// not a Live Activity and shows no timer. It writes the private
+// SpringBoard preference SBAlwaysRenderSystemApertureFillOnGPU
+// (catalogued by Samae / Nugget, GPL-3.0) into the global
+// preferences domain, so the system aperture fill — the black
+// pill of the Dynamic Island itself — keeps being drawn even
+// when nothing is being shown in it. Turning it off removes
+// the key again. A respring is needed for SpringBoard to
+// re-read it. The island still only exists where the Dynamic
+// Island capability and a suitable artwork subtype make iOS
+// draw one; this switch does not create the hardware cutout.
+import Darwin
+import Foundation
 import SwiftUI
 
-@available(iOS 16.2, *)
-@MainActor
-final class IslandManager: ObservableObject {
-    static let shared = IslandManager()
-    @Published private(set) var isRunning = false
-    @Published var statusText = ""
+enum IslandRender {
+    static let key = "SBAlwaysRenderSystemApertureFillOnGPU"
+    /// Opposite switch from the same catalogue; removed when
+    /// always-render is turned on so the two cannot fight.
+    static let neverKey = "SBNeverRenderSystemApertureFillOnGPU"
+    static let directory = "/private/var/mobile/Library"
+    static let path = "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist"
 
-    var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: "poth0le.islandAlways") }
-        set { UserDefaults.standard.set(newValue, forKey: "poth0le.islandAlways") }
-    }
-    var mode: Int {
-        get { UserDefaults.standard.integer(forKey: "poth0le.islandMode") }
-        set { UserDefaults.standard.set(newValue, forKey: "poth0le.islandMode") }
-    }
-
-    private var activities: [Activity<IslandAttributes>] {
-        Activity<IslandAttributes>.activities
-    }
-
-    func refresh() {
-        isRunning = activities.contains { $0.activityState == .active }
+    /// Forces cfprefsd to flush and reload the global domain so
+    /// the on-disk edit is not clobbered by its cache, the same
+    /// approach Samae's PlistStore uses.
+    private typealias FlushFn = @convention(c) (CFString, CFString) -> Void
+    private static let flushFn: FlushFn? = {
+        guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2),
+                              "_CFPreferencesFlushCachesForIdentifier")
+        else { return nil }
+        return unsafeBitCast(sym, to: FlushFn.self)
+    }()
+    private static func flush() {
+        flushFn?(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser)
     }
 
-    /// Called on launch: if the option is on and no Live Activity
-    /// is active (for example after the eight-hour limit), start
-    /// a fresh one so the island keeps rendering.
-    func renewIfNeeded() {
-        refresh()
-        if isEnabled && !isRunning {
-            start()
+    private static func readDictionary() -> [String: Any] {
+        flush()
+        guard let data = FileManager.default.contents(atPath: path),
+              let obj = try? PropertyListSerialization.propertyList(
+                  from: data, options: [], format: nil),
+              let dict = obj as? [String: Any] else { return [:] }
+        return dict
+    }
+
+    /// Current on-disk state. Throws when the access layer
+    /// cannot reach the preferences directory.
+    static func isOn(store: Store) throws -> Bool {
+        try store.withAccessPath(directory) {
+            (readDictionary()[key] as? NSNumber)?.boolValue ?? false
         }
     }
 
-    func setEnabled(_ enabled: Bool) {
-        isEnabled = enabled
-        if enabled {
-            start()
-        } else {
-            stop()
-        }
-    }
-
-    func start() {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            statusText = L("Live Activityが許可されていません。設定でPudd1eのLive Activityをオンにしてください。")
-            refresh()
-            return
-        }
-        Task {
-            for activity in activities where activity.activityState == .active {
-                await activity.end(nil, dismissalPolicy: .immediate)
+    /// Writes (on) or removes (off) the key, then verifies by
+    /// re-reading the file.
+    static func set(_ on: Bool, store: Store) throws {
+        try store.withAccessPath(directory) {
+            flush()
+            var dict = readDictionary()
+            if on {
+                dict[key] = NSNumber(value: true)
+                dict.removeValue(forKey: neverKey)
+            } else {
+                dict.removeValue(forKey: key)
             }
-            let now = Date()
-            // Eight hours is the system limit for a Live Activity
-            // in the Dynamic Island.
-            let ends = now.addingTimeInterval(8 * 60 * 60)
-            let state = IslandAttributes.ContentState(
-                mode: mode, startedAt: now, endsAt: ends)
-            do {
-                _ = try Activity.request(
-                    attributes: IslandAttributes(title: "Pudd1e"),
-                    content: ActivityContent(state: state, staleDate: ends),
-                    pushType: nil)
-                statusText = L("Dynamic Islandに表示しています。")
-            } catch {
-                statusText = L("開始できませんでした。") + " " + error.localizedDescription
+            guard PropertyListSerialization.propertyList(dict, isValidFor: .binary) else {
+                throw NSError(domain: "Pudd1e", code: -10, userInfo: [
+                    NSLocalizedDescriptionKey: L("編集後の内容が正しいplistにならなかったため、書き込んでいません。")])
             }
-            refresh()
-        }
-    }
-
-    func stop() {
-        Task {
-            for activity in activities {
-                await activity.end(nil, dismissalPolicy: .immediate)
+            let data = try PropertyListSerialization.data(
+                fromPropertyList: dict, format: .binary, options: 0)
+            try data.write(to: URL(fileURLWithPath: path))
+            flush()
+            let check = (readDictionary()[key] as? NSNumber)?.boolValue ?? false
+            guard check == on else {
+                throw NSError(domain: "Pudd1e", code: -11, userInfo: [
+                    NSLocalizedDescriptionKey: L("書き込み後の確認ができませんでした。")])
             }
-            statusText = L("停止しました。")
-            refresh()
         }
     }
 }
 
-/// Same menu in both builds. Live Activities need iOS 16.2,
-/// so on iOS 16.0 this screen explains instead of vanishing;
-/// the Tools row is greyed out there as well.
 struct IslandView: View {
-    var body: some View {
-        if #available(iOS 16.2, *) {
-            IslandAvailableView()
-        } else {
-            List {
-                Section {
-                    Text(L("iOS 16.2以降で使えます。"))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle(L("Dynamic Island常時表示"))
-            .navigationBarTitleDisplayMode(.inline)
-        }
-    }
-}
+    @EnvironmentObject var store: Store
+    @State private var enabled = false
+    @State private var loaded = false
+    @State private var busy = false
+    @State private var statusText = ""
 
-@available(iOS 16.2, *)
-struct IslandAvailableView: View {
-    @ObservedObject private var manager = IslandManager.shared
-    @State private var enabled = IslandManager.shared.isEnabled
-    @State private var mode = IslandManager.shared.mode
+    private var islandCapabilityOn: Bool {
+        (store.extra["YlEtTtHlNesRBMal1CqRaA"] as? NSNumber)?.boolValue ?? false
+    }
 
     var body: some View {
         List {
             Section {
                 HStack(spacing: DS.rowSpacing) {
                     RowIcon(symbol: "capsule.fill", color: .cyan)
-                    Text(L("Dynamic Islandを常時表示"))
+                    Text(L("Dynamic Islandを常に描画"))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .layoutPriority(1)
-                    Toggle(L("Dynamic Islandを常時表示"), isOn: $enabled)
+                    Toggle(L("Dynamic Islandを常に描画"), isOn: $enabled)
                         .labelsHidden().fixedSize()
-                        .accessibilityLabel(L("Dynamic Islandを常時表示"))
+                        .accessibilityLabel(L("Dynamic Islandを常に描画"))
+                        .disabled(!loaded || busy)
                         .onChange(of: enabled) { value in
-                            manager.setEnabled(value)
+                            guard loaded, !busy else { return }
+                            apply(value)
                         }
                 }
-                Picker(L("表示内容"), selection: $mode) {
-                    Text(L("経過時間")).tag(0)
-                    Text(L("残り時間")).tag(1)
-                    Text(L("シンプル")).tag(2)
-                }
-                .onChange(of: mode) { value in
-                    manager.mode = value
-                    if enabled { manager.start() }
-                }
                 LabeledContent(L("状態"),
-                               value: manager.isRunning ? L("表示中") : L("停止中"))
-                if !manager.statusText.isEmpty {
-                    Text(manager.statusText)
+                               value: !loaded ? L("確認中")
+                                   : enabled ? L("オン") : L("オフ"))
+                if !statusText.isEmpty {
+                    Text(statusText)
                         .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } footer: {
-                Text(L("Live Activityを使ってDynamic Islandに表示し続けます。タイマーはシステムが描画するため、アプリを閉じても更新されます。Live Activityは最長8時間で、Pudd1eを開くと自動で更新されます。署名の際、ウィジェット拡張の分としてApp IDをもう1つ使います。LiveContainer内では拡張機能が動かないため表示されません。"))
+                Text(L("何も表示されていないときも、Dynamic Island自体を描画し続けます。タイマーなどを表示するものではありません。オンにすると設定が書き込まれ、オフにすると元に戻ります。反映にはリスプリングが必要です。"))
+            }
+
+            Section {
+                LabeledContent(L("Dynamic Island機能"),
+                               value: islandCapabilityOn ? L("有効") : L("無効"))
+                RespringActionRow()
+            } header: {
+                Text(L("反映"))
+            } footer: {
+                Text(L("島そのものは、Dynamic Island機能とサブタイプの設定で描画される範囲に限られます。機能が無効な場合は、プリセットで有効にして適用してから、この設定をオンにしてください。形が四角い、または消えてしまう場合は、サブタイプの設定もご確認ください。"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L("Dynamic Island常時表示"))
+        .navigationTitle(L("Dynamic Islandを常に描画"))
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            enabled = manager.isEnabled
-            mode = manager.mode
-            manager.refresh()
+        .onAppear { refresh() }
+    }
+
+    private func refresh() {
+        guard !busy else { return }
+        busy = true
+        Task.detached(priority: .userInitiated) {
+            do {
+                let on = try IslandRender.isOn(store: store)
+                await MainActor.run {
+                    enabled = on
+                    loaded = true
+                    busy = false
+                }
+            } catch {
+                await MainActor.run {
+                    loaded = false
+                    busy = false
+                    statusText = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func apply(_ on: Bool) {
+        busy = true
+        statusText = ""
+        Task.detached(priority: .userInitiated) {
+            do {
+                try IslandRender.set(on, store: store)
+                await MainActor.run {
+                    busy = false
+                    statusText = on
+                        ? L("オンにしました。リスプリングすると反映されます。")
+                        : L("オフにしました。リスプリングすると元に戻ります。")
+                    store.appendLog(on
+                        ? L("Dynamic Islandを常に描画：オン")
+                        : L("Dynamic Islandを常に描画：オフ"))
+                    store.recordHistory(
+                        title: L("Dynamic Islandを常に描画"),
+                        detail: on ? L("オン") : L("オフ"))
+                }
+            } catch {
+                await MainActor.run {
+                    busy = false
+                    enabled = !on
+                    statusText = error.localizedDescription
+                }
+            }
         }
     }
 }

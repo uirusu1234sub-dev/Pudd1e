@@ -11,9 +11,9 @@ and availability differ.
 | --- | --- | --- |
 | File | `Pudd1e-<version>.ipa` | `Pudd1e-<version>-legacy.ipa` |
 | OS | iOS / iPadOS 26.0+ | iOS / iPadOS 16.0-25.x |
-| Target | `Pudd1e` + `Pudd1eWidgets` | `Pudd1eLegacy` + `Pudd1eWidgetsLegacy` |
+| Target | `Pudd1e` | `Pudd1eLegacy` |
 | Flag | — | `LEGACY_OS` |
-| Bundle IDs | `com.poth0le.app`, `com.poth0le.app.widgets` | same |
+| Bundle ID | `com.poth0le.app` | same |
 | Tab bar | Liquid Glass capsule, minimize on scroll, bottom accessory apply bar | System tab bar of the OS, apply bar in the bottom safe area |
 | Row icons | Liquid Glass plates | Flat system-colour plates, same size/radius |
 | Empty states | `ContentUnavailableView` | Same layout, hand-built (API is iOS 17+) |
@@ -21,9 +21,8 @@ and availability differ.
 
 The legacy floor is iOS 16.0 because the UI is built on
 NavigationStack, LabeledContent, PhotosPicker, ShareLink and
-presentation detents (all iOS 16). Live Activities need
-iOS 16.2, so Dynamic Island always-on is greyed out on
-iOS 16.0 instead of raising the floor. SF Symbols newer than
+presentation detents (all iOS 16). No app extension is
+included, so one App ID is enough. SF Symbols newer than
 the running OS fall back to a close older glyph
 (`compatSymbol` in Capability.swift) instead of blank plates.
 
@@ -35,7 +34,7 @@ work here stays in place, greyed out, with a short reason
 
 - OS floors: Liquid Glass low power (iOS 26+), Apple
   Intelligence items (iOS 18.1+), Camera Control (iOS 18+),
-  Action Button (iOS 17+), Dynamic Island always-on (iOS 16.2+).
+  Action Button (iOS 17+).
 - Selected access route: if the selected route cannot run on
   this OS (worse_query on iOS 27.3+, or a catalogue-only route
   stored by another build), access-dependent menus (key
@@ -84,7 +83,7 @@ order so no installed app can detect a version whose IPA is
 not downloadable yet:
 
 1. Push the source, then build both targets (workflow does
-   this and verifies Bundle IDs and MinimumOSVersion 26.0 /
+   this and verifies the Bundle ID and MinimumOSVersion 26.0 /
    16.0). Rebuild rather than reusing earlier confirmation
    IPAs if the code changed after they were built. Confirm
    both IPAs are the same version and build. The test IPA

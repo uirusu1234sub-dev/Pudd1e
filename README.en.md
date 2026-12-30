@@ -16,7 +16,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 | Key editor | Search (with Japanese names), edit, add, and remove every CacheExtra key. Favorites, change diffs, and profiles with JSON export/import are supported |
 | Backups | Automatic backup before applying, plus manual backup creation, export, and restore. Writes are verified and change history is recorded |
 | Respring | Restart SpringBoard from within the app. A prompt appears after applying or restoring, and it is also available from Home and Tools |
-| Tools | Read-only file browser, app list and cache cleaning, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper, PosterBoard pack storage and inspection, daemon disable-selection export, settings codes carried by the arrangement of blue particles (save, load, and camera capture), Dynamic Island always-on display (Live Activity), and feedback, diagnostics and logs |
+| Tools | Read-only file browser, app list and cache cleaning, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper, PosterBoard pack storage and inspection, daemon disable-selection export, settings codes carried by the arrangement of blue particles (save, load, and camera capture), always-render Dynamic Island, and feedback, diagnostics and logs |
 
 ## Requirements
 
@@ -26,7 +26,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 | `Pudd1e-<version>-legacy.ipa` (legacy) | iOS / iPadOS 16.0-25.x | Same tabs and item order; the apply bar sits at the bottom of the screen |
 
 - Both IPAs share the bundle ID `com.poth0le.app`. Moving to the current build after an OS upgrade reuses the same App ID and app data when signed with the same Apple ID
-- Items that cannot work here stay visible, greyed out with the reason. For example, Liquid Glass low power needs iOS 26 or later, Apple Intelligence items need iOS 18.1 or later, and Dynamic Island always-on needs iOS 16.2 or later. If the selected access route cannot run on this OS, the related items grey out as well (switch back to Auto in Diagnostics or Settings)
+- Items that cannot work here stay visible, greyed out with the reason. For example, Liquid Glass low power needs iOS 26 or later, Apple Intelligence items need iOS 18.1 or later, If the selected access route cannot run on this OS, the related items grey out as well (switch back to Auto in Diagnostics or Settings)
 - Selectable access routes are Auto / hotd0g / worse_query. bad_query, SparseRestore, BookRestore, MacDirtyCow, and KFD are listed greyed out with their documented OS ranges, but this app cannot use them. If a selected route is unavailable, the app never silently substitutes another route
 - MobileGestalt read/write supports the iOS 27.3+ route. Available features depend on the device and OS
 - Signing requires at least one usable App Group
@@ -40,12 +40,7 @@ The IPAs are published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev
 2. Sign and install it with siboot, SideStore, AltStore, or similar. No computer is needed
 3. On first launch, save your current state from the Backups tab
 
-The Dynamic Island widget extension is included. To install with the extension kept, use one of these:
-
-- **siboot**: run `siboot update` in a-Shell to get the latest version, then pick the IPA on the Install tab. The latest version rewrites the extension's ID to match the app when signing. Older versions can stop with a "does not match required prefix" error
-- **SideStore / AltStore**: after picking the IPA, choose "Keep App Extensions (Use Main Profile)" when asked about extensions. "Remove App Extensions" installs the app, but Dynamic Island always-on will not work
-
-Inside LiveContainer the extension does not run, so Dynamic Island always-on is not shown there. The bundle ID is fixed as `com.poth0le.app` across all versions and both IPAs. Signing with the same Apple ID and installing over the previous version does not consume a new App ID, and app data carries over. Changing the bundle ID in the signing tool, or signing with a different Apple ID, is treated as a different App ID.
+No app extension is included, so one App ID is enough. The bundle ID is fixed as `com.poth0le.app` across all versions and both IPAs. Signing with the same Apple ID and installing over the previous version does not consume a new App ID, and app data carries over. Changing the bundle ID in the signing tool, or signing with a different Apple ID, is treated as a different App ID.
 
 ## Usage
 

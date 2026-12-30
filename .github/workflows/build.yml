@@ -44,8 +44,8 @@ jobs:
             stage="$(mktemp -d)"; mkdir -p "$stage/Payload"
             cp -R "$1/Release-iphoneos/Pudd1e.app" "$stage/Payload/"
             app="$stage/Payload/Pudd1e.app"
-            # Updates must reuse the same App IDs in both IPAs:
-            # both Bundle IDs are fixed across versions and
+            # Updates must reuse the same App ID in both IPAs:
+            # the Bundle ID is fixed across versions and
             # variants. Fail if either changes.
             bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
             if [ "$bundle_id" != "com.poth0le.app" ]; then
@@ -57,19 +57,16 @@ jobs:
               echo "Unexpected MinimumOSVersion: $min_os (expected $3 for $2)" >&2
               exit 1
             fi
-            appex="$app/PlugIns/Pudd1eWidgets.appex"
-            if [ ! -d "$appex" ]; then
-              echo "Widget extension missing in $2" >&2; exit 1
-            fi
-            widget_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$appex/Info.plist")
-            if [ "$widget_id" != "com.poth0le.app.widgets" ]; then
-              echo "Unexpected widget Bundle ID: $widget_id" >&2; exit 1
+            # No app extensions: one App ID is enough, and
+            # signing tools that rename the bundle ID cannot
+            # break an extension prefix match.
+            if [ -d "$app/PlugIns" ]; then
+              echo "Unexpected app extension in $2" >&2; exit 1
             fi
             if find "$app" -name 'Watch' | grep -q .; then
               echo "Watch app found" >&2; exit 1
             fi
             find "$app" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \;
-            codesign -f -s - --entitlements Pudd1eWidgets/Pudd1eWidgets.entitlements "$appex"
             codesign -f -s - --entitlements Pudd1e/Pudd1e.entitlements "$app"
             codesign --verify --strict "$app"
             codesign -d --entitlements - --xml "$app" | grep -A2 application-groups

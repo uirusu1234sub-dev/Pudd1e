@@ -3,9 +3,9 @@
 // which menus are usable on this OS with the selected route.
 //
 // Two IPAs share this code base:
-//   current  iOS 26+   real Liquid Glass, widget extension
+//   current  iOS 26+   real Liquid Glass
 //   legacy   iOS 16-25 same tabs / order / wording, system
-//                      materials of the older OS, widget extension
+//                      materials of the older OS
 // Menus that cannot work here stay visible but greyed out, with
 // a short reason, so the layout never changes between builds —
 // only availability does. Routes that are not implemented in
@@ -176,15 +176,7 @@ enum Capability {
                          os: OSVersion = .current,
                          selectedRoute: Int) -> Gate {
         switch route {
-        case .island:
-            // Live Activities (and the widget extension in both
-            // IPAs) need iOS 16.2. Below that the menu stays,
-            // greyed, instead of disappearing.
-            if os < OSVersion(16, 2) {
-                return .disabled(L("iOS 16.2以降で使えます。"))
-            }
-            return .enabled
-        case .keys, .files, .apps, .spoof:
+        case .island, .keys, .files, .apps, .spoof:
             // These read or write through the access layer, so a
             // route that cannot run on this OS greys them out.
             // Diagnostics stays enabled so the route can be fixed.

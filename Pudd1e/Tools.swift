@@ -42,7 +42,7 @@ struct ToolsView: View {
         Item(route: .daemonPlan, section: L("管理"), title: L("デーモン無効化"), symbol: "gearshape.2.fill", color: .gray, detail: L("選択を書き出し")),
         Item(route: .poster, section: L("作成"), title: "PosterBoard", symbol: "photo.stack.fill", color: .pink, detail: L("保管、確認、引き渡し")),
         Item(route: .refresh, section: L("端末"), title: L("リフレッシュレート"), symbol: "gauge.with.dots.needle.33percent", color: .teal, detail: L("画面の上限と描画制限")),
-        Item(route: .island, section: L("端末"), title: L("Dynamic Island常時表示"), symbol: "capsule.fill", color: .cyan, detail: L("Live Activityで表示し続ける")),
+        Item(route: .island, section: L("端末"), title: L("Dynamic Islandを常に描画"), symbol: "capsule.fill", color: .cyan, detail: L("何も出ていないときも島を描画")),
         Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名")),
     ]
     private let sections = [L("閲覧"), L("管理"), L("端末"), L("作成"), L("その他")]

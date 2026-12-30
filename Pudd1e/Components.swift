@@ -57,10 +57,11 @@ struct SettingsValueRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
             Text(value).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.tail)
                 .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
         }
         .accessibilityElement(children: .combine)
     }
