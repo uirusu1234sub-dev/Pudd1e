@@ -241,7 +241,10 @@ final class Store: ObservableObject {
     }
 
     func toggleKey(_ key: String) {
-        guard canToggleKey(key) else { return }
+        // Individual settings are locked until dangerous Gestalt
+        // editing is enabled in Settings.
+        guard UserDefaults.standard.bool(forKey: "poth0le.allowDangerousKeys"),
+              canToggleKey(key) else { return }
         let current = effectiveValue(for: key)
         if let number = current as? NSNumber {
             let isBool = CFGetTypeID(number) == CFBooleanGetTypeID()

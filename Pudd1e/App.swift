@@ -413,7 +413,7 @@ struct SettingsSheet: View {
                 } header: {
                     Text(L("安全"))
                 } footer: {
-                    Text(L("端末識別子などの危険なキーを、個別設定で切り替えられるようにします。通常はオフのままにしてください。"))
+                    Text(L("個別設定を編集できるようにします。端末識別子などの危険なキーも切り替えられるようになるため、通常はオフのままにしてください。"))
                 }
                 Section {
                     NavigationLink(destination: AppearanceView()) {
@@ -632,6 +632,7 @@ struct PresetRow: View {
 /// when the screen opens.
 struct IndividualSettingsView: View {
     @EnvironmentObject var store: Store
+    @AppStorage("poth0le.allowDangerousKeys") private var allowDangerousKeys = false
     @State private var query = ""
 
     private var allKeys: [String] {
@@ -666,6 +667,17 @@ struct IndividualSettingsView: View {
 
     var body: some View {
         List {
+            if !allowDangerousKeys {
+                Section {
+                    HStack(spacing: DS.rowSpacing) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                        Text(L("危険なGestalt編集が有効化されていません。設定で「危険なGestaltキーの編集を有効化」をオンにするまで、個別設定は編集できません。"))
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
             Section {
                 Text(L("現在のGestaltを読み取って、各項目のオン・オフを表示しています。切り替えは予約として積まれ、適用するまでは変わりません。"))
                     .font(.footnote).foregroundStyle(.secondary)
@@ -708,10 +720,10 @@ struct IndividualSettingsView: View {
                     .font(.system(.caption2, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
-                if Store.identityKeys.contains(key) {
-                    Text(L("端末識別子のため切り替えできません。"))
-                        .font(.footnote).foregroundStyle(.orange)
-                } else if !store.canToggleKey(key) {
+                if Store.identityKeys.contains(key) && allowDangerousKeys {
+                    Text(L("端末識別子です。切り替えると端末の識別に影響することがあります。"))
+                        .font(.footnote).foregroundStyle(.red)
+                } else if allowDangerousKeys && !store.canToggleKey(key) {
                     Text(L("この値の種類はトグルでは切り替えられません。「キー編集」で変更できます。"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -725,7 +737,7 @@ struct IndividualSettingsView: View {
                    isOn: Binding(get: { store.isKeyOn(key) },
                                  set: { _ in store.toggleKey(key) }))
                 .labelsHidden().fixedSize()
-                .disabled(!store.loaded || !store.canToggleKey(key))
+                .disabled(!allowDangerousKeys || !store.loaded || !store.canToggleKey(key))
                 .accessibilityLabel(KnownKeys.names[key] ?? key)
                 .sensoryFeedback(.selection, trigger: store.isKeyOn(key))
         }

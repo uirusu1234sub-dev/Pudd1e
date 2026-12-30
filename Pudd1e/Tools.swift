@@ -8,8 +8,6 @@ import UIKit
 import UniformTypeIdentifiers
 import PhotosUI
 import Photos
-import CoreImage
-import Vision
 
 struct ToolsView: View {
     @EnvironmentObject var router: Router
@@ -25,7 +23,7 @@ struct ToolsView: View {
         var id: ToolRoute { route }
     }
     private let items: [Item] = [
-        Item(route: .presetCode, section: L("管理"), title: L("設定コード"), symbol: "qrcode", color: .teal, detail: L("設定をコードで共有・復元")),
+        Item(route: .presetCode, section: L("管理"), title: L("設定コード"), symbol: "circle.dotted", color: .teal, detail: L("設定をコードで共有・復元")),
         Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue, detail: L("匿名で送信できます")),
         Item(route: .keys, section: L("管理"), title: L("キー編集"), symbol: "key.fill", color: .yellow, detail: L("全キーの編集")),
         Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue, detail: L("読み取り専用")),
@@ -653,8 +651,11 @@ struct FeedbackView: View {
 }
 
 
-/// Share/restore the whole preset setup as one short code:
-/// paste a code and every preset in it is staged at once.
+/// Share/restore the whole preset setup as one short code, or as a
+/// photo of blue particles: the arrangement of the particles itself
+/// carries the settings (no QR code), like Apple's Quick Start
+/// pattern. The photo can be saved to Photos or as a file, loaded
+/// back from either, or captured with the camera.
 struct PresetCodeView: View {
     @EnvironmentObject var store: Store
     @State private var importText = ""
@@ -662,27 +663,41 @@ struct PresetCodeView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var importingPhotoFile = false
     @State private var exportingPhotoFile = false
+    @State private var showingCamera = false
 
-    private var currentCode: String {
-        let on = Presets.all.filter { store.isPresetOn($0) }.map(\.id)
-        let payload = "pudd1e1:" + on.joined(separator: ",")
+    private var onIDs: [String] {
+        Presets.all.filter { store.isPresetOn($0) }.map(\.id)
+    }
+
+    private func codeString(for ids: [String]) -> String {
+        let payload = "pudd1e1:" + ids.joined(separator: ",")
         return Data(payload.utf8).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }
 
+    private var currentCode: String { codeString(for: onIDs) }
+
+    private var particleImage: UIImage? {
+        let on = Set(Presets.all.enumerated()
+            .filter { store.isPresetOn($0.element) }.map { $0.offset })
+        return ParticleCode.render(onIndices: on,
+                                   count: Presets.all.count,
+                                   listHash: ParticleCode.listHash(Presets.all.map(\.id)))
+    }
+
     var body: some View {
         List {
             Section {
-                if let qrImage = Self.qrPhoto(code: currentCode) {
-                    Image(uiImage: qrImage)
+                if let image = particleImage {
+                    Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
                         .clipShape(RoundedRectangle(cornerRadius: DS.imageRadius, style: .continuous))
-                        .accessibilityLabel(L("QRコードの写真"))
+                        .accessibilityLabel(L("青い配置の写真"))
                     Button {
-                        Task { await saveToPhotos(qrImage) }
+                        Task { await saveToPhotos(image) }
                     } label: {
                         Label(L("写真に保存"), systemImage: "photo.badge.plus.fill")
                     }
@@ -705,9 +720,14 @@ struct PresetCodeView: View {
             } header: {
                 Text(L("現在の設定コード"))
             } footer: {
-                Text(L("青い粒子の円の中にQRコードが入っています。写真やファイルに保存して、あとから読み込めます。"))
+                Text(L("青い粒子の配置そのものに設定が入っています。写真やファイルに保存して、あとから読み込めます。カメラで撮影して読み込むこともできます。"))
             }
             Section {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button { showingCamera = true } label: {
+                        Label(L("カメラで撮影して読み込む"), systemImage: "camera.fill")
+                    }
+                }
                 PhotosPicker(selection: $photoItem, matching: .images) {
                     Label(L("写真から読み込む"), systemImage: "photo.fill")
                 }
@@ -718,7 +738,7 @@ struct PresetCodeView: View {
                     .frame(minHeight: 80)
                     .font(.system(.footnote, design: .monospaced))
                     .accessibilityLabel(L("設定コードを貼り付け"))
-                Button(L("コードから復元を予約")) { restore() }
+                Button(L("コードから復元を予約")) { restoreFromText() }
                     .primaryAction()
                     .disabled(importText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if !resultText.isEmpty {
@@ -740,9 +760,15 @@ struct PresetCodeView: View {
                    let image = UIImage(data: data) {
                     loadFromPhoto(image)
                 } else {
-                    resultText = L("写真から設定コードを読み取れませんでした。")
+                    resultText = L("青い配置を読み取れませんでした。")
                 }
             }
+        }
+        .sheet(isPresented: $showingCamera) {
+            CameraPicker(isPresented: $showingCamera) { image in
+                loadFromPhoto(image)
+            }
+            .ignoresSafeArea()
         }
         .fileImporter(isPresented: $importingPhotoFile,
                       allowedContentTypes: [.image, .png, .jpeg]) { result in
@@ -753,12 +779,12 @@ struct PresetCodeView: View {
                    let image = UIImage(data: data) {
                     loadFromPhoto(image)
                 } else {
-                    resultText = L("写真から設定コードを読み取れませんでした。")
+                    resultText = L("青い配置を読み取れませんでした。")
                 }
             }
         }
         .fileExporter(isPresented: $exportingPhotoFile,
-                      document: Self.qrPhoto(code: currentCode)
+                      document: particleImage
                           .flatMap { $0.pngData() }
                           .map { PNGDocument(data: $0) },
                       contentType: .png,
@@ -769,7 +795,20 @@ struct PresetCodeView: View {
         }
     }
 
-    private func restore() {
+    @discardableResult
+    private func restore(ids: Set<String>) -> Int {
+        var stagedCount = 0
+        for preset in Presets.all {
+            let want = ids.contains(preset.id)
+            if want != store.isPresetOn(preset) {
+                store.togglePreset(preset)
+                stagedCount += 1
+            }
+        }
+        return stagedCount
+    }
+
+    private func restoreFromText() {
         var text = importText.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
@@ -787,29 +826,27 @@ struct PresetCodeView: View {
             resultText = L("設定コードとして読み取れませんでした。")
             return
         }
-        let ids = Set(payload
-            .split(separator: ",").map(String.init))
-        var stagedCount = 0
-        for preset in Presets.all {
-            let want = ids.contains(preset.id)
-            if want != store.isPresetOn(preset) {
-                store.togglePreset(preset)
-                stagedCount += 1
-            }
-        }
+        let ids = Set(payload.split(separator: ",").map(String.init))
+        let stagedCount = restore(ids: ids)
         resultText = L("\(stagedCount) 件のプリセット変更を予約しました。")
     }
 
-    // MARK: - QR photo (Quick Start style particle ring + standard QR)
+    // MARK: - Blue particle photo
 
     private func loadFromPhoto(_ image: UIImage) {
-        guard let code = Self.decodeQR(image) else {
-            resultText = L("写真から設定コードを読み取れませんでした。")
+        guard let decoded = ParticleCode.decode(image),
+              decoded.count == Presets.all.count,
+              decoded.listHash == ParticleCode.listHash(Presets.all.map(\.id)) else {
+            resultText = L("青い配置を読み取れませんでした。")
             return
         }
-        importText = code
-        resultText = L("QRコードを読み取りました。")
-        restore()
+        let ids = decoded.indices
+            .filter { $0 >= 0 && $0 < Presets.all.count }
+            .map { Presets.all[$0].id }
+        importText = codeString(for: ids)
+        let stagedCount = restore(ids: Set(ids))
+        resultText = L("青い配置を読み取りました。") + " "
+            + L("\(stagedCount) 件のプリセット変更を予約しました。")
     }
 
     private func saveToPhotos(_ image: UIImage) async {
@@ -827,81 +864,609 @@ struct PresetCodeView: View {
             resultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
         }
     }
+}
 
-    /// Standard QR code (error correction Q) centered inside a swirling
-    /// ring of blue particles, like Apple's Quick Start pattern. The QR
-    /// itself is untouched and keeps a white quiet zone, so it reads
-    /// reliably from Photos or a file.
-    static func qrPhoto(code: String) -> UIImage? {
-        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
-        filter.setValue(Data(code.utf8), forKey: "inputMessage")
-        filter.setValue("Q", forKey: "inputCorrectionLevel")
-        guard let output = filter.outputImage else { return nil }
-        let context = CIContext()
-        guard let qrCG = context.createCGImage(output, from: output.extent) else { return nil }
-        let qr = UIImage(cgImage: qrCG)
-        let size: CGFloat = 1200
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
+/// The blue particle code.
+///
+/// The settings live in the arrangement of the blue particles
+/// themselves, in the spirit of Apple's Quick Start pattern: there
+/// is no QR code. Particles sit on spiral rings; a large saturated
+/// particle means 1 and no particle means 0. The innermost and
+/// outermost rings are a known sync pattern used to find the disc
+/// (centre, size, rotation, squash and perspective) in a photo, so
+/// the pattern can also be captured with the camera. The payload
+/// (magic, version, preset count, a hash of the preset list, the
+/// on/off bitmask and a CRC) is repeated three times, interleaved
+/// across the rings, and decoded by soft majority vote; the CRC
+/// must match before anything is restored.
+enum ParticleCode {
+    static let dataRadii: [Double] = [0.36, 0.44, 0.52, 0.60, 0.68, 0.76, 0.84]
+    static var dataSectors: [Int] {
+        dataRadii.map { Int((2 * Double.pi * $0 / 0.08).rounded()) }
+    }
+    /// (radius, sectors, seed) of the known sync rings.
+    static let syncRings: [(Double, Int, UInt64)] = [(0.28, 22, 11), (0.94, 74, 29)]
+    static var capacity: Int { dataSectors.reduce(0, +) }
+
+    static func hashBit(seed: UInt64, _ index: Int) -> Bool {
+        var x = seed &* 0x9E3779B97F4A7C15 &+ UInt64(index + 1) &* 0xBF58476D1CE4E5B9
+        x ^= x >> 30
+        x = x &* 0xBF58476D1CE4E5B9
+        x ^= x >> 27
+        x = x &* 0x94D049BB133111EB
+        x ^= x >> 31
+        return x & 1 == 1
+    }
+
+    static func listHash(_ ids: [String]) -> UInt8 {
+        var h: UInt32 = 2166136261
+        for id in ids {
+            for byte in id.utf8 {
+                h ^= UInt32(byte)
+                h = h &* 16777619
+            }
+            h ^= 0x2c
+            h = h &* 16777619
+        }
+        return UInt8(truncatingIfNeeded: (h >> 16) ^ h)
+    }
+
+    private static func twist(_ radius: Double) -> Double {
+        (radius - 0.28) * 2.2
+    }
+
+    private static func cellPosition(radius: Double, sectors: Int,
+                                     index: Int) -> (Double, Double) {
+        let angle = 2 * Double.pi * (Double(index) + 0.5) / Double(sectors)
+            + twist(radius)
+        return (radius * cos(angle), radius * sin(angle))
+    }
+
+    private static func crc16(_ bytes: [UInt8]) -> UInt16 {
+        var crc: UInt16 = 0xFFFF
+        for byte in bytes {
+            crc ^= UInt16(byte) << 8
+            for _ in 0..<8 {
+                crc = crc & 0x8000 != 0 ? (crc << 1) ^ 0x1021 : crc << 1
+            }
+        }
+        return crc
+    }
+
+    private static func frameBits(onIndices: Set<Int>, count: Int,
+                                  listHash: UInt8) -> [Bool] {
+        var mask = [UInt8](repeating: 0, count: (count + 7) / 8)
+        for index in onIndices where index >= 0 && index < count {
+            mask[index / 8] |= UInt8(1 << (index % 8))
+        }
+        var body: [UInt8] = [0x50, 0x44, 1, UInt8(truncatingIfNeeded: count),
+                             listHash]
+        body.append(contentsOf: mask)
+        let crc = crc16(body)
+        let frame = body + [UInt8(crc >> 8), UInt8(crc & 0xFF)]
+        var bits: [Bool] = []
+        for byte in frame {
+            for shift in stride(from: 7, through: 0, by: -1) {
+                bits.append(byte >> UInt8(shift) & 1 == 1)
+            }
+        }
+        return bits
+    }
+
+    private static func cellBits(onIndices: Set<Int>, count: Int,
+                                 listHash: UInt8) -> [Bool] {
+        let frame = frameBits(onIndices: onIndices, count: count,
+                              listHash: listHash)
+        let repetitions = max(1, capacity / frame.count)
+        var cells = [Bool](repeating: false, count: capacity)
+        let order = (0..<capacity).sorted { ($0 * 137) % capacity < ($1 * 137) % capacity }
+        for (position, index) in order.enumerated() {
+            if position < repetitions * frame.count {
+                cells[index] = frame[position % frame.count]
+            } else {
+                cells[index] = hashBit(seed: 77, position)
+            }
+        }
+        return cells
+    }
+
+    // MARK: Rendering
+
+    static func render(onIndices: Set<Int>, count: Int,
+                       listHash: UInt8) -> UIImage? {
+        let size: CGFloat = 1600
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(
+            size: CGSize(width: size, height: size), format: format)
+        let blues = [
+            UIColor(red: 0.02, green: 0.31, blue: 0.94, alpha: 1),
+            UIColor(red: 0.04, green: 0.47, blue: 1.00, alpha: 1),
+            UIColor(red: 0.16, green: 0.63, blue: 1.00, alpha: 1),
+            UIColor(red: 0.02, green: 0.22, blue: 0.78, alpha: 1),
+            UIColor(red: 0.08, green: 0.39, blue: 0.92, alpha: 1),
+        ]
         return renderer.image { ctx in
             UIColor.white.setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
-            let center = CGPoint(x: size / 2, y: size / 2)
-            // Deterministic swirl of blue particles around the QR code.
-            var seed: UInt64 = 0x9E3779B97F4A7C15
-            func rand() -> CGFloat {
+            let center = size / 2
+            let radius = size * 0.44
+            var seed: UInt64 = 0x123456789ABCDEF
+            func rand() -> Double {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
-                return CGFloat((seed >> 33) % 10000) / 10000
+                return Double((seed >> 33) % 100000) / 100000
             }
-            let blues = [
-                UIColor(red: 0.05, green: 0.35, blue: 0.95, alpha: 1),
-                UIColor(red: 0.10, green: 0.55, blue: 1.00, alpha: 1),
-                UIColor(red: 0.35, green: 0.75, blue: 1.00, alpha: 1),
-                UIColor(red: 0.02, green: 0.20, blue: 0.75, alpha: 1),
-            ]
-            for i in 0..<4200 {
-                let t = CGFloat(i) / 4200
-                let arm = CGFloat(i % 3) * (2 * .pi / 3)
-                let angle = arm + t * 4.2 * .pi + (rand() - 0.5) * 0.18
-                let radius = 360 + t * 205 + (rand() - 0.5) * 30
-                let x = center.x + cos(angle) * radius
-                let y = center.y + sin(angle) * radius
-                // Keep the QR quiet zone completely clear.
-                if abs(x - center.x) < 345 && abs(y - center.y) < 345 { continue }
-                if x < 8 || y < 8 || x > size - 8 || y > size - 8 { continue }
-                let dot = 3 + (1 - t) * 9 * (0.5 + rand())
-                blues[i % blues.count].withAlphaComponent(0.35 + 0.65 * rand()).setFill()
-                ctx.cgContext.fillEllipse(in: CGRect(x: x - dot / 2, y: y - dot / 2,
-                                                     width: dot, height: dot))
+            func dot(x: Double, y: Double, r: Double,
+                     color: UIColor, alpha: Double) {
+                color.withAlphaComponent(alpha).setFill()
+                ctx.cgContext.fillEllipse(in: CGRect(
+                    x: center + CGFloat(x * Double(radius) - r * Double(radius)),
+                    y: center + CGFloat(y * Double(radius) - r * Double(radius)),
+                    width: CGFloat(2 * r * Double(radius)),
+                    height: CGFloat(2 * r * Double(radius))))
             }
-            // White quiet zone, then the QR code with crisp modules.
-            UIColor.white.setFill()
-            ctx.fill(CGRect(x: center.x - 330, y: center.y - 330, width: 660, height: 660))
-            ctx.cgContext.interpolationQuality = .none
-            qr.draw(in: CGRect(x: center.x - 300, y: center.y - 300, width: 600, height: 600))
+            // Pale decorative particles between the data cells, in the
+            // middle and around the outside, so the whole disc reads
+            // as one swirling cloud. They never sit on a data centre.
+            for (ring, ringRadius) in dataRadii.enumerated() {
+                let sectors = dataSectors[ring]
+                for sector in 0..<sectors {
+                    let angle = 2 * Double.pi * Double(sector) / Double(sectors)
+                        + twist(ringRadius) + 0.03
+                    let rr = ringRadius - 0.04
+                    dot(x: rr * cos(angle), y: rr * sin(angle),
+                        r: 0.009 * (0.7 + rand() * 0.7),
+                        color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                        alpha: 0.43)
+                    let outerAngle = angle + Double.pi / Double(sectors)
+                    let outerRR = ringRadius + 0.04
+                    dot(x: outerRR * cos(outerAngle),
+                        y: outerRR * sin(outerAngle),
+                        r: 0.008 * (0.7 + rand() * 0.7),
+                        color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                        alpha: 0.38)
+                }
+            }
+            for _ in 0..<260 {
+                let angle = rand() * 2 * Double.pi
+                let rr = 0.22 * sqrt(rand())
+                dot(x: rr * cos(angle), y: rr * sin(angle),
+                    r: 0.005 + rand() * 0.008,
+                    color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                    alpha: 0.25 + rand() * 0.35)
+            }
+            for _ in 0..<220 {
+                let angle = rand() * 2 * Double.pi
+                let rr = 0.985 + rand() * 0.045
+                dot(x: rr * cos(angle), y: rr * sin(angle),
+                    r: 0.005 + rand() * 0.008,
+                    color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                    alpha: 0.27 + rand() * 0.35)
+            }
+            // Data particles: present means 1, absent means 0.
+            let cells = cellBits(onIndices: onIndices, count: count,
+                                 listHash: listHash)
+            var index = 0
+            for (ring, ringRadius) in dataRadii.enumerated() {
+                let sectors = dataSectors[ring]
+                for sector in 0..<sectors {
+                    if cells[index] {
+                        let (x, y) = cellPosition(radius: ringRadius,
+                                                  sectors: sectors,
+                                                  index: sector)
+                        let r = 0.026 * (0.92 + 0.16 * Double((index * 37) % 10) / 10)
+                        dot(x: x, y: y, r: r,
+                            color: blues[index % blues.count], alpha: 1)
+                    }
+                    index += 1
+                }
+            }
+            // Sync rings.
+            for (ringRadius, sectors, syncSeed) in syncRings {
+                for sector in 0..<sectors where hashBit(seed: syncSeed, sector) {
+                    let (x, y) = cellPosition(radius: ringRadius,
+                                              sectors: sectors, index: sector)
+                    dot(x: x, y: y, r: 0.027,
+                        color: UIColor(red: 0.02, green: 0.24, blue: 0.84, alpha: 1),
+                        alpha: 1)
+                }
+            }
         }
     }
 
-    static func decodeQR(_ image: UIImage) -> String? {
-        guard let cg = image.cgImage else { return nil }
-        let request = VNDetectBarcodesRequest()
-        request.symbologies = [.qr]
-        let handler = VNImageRequestHandler(cgImage: cg, options: [:])
-        if (try? handler.perform([request])) != nil,
-           let payload = request.results?.first?.payloadStringValue,
-           !payload.isEmpty {
-            return payload
+    // MARK: Decoding
+
+    struct Decoded {
+        var indices: [Int]
+        var count: Int
+        var listHash: UInt8
+    }
+
+    private struct Geometry {
+        var cx: Double
+        var cy: Double
+        var radius: Double
+        var theta: Double
+        var squash: Double
+        var phi: Double
+        var mirror: Bool
+        var gx: Double = 0
+        var gy: Double = 0
+    }
+
+    private struct Sampler {
+        var width: Int
+        var height: Int
+        var bytes: [UInt8]
+
+        func raw(_ x: Double, _ y: Double) -> Double {
+            let ix = Int(x), iy = Int(y)
+            guard ix >= 0, iy >= 0, ix < width, iy < height else { return 0 }
+            let offset = (iy * width + ix) * 4
+            let r = Double(bytes[offset])
+            let g = Double(bytes[offset + 1])
+            let b = Double(bytes[offset + 2])
+            return max(0, (b - max(r, g)) / 255)
         }
-        // Fallback: Core Image detector.
-        if let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
-                                     options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]) {
-            let ci = CIImage(cgImage: cg)
-            for feature in detector.features(in: ci) {
-                if let qr = feature as? CIQRCodeFeature, let message = qr.messageString {
-                    return message
+
+        func sample(_ x: Double, _ y: Double, _ d: Double) -> Double {
+            (raw(x, y) + raw(x - d, y) + raw(x + d, y)
+                + raw(x, y - d) + raw(x, y + d)) / 5
+        }
+    }
+
+    private static var syncCells: [((Double, Double), Bool)] {
+        var cells: [((Double, Double), Bool)] = []
+        for (ringRadius, sectors, seed) in syncRings {
+            for sector in 0..<sectors {
+                cells.append((cellPosition(radius: ringRadius,
+                                           sectors: sectors, index: sector),
+                              hashBit(seed: seed, sector)))
+            }
+        }
+        return cells
+    }
+
+    private static var dataCells: [(Double, Double)] {
+        var cells: [(Double, Double)] = []
+        for (ring, ringRadius) in dataRadii.enumerated() {
+            let sectors = dataSectors[ring]
+            for sector in 0..<sectors {
+                cells.append(cellPosition(radius: ringRadius,
+                                          sectors: sectors, index: sector))
+            }
+        }
+        return cells
+    }
+
+    private static func transform(_ point: (Double, Double),
+                                  _ geometry: Geometry) -> (Double, Double) {
+        var (x, y) = point
+        if geometry.mirror { x = -x }
+        let ct = cos(geometry.theta), st = sin(geometry.theta)
+        (x, y) = (x * ct - y * st, x * st + y * ct)
+        let cp = cos(geometry.phi), sp = sin(geometry.phi)
+        let u = x * cp + y * sp
+        let v = (-x * sp + y * cp) * geometry.squash
+        (x, y) = (u * cp - v * sp, u * sp + v * cp)
+        let denominator = 1 + geometry.gx * x + geometry.gy * y
+        return (geometry.cx + x * geometry.radius / denominator,
+                geometry.cy + y * geometry.radius / denominator)
+    }
+
+    private static func syncScore(_ sampler: Sampler,
+                                  _ geometry: Geometry,
+                                  _ cells: [((Double, Double), Bool)]) -> Double {
+        let d = max(1.5, geometry.radius * 0.012)
+        var total = 0.0
+        for (point, bit) in cells {
+            let (x, y) = transform(point, geometry)
+            let value = sampler.sample(x, y, d)
+            total += bit ? value : -value
+        }
+        return total / Double(cells.count)
+    }
+
+    private static func refine(_ sampler: Sampler, _ start: Geometry,
+                               _ cells: [((Double, Double), Bool)])
+        -> (Geometry, Double) {
+        var geometry = start
+        var steps = [0.03, 0.03, 0.03, 0.03, 0.04, 0.15, 0.06, 0.06]
+        var best = syncScore(sampler, geometry, cells)
+        for _ in 0..<80 {
+            var improved = false
+            for parameter in 0..<8 {
+                for sign in [1.0, -1.0] {
+                    var candidate = geometry
+                    switch parameter {
+                    case 0: candidate.cx += sign * steps[parameter] * geometry.radius
+                    case 1: candidate.cy += sign * steps[parameter] * geometry.radius
+                    case 2: candidate.radius *= 1 + sign * steps[parameter]
+                    case 3: candidate.theta += sign * steps[parameter]
+                    case 4:
+                        candidate.squash = min(1, max(0.55,
+                            candidate.squash + sign * steps[parameter]))
+                    case 5: candidate.phi += sign * steps[parameter]
+                    case 6:
+                        candidate.gx = min(0.45, max(-0.45,
+                            candidate.gx + sign * steps[parameter]))
+                    default:
+                        candidate.gy = min(0.45, max(-0.45,
+                            candidate.gy + sign * steps[parameter]))
+                    }
+                    let score = syncScore(sampler, candidate, cells)
+                    if score > best + 1e-6 {
+                        geometry = candidate
+                        best = score
+                        improved = true
+                    }
+                }
+            }
+            if !improved {
+                steps = steps.map { $0 * 0.55 }
+                if steps[3] < 0.0008 { break }
+            }
+        }
+        return (geometry, best)
+    }
+
+    private static func tryDecode(_ sampler: Sampler,
+                                  _ geometry: Geometry) -> Decoded? {
+        let d = max(1.5, geometry.radius * 0.012)
+        var ones: [Double] = []
+        var zeros: [Double] = []
+        for (point, bit) in syncCells {
+            let (x, y) = transform(point, geometry)
+            let value = sampler.sample(x, y, d)
+            if bit { ones.append(value) } else { zeros.append(value) }
+        }
+        guard !ones.isEmpty, !zeros.isEmpty else { return nil }
+        let mean1 = ones.reduce(0, +) / Double(ones.count)
+        let mean0 = zeros.reduce(0, +) / Double(zeros.count)
+        guard mean1 - mean0 >= 0.08 else { return nil }
+        let threshold = (mean1 + mean0) / 2
+        let scores = dataCells.map { point -> Double in
+            let (x, y) = transform(point, geometry)
+            return sampler.sample(x, y, d)
+        }
+        let order = (0..<capacity).sorted {
+            ($0 * 137) % capacity < ($1 * 137) % capacity
+        }
+        for count in 1...96 {
+            let frameBytes = 5 + (count + 7) / 8 + 2
+            let frameBitCount = frameBytes * 8
+            let repetitions = capacity / frameBitCount
+            guard repetitions >= 1 else { continue }
+            var votes = [Double](repeating: 0, count: frameBitCount)
+            for position in 0..<(repetitions * frameBitCount) {
+                votes[position % frameBitCount]
+                    += (scores[order[position]] - threshold) / (mean1 - mean0)
+            }
+            var bytes = [UInt8](repeating: 0, count: frameBytes)
+            for i in 0..<frameBitCount where votes[i] > 0 {
+                bytes[i / 8] |= UInt8(1 << (7 - i % 8))
+            }
+            guard bytes[0] == 0x50, bytes[1] == 0x44, bytes[2] == 1,
+                  Int(bytes[3]) == count else { continue }
+            let crc = crc16(Array(bytes.dropLast(2)))
+            guard crc == UInt16(bytes[frameBytes - 2]) << 8
+                    | UInt16(bytes[frameBytes - 1]) else { continue }
+            let indices = (0..<count).filter {
+                bytes[5 + $0 / 8] >> UInt8($0 % 8) & 1 == 1
+            }
+            return Decoded(indices: indices, count: count,
+                           listHash: bytes[4])
+        }
+        return nil
+    }
+
+    /// Centre, size, squash and tilt estimated from the spread of
+    /// the strongly blue pixels, so a camera photo taken at an
+    /// angle still starts close enough for the sync search.
+    private static func momentsInitial(_ sampler: Sampler)
+        -> (Double, Double, Double, Double, Double)? {
+        var points: [(Double, Double)] = []
+        var y = 0
+        while y < sampler.height {
+            var x = 0
+            while x < sampler.width {
+                if sampler.raw(Double(x), Double(y)) > 0.15 {
+                    points.append((Double(x), Double(y)))
+                }
+                x += 3
+            }
+            y += 3
+        }
+        guard points.count >= 200 else { return nil }
+        let cx = points.reduce(0) { $0 + $1.0 } / Double(points.count)
+        let cy = points.reduce(0) { $0 + $1.1 } / Double(points.count)
+        var sxx = 0.0, syy = 0.0, sxy = 0.0
+        for point in points {
+            let dx = point.0 - cx, dy = point.1 - cy
+            sxx += dx * dx
+            syy += dy * dy
+            sxy += dx * dy
+        }
+        let n = Double(points.count)
+        sxx /= n; syy /= n; sxy /= n
+        let trace = sxx + syy
+        let disc = sqrt(max(0, (sxx - syy) * (sxx - syy) / 4 + sxy * sxy))
+        let lambdaMax = trace / 2 + disc
+        let lambdaMin = max(1, trace / 2 - disc)
+        let phi = 0.5 * atan2(2 * sxy, sxx - syy)
+        return (cx, cy, 2 * sqrt(lambdaMax) * 1.02,
+                sqrt(lambdaMin / lambdaMax), phi)
+    }
+
+    private static func makeSampler(_ image: UIImage) -> Sampler? {
+        // Redraw upright (camera photos carry an orientation) and
+        // downscale so the search stays fast.
+        let longest = max(image.size.width, image.size.height)
+        guard longest > 0 else { return nil }
+        let scale = min(1, 1200 / longest)
+        let size = CGSize(width: max(1, image.size.width * scale),
+                          height: max(1, image.size.height * scale))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let upright = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        guard let cgImage = upright.cgImage else { return nil }
+        let width = cgImage.width, height = cgImage.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &bytes, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0,
+                                         width: width, height: height))
+        return Sampler(width: width, height: height, bytes: bytes)
+    }
+
+    static func decode(_ image: UIImage) -> Decoded? {
+        guard let sampler = makeSampler(image) else { return nil }
+        let cells = syncCells
+        var initials: [(Double, Double, Double, Double, Double)] = []
+        if let moments = momentsInitial(sampler) {
+            initials.append(moments)
+        }
+        initials.append((Double(sampler.width) / 2,
+                         Double(sampler.height) / 2,
+                         Double(min(sampler.width, sampler.height)) * 0.44,
+                         1, 0))
+        for mirror in [false, true] {
+            for (cx, cy, radius, squash, phi) in initials {
+                let variants = [(squash, phi), (1.0, 0.0),
+                                (squash, phi + Double.pi / 2)]
+                var seen = Set<String>()
+                for (variantSquash, variantPhi) in variants {
+                    let key = "\(Int(variantSquash * 100))-\(Int(variantPhi * 100))"
+                    guard seen.insert(key).inserted else { continue }
+                    var scored: [(Double, Int)] = []
+                    for degree in stride(from: 0, to: 360, by: 2) {
+                        let geometry = Geometry(
+                            cx: cx, cy: cy, radius: radius,
+                            theta: Double(degree) * Double.pi / 180,
+                            squash: variantSquash, phi: variantPhi,
+                            mirror: mirror)
+                        scored.append((syncScore(sampler, geometry, cells),
+                                       degree))
+                    }
+                    scored.sort { $0.0 > $1.0 }
+                    var peaks: [Int] = []
+                    for (_, degree) in scored {
+                        if peaks.allSatisfy({
+                            min(abs(degree - $0), 360 - abs(degree - $0)) > 12
+                        }) {
+                            peaks.append(degree)
+                        }
+                        if peaks.count >= 3 { break }
+                    }
+                    for degree in peaks {
+                        let start = Geometry(
+                            cx: cx, cy: cy, radius: radius,
+                            theta: Double(degree) * Double.pi / 180,
+                            squash: variantSquash, phi: variantPhi,
+                            mirror: mirror)
+                        let (geometry, _) = refine(sampler, start, cells)
+                        if let decoded = tryDecode(sampler, geometry) {
+                            return decoded
+                        }
+                    }
                 }
             }
         }
         return nil
+    }
+}
+
+/// Camera capture with a circular guide, for reading a blue
+/// particle pattern shown on another screen or printed out.
+struct CameraPicker: UIViewControllerRepresentable {
+    @Binding var isPresented: Bool
+    var onCapture: (UIImage) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.allowsEditing = false
+        picker.delegate = context.coordinator
+        let overlay = CameraOverlayView(frame: UIScreen.main.bounds)
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay.isUserInteractionEnabled = false
+        picker.cameraOverlayView = overlay
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController,
+                                context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate,
+                             UINavigationControllerDelegate {
+        var parent: CameraPicker
+        init(parent: CameraPicker) { self.parent = parent }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            let image = info[.originalImage] as? UIImage
+            parent.isPresented = false
+            if let image { parent.onCapture(image) }
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.isPresented = false
+        }
+    }
+}
+
+final class CameraOverlayView: UIView {
+    private let circle = CAShapeLayer()
+    private let label = UILabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        circle.fillColor = UIColor.clear.cgColor
+        circle.strokeColor = UIColor.white.cgColor
+        circle.lineWidth = 3
+        circle.shadowColor = UIColor.black.cgColor
+        circle.shadowOpacity = 0.5
+        circle.shadowRadius = 4
+        circle.shadowOffset = .zero
+        layer.addSublayer(circle)
+        label.text = L("青い円全体が入るように撮影してください")
+        label.textColor = .white
+        label.font = .preferredFont(forTextStyle: .headline)
+        label.textAlignment = .center
+        label.numberOfLines = 2
+        label.shadowColor = .black
+        label.shadowOffset = CGSize(width: 0, height: 1)
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let side = min(bounds.width, bounds.height) * 0.84
+        circle.frame = CGRect(x: (bounds.width - side) / 2,
+                              y: (bounds.height - side) / 2,
+                              width: side, height: side)
+        circle.path = UIBezierPath(ovalIn: circle.bounds).cgPath
+        label.frame = CGRect(x: 24, y: max(48, circle.frame.minY - 76),
+                             width: bounds.width - 48, height: 64)
     }
 }
 
