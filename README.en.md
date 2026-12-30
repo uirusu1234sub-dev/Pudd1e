@@ -16,7 +16,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 | Key editor | Search (with Japanese names), edit, add, and remove every CacheExtra key. Favorites, change diffs, and profiles with JSON export/import are supported |
 | Backups | Automatic backup before applying, plus manual backup creation, export, and restore. Writes are verified and change history is recorded |
 | Respring | Restart SpringBoard from within the app. A prompt appears after applying or restoring, and it is also available from Home and Tools |
-| Tools | Read-only file browser, app list and cache cleaning, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper, PosterBoard pack storage and inspection, daemon disable-selection export, settings codes carried by the arrangement of blue particles (save, load, and camera capture), and feedback, diagnostics and logs |
+| Tools | Read-only file browser, app list and cache cleaning, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper, PosterBoard pack storage and inspection, daemon disable-selection export, settings codes carried by the arrangement of blue particles (save, load, and camera capture), Dynamic Island always-on display (Live Activity), and feedback, diagnostics and logs |
 
 ## Requirements
 
@@ -27,7 +27,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 
 ## Installation
 
-The latest version is 2.12.0 (build 14). The IPA is published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
+The latest version is 2.13.0 (build 15). The IPA is published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
 
 1. Download the IPA
 2. Sign and install it with SideStore, AltStore, Feather, LiveContainer, or similar. No computer is needed

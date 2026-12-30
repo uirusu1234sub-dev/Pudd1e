@@ -6,7 +6,7 @@ enum ToolRoute: String, Hashable, CaseIterable {
     case presetCode, feedback, keys, files, apps, profiles, backups, history, diff
     case battery, fps, health, wallpaper
     case diagnostics, appearance, log
-    case daemonPlan, poster, refresh, spoof
+    case daemonPlan, poster, refresh, spoof, island
 }
 
 @MainActor

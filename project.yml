@@ -9,16 +9,20 @@ targets:
     platform: iOS
     sources:
       - path: Pudd1e
+      - path: Shared
+    dependencies:
+      - target: Pudd1eWidgets
+        embed: true
     settings:
       base:
         # Fixed across all versions so updates reuse the same App ID
         # instead of consuming a new one. Do not change per release.
-        # The app has no app extensions (no .appex), so signing only
-        # ever needs this single App ID.
+        # The widget extension (Live Activity for the Dynamic Island)
+        # has its own fixed Bundle ID below and uses one more App ID.
         PRODUCT_BUNDLE_IDENTIFIER: com.poth0le.app
         PRODUCT_NAME: Pudd1e
-        MARKETING_VERSION: "2.12.0"
-        CURRENT_PROJECT_VERSION: "14"
+        MARKETING_VERSION: "2.13.0"
+        CURRENT_PROJECT_VERSION: "15"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -35,4 +39,27 @@ targets:
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "設定コードの青い配置の写真を保存するために使います。"
         INFOPLIST_KEY_NSCameraUsageDescription: "設定コードの青い配置を撮影して読み込むために使います。"
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "端末内のサービスへ接続するために使います。"
+
+  Pudd1eWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Pudd1eWidgets
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.poth0le.app.widgets
+        PRODUCT_NAME: Pudd1eWidgets
+        MARKETING_VERSION: "2.13.0"
+        CURRENT_PROJECT_VERSION: "15"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: Pudd1eWidgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Pudd1eWidgets/Pudd1eWidgets.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES

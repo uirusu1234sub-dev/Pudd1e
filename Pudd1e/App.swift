@@ -241,7 +241,7 @@ struct ContentView: View {
         .id(languageRaw) // rebuild the UI when the language changes
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
         .onAppear { store.loadExtras(); if !store.loaded { store.load() } }
-        .task { await UpdateChecker.shared.checkOnLaunch() }
+        .task { IslandManager.shared.renewIfNeeded(); await UpdateChecker.shared.checkOnLaunch() }
         .alert(store.respringPromptTitle ?? store.alertTitle,
                isPresented: Binding(
                    get: { store.message != nil || store.respringPromptMessage != nil },
