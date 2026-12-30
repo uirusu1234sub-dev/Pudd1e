@@ -12,8 +12,23 @@ struct Preset: Identifiable {
     /// key -> value written when enabled (NSNumber / String / [Int])
     let values: [String: Any]
     var caution = false
+    /// Mutually exclusive choice group (region code, subtype,
+    /// flipbook count): rendered as a picker, not toggles.
+    var choiceGroup: String? = nil
     /// Merge dictionary values into the existing dictionary instead of replacing it.
     var merge = false
+}
+
+extension Preset {
+    var group: String? {
+        switch id {
+        case "regionUS", "regionJP": return L("地域コード")
+        case "homeBar2436", "subtype2556", "subtype2736": return L("サブタイプ")
+        case "aodFlipbookCount1", "aodFlipbookCount3", "aodFlipbookCount5":
+            return L("フリップブック件数")
+        default: return choiceGroup
+        }
+    }
 }
 
 enum Presets {

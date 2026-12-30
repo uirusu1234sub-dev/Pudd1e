@@ -513,6 +513,40 @@ struct PresetsView: View {
     }
     private var anyShown: Bool { Presets.categories.contains { !shown($0).isEmpty } }
 
+    private func choiceGroups(in category: String) -> [String] {
+        var seen: [String] = []
+        for preset in shown(category) {
+            if let group = preset.group, !seen.contains(group) { seen.append(group) }
+        }
+        return seen
+    }
+
+    private func choiceRow(group: String, category: String) -> some View {
+        let options = Presets.all.filter { $0.category == category && $0.group == group }
+        let current = options.first { store.isPresetOn($0) }?.id ?? ""
+        return HStack(spacing: DS.rowSpacing) {
+            RowIcon(symbol: options.first?.symbol ?? "globe",
+                    color: categoryColor(category))
+            Picker(group, selection: Binding(
+                get: { current },
+                set: { newID in
+                    for option in options where option.id != newID && store.isPresetOn(option) {
+                        store.togglePreset(option)
+                    }
+                    if let chosen = options.first(where: { $0.id == newID }),
+                       !store.isPresetOn(chosen) {
+                        store.togglePreset(chosen)
+                    }
+                })) {
+                Text(L("変更しない")).tag("")
+                ForEach(options) { option in
+                    Text(option.title).tag(option.id)
+                }
+            }
+            .disabled(!store.loaded)
+        }
+    }
+
     var body: some View {
         List {
             if !anyShown {
@@ -522,8 +556,11 @@ struct PresetsView: View {
             ForEach(Presets.categories, id: \.self) { category in
                 if !shown(category).isEmpty {
                     Section(category) {
-                        ForEach(shown(category)) { preset in
+                        ForEach(shown(category).filter { $0.group == nil }) { preset in
                             PresetRow(preset: preset)
+                        }
+                        ForEach(choiceGroups(in: category), id: \.self) { group in
+                            choiceRow(group: group, category: category)
                         }
                     }
                 }
