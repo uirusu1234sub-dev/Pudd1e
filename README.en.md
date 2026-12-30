@@ -34,7 +34,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 
 ## Installation
 
-The IPAs are published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
+The first public release is version 27. The IPAs will be published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
 
 1. Download the IPA for your OS (current for iOS 26 and later, the `-legacy` build for iOS 16-25)
 2. Sign and install it with siboot, SideStore, AltStore, or similar. No computer is needed
