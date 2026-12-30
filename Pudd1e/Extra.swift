@@ -217,9 +217,24 @@ struct DiffView: View {
                                     .accessibilityHidden(true)
                                 Text(newDescription(key)).font(.footnote.bold())
                                     .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                Button(role: .destructive) {
+                                    store.unstage(key)
+                                } label: {
+                                    Image(systemName: "arrow.uturn.backward")
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(L("この変更を取り消す"))
                             }
                         }
                         .padding(.vertical, 2)
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                store.unstage(key)
+                            } label: {
+                                Label(L("取り消す"), systemImage: "arrow.uturn.backward")
+                            }
+                        }
                     }
                 }
             }

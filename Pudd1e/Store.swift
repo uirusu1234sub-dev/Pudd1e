@@ -260,7 +260,55 @@ final class Store: ObservableObject {
         }
         appendLog(L("個別設定を切り替える予約：") + (KnownKeys.names[key] ?? key))
     }
+    /// How an individual setting is edited: only true boolean
+    /// values get a toggle. Strings and numbers are typed in,
+    /// everything else stays in the key editor.
+    enum ValueKind { case boolean, string, number, other }
+
+    func valueKind(for key: String) -> ValueKind {
+        let value = effectiveValue(for: key) ?? extra[key]
+            ?? Presets.all.first { $0.values[key] != nil }?.values[key]
+        guard let value else { return .boolean }
+        if let number = value as? NSNumber {
+            return CFGetTypeID(number) == CFBooleanGetTypeID() ? .boolean : .number
+        }
+        if value is String { return .string }
+        return .other
+    }
+
+    /// Stages a typed-in string / number value. Returns false
+    /// when the text is not a valid number for a numeric key.
+    @discardableResult
+    func stageEditedValue(key: String, text: String) -> Bool {
+        guard UserDefaults.standard.bool(forKey: "poth0le.allowDangerousKeys")
+        else { return false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        switch valueKind(for: key) {
+        case .string:
+            staged[key] = .set(trimmed)
+        case .number:
+            if let int = Int64(trimmed) {
+                staged[key] = .set(NSNumber(value: int))
+            } else if let double = Double(trimmed) {
+                staged[key] = .set(NSNumber(value: double))
+            } else {
+                return false
+            }
+        case .boolean, .other:
+            return false
+        }
+        appendLog(L("個別設定を変更する予約：") + (KnownKeys.names[key] ?? key))
+        return true
+    }
+
     func clearStaged() { staged.removeAll() }
+
+    /// Cancels one staged change, leaving the rest reserved.
+    func unstage(_ key: String) {
+        staged.removeValue(forKey: key)
+        appendLog(L("予約を取り消しました：") + (KnownKeys.names[key] ?? key))
+    }
 
     func apply() {
         guard loaded, !staged.isEmpty, !busy else { return }

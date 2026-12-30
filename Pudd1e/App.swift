@@ -382,6 +382,7 @@ struct ApplyBar: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     #endif
     @State private var confirming = false
+    @State private var showingDiff = false
     private var inline: Bool {
         #if LEGACY_OS
         return false
@@ -391,10 +392,18 @@ struct ApplyBar: View {
     }
     var body: some View {
         HStack(spacing: DS.rowSpacing) {
-            Text(inline ? L("\(store.staged.count) 件") : L("変更 \(store.staged.count) 件"))
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .fixedSize()
+            Button { showingDiff = true } label: {
+                HStack(spacing: 4) {
+                    Text(inline ? L("\(store.staged.count) 件") : L("変更 \(store.staged.count) 件"))
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up")
+                        .font(.caption2.weight(.semibold))
+                }
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityLabel(L("変更の一覧を見る"))
             Spacer(minLength: 0)
             if inline {
                 Button { store.clearStaged() } label: {
@@ -416,6 +425,17 @@ struct ApplyBar: View {
             .disabled(store.busy || !store.loaded)
         }
         .padding(.horizontal, 6)
+        .sheet(isPresented: $showingDiff) {
+            NavigationStack {
+                DiffView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(L("閉じる")) { showingDiff = false }
+                        }
+                    }
+            }
+            .environmentObject(store)
+        }
         .sensoryFeedback(.selection, trigger: store.staged.count)
         .confirmationDialog(L("変更を適用しますか？"),
                             isPresented: $confirming, titleVisibility: .visible) {
@@ -761,13 +781,17 @@ struct PresetRow: View {
 
 // MARK: - Individual settings
 
-/// Every Gestalt item as its own toggle, below the presets.
-/// Each toggle reflects the value read from the current Gestalt
-/// when the screen opens.
+/// Every Gestalt item below the presets. Only boolean values
+/// get a toggle; strings and numbers are edited by typing, with
+/// the current value shown first. Each row reflects the value
+/// read from the current Gestalt when the screen opens.
 struct IndividualSettingsView: View {
     @EnvironmentObject var store: Store
     @AppStorage("poth0le.allowDangerousKeys") private var allowDangerousKeys = false
     @State private var query = ""
+    @State private var editingKey: String?
+    @State private var editText = ""
+    @State private var editError = false
 
     private var allKeys: [String] {
         var keys = Set(store.extra.keys)
@@ -820,7 +844,7 @@ struct IndividualSettingsView: View {
                 }
             }
             Section {
-                Text(L("現在のGestaltを読み取って、各項目のオン・オフを表示しています。切り替えは予約として積まれ、適用するまでは変わりません。"))
+                Text(L("現在のGestaltを読み取って、各項目の値を表示しています。ブール値はトグル、文字列と数値はタップして入力できます。変更は予約として積まれ、適用するまでは変わりません。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if knownKeys.isEmpty && otherKeys.isEmpty {
@@ -844,6 +868,43 @@ struct IndividualSettingsView: View {
         .refreshable { await store.loadAndWait() }
         .searchable(text: $query, prompt: L("個別設定を検索"))
         .onAppear { if !store.loaded { store.load() } }
+        .alert(editingKey.map { KnownKeys.names[$0] ?? $0 } ?? "",
+               isPresented: Binding(get: { editingKey != nil },
+                                    set: { if !$0 { editingKey = nil } })) {
+            TextField(L("値を入力"), text: $editText)
+                .keyboardType(editingKey.map { store.valueKind(for: $0) } == .number
+                              ? .numbersAndPunctuation : .default)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            Button(L("保存")) {
+                if let key = editingKey,
+                   store.stageEditedValue(key: key, text: editText) {
+                    editingKey = nil
+                } else {
+                    editError = true
+                }
+            }
+            Button(L("キャンセル"), role: .cancel) { editingKey = nil }
+        } message: {
+            Text(editError
+                 ? L("入力した値を確認してください。数値の項目には数値を入力してください。空欄では保存できません。")
+                 : L("現在の値が入っています。保存すると予約として積まれ、適用するまでは変わりません。"))
+        }
+    }
+
+    private func beginEditing(_ key: String) {
+        editError = false
+        if let value = store.effectiveValue(for: key) {
+            editText = (value as? String) ?? Store.describe(value)
+        } else {
+            editText = ""
+        }
+        editingKey = key
+    }
+
+    private func editingDisabled(_ key: String) -> Bool {
+        !allowDangerousKeys || !store.loaded
+            || !Capability.accessGate(selectedRoute: store.accessRoute).enabled
     }
 
     private func row(_ key: String) -> some View {
@@ -864,8 +925,8 @@ struct IndividualSettingsView: View {
                 if Store.identityKeys.contains(key) && allowDangerousKeys {
                     Text(L("端末識別子です。切り替えると端末の識別に影響することがあります。"))
                         .font(.footnote).foregroundStyle(.red)
-                } else if allowDangerousKeys && !store.canToggleKey(key) {
-                    Text(L("この値の種類はトグルでは切り替えられません。「キー編集」で変更できます。"))
+                } else if allowDangerousKeys && store.valueKind(for: key) == .other {
+                    Text(L("この値の種類はここでは編集できません。「キー編集」で変更できます。"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -874,14 +935,33 @@ struct IndividualSettingsView: View {
             InfoButton(title: KnownKeys.names[key] ?? key,
                        message: detail(for: key),
                        caution: Store.identityKeys.contains(key))
-            Toggle(KnownKeys.names[key] ?? key,
-                   isOn: Binding(get: { store.isKeyOn(key) },
-                                 set: { _ in store.toggleKey(key) }))
-                .labelsHidden().fixedSize()
-                .disabled(!allowDangerousKeys || !store.loaded || !store.canToggleKey(key)
-                          || !Capability.accessGate(selectedRoute: store.accessRoute).enabled)
-                .accessibilityLabel(KnownKeys.names[key] ?? key)
-                .sensoryFeedback(.selection, trigger: store.isKeyOn(key))
+            switch store.valueKind(for: key) {
+            case .boolean:
+                Toggle(KnownKeys.names[key] ?? key,
+                       isOn: Binding(get: { store.isKeyOn(key) },
+                                     set: { _ in store.toggleKey(key) }))
+                    .labelsHidden().fixedSize()
+                    .disabled(editingDisabled(key))
+                    .accessibilityLabel(KnownKeys.names[key] ?? key)
+                    .sensoryFeedback(.selection, trigger: store.isKeyOn(key))
+            case .string, .number:
+                Button { beginEditing(key) } label: {
+                    HStack(spacing: 4) {
+                        Text(Store.describe(store.effectiveValue(for: key)))
+                            .lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "pencil")
+                            .font(.footnote)
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: 150, alignment: .trailing)
+                .disabled(editingDisabled(key))
+                .opacity(editingDisabled(key) ? 0.45 : 1)
+                .accessibilityLabel((KnownKeys.names[key] ?? key) + " " + L("値を編集"))
+            case .other:
+                EmptyView()
+            }
         }
     }
 }

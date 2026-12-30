@@ -582,18 +582,37 @@ struct DiagnosticsView: View {
 
 /// Anonymous in-app feedback. Delivery goes through a form relay
 /// (Web3Forms) so no email address appears in the app or in the
-/// public source: only the relay access key is embedded, and the
-/// relay forwards submissions to the developer's mailbox.
+/// public source: only the relay's public access key is used, and
+/// the relay forwards submissions to the developer's mailbox.
 /// Create a free key at https://web3forms.com with the destination
-/// mailbox, then set `relayAccessKey` below. Until a key is set,
-/// the form explains that sending is not configured yet instead of
-/// pretending to deliver.
+/// mailbox, then either set `embeddedRelayAccessKey` below or put
+/// {"access_key": "..."} in feedback.json in the releases
+/// repository. Until a key exists, the form says so up front and
+/// offers copy / GitHub instead of failing after the fact.
 struct FeedbackView: View {
-    private static let relayAccessKey = ""
+    /// Web3Forms relay access key. The key is a public form
+    /// identifier, not the destination address: submissions are
+    /// forwarded to the developer's mailbox by the relay, and
+    /// no email address appears in the app or the public source.
+    /// It can also be supplied later through feedback.json in
+    /// the releases repository, so enabling delivery does not
+    /// need an app update.
+    private static let embeddedRelayAccessKey = ""
+    private static let relayConfigURL = URL(
+        string: "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/feedback.json")!
+
+    @Environment(\.openURL) private var openURL
     @State private var name = ""
     @State private var message = ""
     @State private var sending = false
     @State private var resultText = ""
+    @State private var relayKey = ""
+    @State private var checkingRelay = true
+
+    private var relayReady: Bool { !relayKey.isEmpty }
+    private var trimmedMessage: String {
+        message.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
         Form {
@@ -608,14 +627,39 @@ struct FeedbackView: View {
                 Text(L("匿名で送信できます。端末の識別子やMobileGestaltの内容は送信されません。"))
             }
             Section {
-                Button {
-                    Task { await send() }
-                } label: {
-                    if sending { ProgressView() }
-                    else { Text(L("送信する")) }
+                if checkingRelay {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(L("送信先を確認しています…"))
+                            .foregroundStyle(.secondary)
+                    }
+                } else if relayReady {
+                    Button {
+                        Task { await send() }
+                    } label: {
+                        if sending { ProgressView() }
+                        else { Text(L("送信する")) }
+                    }
+                    .primaryAction()
+                    .disabled(sending || trimmedMessage.isEmpty)
+                } else {
+                    Text(L("送信先の設定がまだ完了していないため、この画面からはまだ送信できません。書いた内容はコピーするか、GitHubから送ることができます。"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        UIPasteboard.general.string = trimmedMessage
+                        resultText = L("コピーしました。")
+                    } label: {
+                        Label(L("内容をコピー"), systemImage: "doc.on.doc.fill")
+                    }
+                    .disabled(trimmedMessage.isEmpty)
+                    Button {
+                        if let url = githubIssueURL { openURL(url) }
+                    } label: {
+                        Label(L("GitHubから送る"), systemImage: "arrow.up.forward.square.fill")
+                    }
+                    .disabled(trimmedMessage.isEmpty)
                 }
-                .primaryAction()
-                .disabled(sending || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if !resultText.isEmpty {
                     Text(resultText).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -623,13 +667,39 @@ struct FeedbackView: View {
         }
         .navigationTitle(L("フィードバック"))
         .navigationBarTitleDisplayMode(.inline)
+        .task { await loadRelayKey() }
+    }
+
+    private var githubIssueURL: URL? {
+        var components = URLComponents(
+            string: "https://github.com/uirusu1234sub-dev/Pudd1e/issues/new")
+        components?.queryItems = [
+            URLQueryItem(name: "title", value: "Pudd1e feedback"),
+            URLQueryItem(name: "body", value: trimmedMessage),
+        ]
+        return components?.url
+    }
+
+    private func loadRelayKey() async {
+        if !Self.embeddedRelayAccessKey.isEmpty {
+            relayKey = Self.embeddedRelayAccessKey
+            checkingRelay = false
+            return
+        }
+        defer { checkingRelay = false }
+        var request = URLRequest(url: Self.relayConfigURL)
+        request.timeoutInterval = 10
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let key = object["access_key"] as? String,
+              !key.trimmingCharacters(in: .whitespaces).isEmpty
+        else { return }
+        relayKey = key.trimmingCharacters(in: .whitespaces)
     }
 
     private func send() async {
-        guard !Self.relayAccessKey.isEmpty else {
-            resultText = L("送信先がまだ設定されていないため、現在は送信できません。")
-            return
-        }
+        guard relayReady else { return }
         sending = true
         defer { sending = false }
         var request = URLRequest(url: URL(string: "https://api.web3forms.com/submit")!)
@@ -638,10 +708,10 @@ struct FeedbackView: View {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         let body: [String: String] = [
-            "access_key": Self.relayAccessKey,
+            "access_key": relayKey,
             "subject": "Pudd1e feedback",
             "name": name.isEmpty ? "anonymous" : name,
-            "message": message,
+            "message": trimmedMessage,
             "app_version": version,
         ]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
@@ -657,7 +727,6 @@ struct FeedbackView: View {
         }
     }
 }
-
 
 /// Share/restore the whole preset setup as one short code, or as a
 /// photo of blue particles: the arrangement of the particles itself
