@@ -345,7 +345,7 @@ struct WallpaperView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L("壁紙とPosterBoard"))
+        .navigationTitle(L("壁紙"))
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.zip, .data]) { result in
             if case .success(let url) = result, url.startAccessingSecurityScopedResource() {

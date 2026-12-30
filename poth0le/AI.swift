@@ -92,7 +92,7 @@ enum AICatalog {
             (.battery, L("バッテリーと温度"), L("電池残量・充電状態・発熱状態をライブ表示"), "battery.75percent", .green, L("電池 バッテリー 熱い 発熱 充電")),
             (.fps, L("画面更新の測定"), L("描画フレームレートの実測とフレーム時間"), "gauge.with.dots.needle.67percent", .blue, L("fps リフレッシュレート Hz 滑らか カクカク")),
             (.health, L("状態の確認"), L("いまの端末の状態を読み取り専用で確認"), "heart.text.square.fill", .pink, L("状態 確認 チェック 有効 無効")),
-            (.wallpaper, L("壁紙とPosterBoard"), L(".tendies の中身確認と壁紙画像メーカー"), "photo.on.rectangle.angled", .cyan, L("壁紙 ロック画面 tendies posterboard")),
+            (.wallpaper, L("壁紙"), L(".tendies の中身確認と壁紙画像メーカー"), "photo.on.rectangle.angled", .cyan, L("壁紙 ロック画面 tendies posterboard")),
             (.icon, L("アイコン作成"), L("Liquid Glass風アイコンを作成して書き出します"), "app.gift.fill", .orange, L("アイコン 画像 作る")),
             (.daemons, L("デーモン一覧"), L("止められる／止められないデーモンの解説"), "gearshape.2.fill", .gray, L("デーモン 止める 無効化 thermalmonitord 熱")),
             (.diagnostics, L("診断と設定"), L("アクセス経路の切り替えと接続診断。リスプリングはツールタブから実行できます"), "stethoscope", .red, L("診断 接続 エラー hotd0g 経路 リスプリング respring SpringBoard 再起動")),
