@@ -37,10 +37,15 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 The IPAs are published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
 
 1. Download the IPA for your OS (current for iOS 26 and later, the `-legacy` build for iOS 16-25)
-2. Sign and install it with SideStore, AltStore, Feather, LiveContainer, or similar. No computer is needed
+2. Sign and install it with siboot, SideStore, AltStore, or similar. No computer is needed
 3. On first launch, save your current state from the Backups tab
 
-The bundle ID is fixed as `com.poth0le.app` across all versions and both IPAs. The Dynamic Island widget extension (`com.poth0le.app.widgets`) is included, so signing needs two App IDs. Inside LiveContainer the extension does not run, so Dynamic Island always-on is not shown there. Signing with the same Apple ID and installing over the previous version does not consume a new App ID, and app data carries over. Changing the bundle ID in the signing tool, or signing with a different Apple ID, is treated as a different App ID.
+The Dynamic Island widget extension is included. To install with the extension kept, use one of these:
+
+- **siboot**: run `siboot update` in a-Shell to get the latest version, then pick the IPA on the Install tab. The latest version rewrites the extension's ID to match the app when signing. Older versions can stop with a "does not match required prefix" error
+- **SideStore / AltStore**: after picking the IPA, choose "Keep App Extensions (Use Main Profile)" when asked about extensions. "Remove App Extensions" installs the app, but Dynamic Island always-on will not work
+
+Inside LiveContainer the extension does not run, so Dynamic Island always-on is not shown there. The bundle ID is fixed as `com.poth0le.app` across all versions and both IPAs. Signing with the same Apple ID and installing over the previous version does not consume a new App ID, and app data carries over. Changing the bundle ID in the signing tool, or signing with a different Apple ID, is treated as a different App ID.
 
 ## Usage
 
