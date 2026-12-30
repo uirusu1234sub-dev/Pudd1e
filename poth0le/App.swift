@@ -369,16 +369,13 @@ struct TabRootSettingsButton: ViewModifier {
     @State private var showingSettings = false
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: .topTrailing) {
-                Button { showingSettings = true } label: {
-                    Image(systemName: "gearshape.fill")
-                        .frame(width: 36, height: 36)
-                        .glassEffect(.regular.interactive(), in: .circle)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingSettings = true } label: {
+                        Image(systemName: "gearshape.fill")
+                    }
+                    .accessibilityLabel(L("設定"))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("設定"))
-                .padding(.trailing, 16)
-                .padding(.top, 8)
             }
             .sheet(isPresented: $showingSettings) { SettingsSheet() }
     }

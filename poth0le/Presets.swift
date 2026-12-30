@@ -32,9 +32,32 @@ extension Preset {
 }
 
 enum Presets {
-    static let categories = [L("パック"), L("常時表示"), L("ディスプレイ"), L("デバイス"), L("インテリジェンス"), L("機種偽装"), L("上級者向け")]
+    // Localized names must follow the selected language, so these are
+    // rebuilt when the language changes instead of being fixed by the
+    // language that happened to be active on first access.
+    private static var cachedLanguage = ""
+    private static var cachedCategories: [String] = []
+    private static var cachedAll: [Preset] = []
 
-    static let all: [Preset] = [
+    static var categories: [String] {
+        refreshIfNeeded()
+        return cachedCategories
+    }
+
+    static var all: [Preset] {
+        refreshIfNeeded()
+        return cachedAll
+    }
+
+    private static func refreshIfNeeded() {
+        let language = L10n.resolved
+        guard language != cachedLanguage else { return }
+        cachedLanguage = language
+        cachedCategories = [L("パック"), L("常時表示"), L("ディスプレイ"), L("デバイス"), L("インテリジェンス"), L("機種偽装"), L("上級者向け")]
+        cachedAll = makeAll()
+    }
+
+    private static func makeAll() -> [Preset] { [
         // MARK: Packs (combinations of the presets below)
         Preset(id: "packPowerSave", category: L("パック"), title: L("省電力パック"),
                detail: L("AOD低更新モード＋Liquid Glass低電力＋視差効果停止をまとめて有効にします。"),
@@ -241,7 +264,8 @@ enum Presets {
         Preset(id: "srd", category: L("上級者向け"), title: L("SRDフラグ"),
                detail: L("SRD能力フラグを変更します。AppleのSRD端末として認められるものではありません。"),
                symbol: "shield.fill", values: ["XYlJKKkj2hztRP1NWWnhlw": NSNumber(value: 1)], caution: true),
-    ]
+        ]
+    }
 }
 
 extension Preset {

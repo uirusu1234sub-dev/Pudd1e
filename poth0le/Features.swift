@@ -104,7 +104,19 @@ struct AppEntry: Identifiable {
 // MARK: - Known keys (Japanese names for search/display)
 
 enum KnownKeys {
-    static let names: [String: String] = [
+    private static var cachedLanguage = ""
+    private static var cachedNames: [String: String] = [:]
+
+    static var names: [String: String] {
+        let language = L10n.resolved
+        if language != cachedLanguage {
+            cachedLanguage = language
+            cachedNames = makeNames()
+        }
+        return cachedNames
+    }
+
+    private static func makeNames() -> [String: String] { [
         "2OOJf1VhaM7NxfRok3HbWQ": L("常時表示（AOD）"),
         "j8/Omm6s1lsmTDFsXjsBfA": L("常時表示（AOD）補助"),
         "aoJSd/MXk7M40NgXTM6x+g": L("AODフリップブック"),
@@ -142,7 +154,8 @@ enum KnownKeys {
         "yK+xavymRGZ3xWc1tb8XDg": L("販売地域サフィックス"),
         "+1TeoctsaQC55zwHZ6MESg": L("オーディオ構成"),
         "+3Uf0Pm5F8Xy7Onyvko0vA": L("デバイス区分"),
-    ]
+        ]
+    }
 }
 
 // MARK: - Store extensions
