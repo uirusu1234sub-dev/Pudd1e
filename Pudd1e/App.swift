@@ -6,30 +6,11 @@
 // .glass / .glassProminent styles. Content sits on the plain system
 // grouped background — no custom backdrop, no imitation glass.
 import SwiftUI
-#if !LEGACY_OS
-import UIKit
-#endif
 
 @main
 struct Poth0leApp: App {
     @StateObject private var store = Store()
     @StateObject private var router = Router()
-    init() {
-        #if !LEGACY_OS
-        // Most transparent official Liquid Glass for the system
-        // tab bar: clear glass effect, no added background color.
-        // This is still the native TabView bar (no custom bar);
-        // how much of the appearance the system applies to the
-        // SwiftUI tab bar is up to iOS.
-        let appearance = UITabBarAppearance()
-        appearance.configureWithTransparentBackground()
-        appearance.backgroundEffect = UIGlassEffect(style: .clear)
-        appearance.backgroundColor = .clear
-        appearance.shadowColor = .clear
-        UITabBar.appearance().standardAppearance = appearance
-        UITabBar.appearance().scrollEdgeAppearance = appearance
-        #endif
-    }
     var body: some Scene {
         WindowGroup {
             ContentView().environmentObject(store).environmentObject(router)
