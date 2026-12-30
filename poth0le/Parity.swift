@@ -983,7 +983,7 @@ struct PosterPackView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L("PosterBoardパック"))
+        .navigationTitle("PosterBoard")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { reload() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .zip]) { result in

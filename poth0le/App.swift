@@ -296,6 +296,11 @@ struct ContentView: View {
                 Label(L("ツール"), systemImage: "wrench.and.screwdriver.fill")
             }
             Tab(value: 4) {
+                NavigationStack { PosterPackView() }
+            } label: {
+                Label("PosterBoard", systemImage: "photo.stack.fill")
+            }
+            Tab(value: 5) {
                 NavigationStack { AboutView() }
             } label: {
                 Label(L("情報"), systemImage: "info.circle.fill")
