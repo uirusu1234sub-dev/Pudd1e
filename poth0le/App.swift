@@ -224,6 +224,7 @@ struct ContentView: View {
     @EnvironmentObject var router: Router
     @AppStorage("poth0le.accent") private var accentRaw = AccentChoice.cyan.rawValue
     @AppStorage("poth0le.language") private var languageRaw = AppLanguage.system.rawValue
+    @State private var showingSettings = false
 
     var body: some View {
         Group {
@@ -238,6 +239,18 @@ struct ContentView: View {
                 tabs.tabViewBottomAccessory { ApplyBar() }
             }
         }
+        .overlay(alignment: .topTrailing) {
+            Button { showingSettings = true } label: {
+                Image(systemName: "gearshape.fill")
+                    .frame(width: 36, height: 36)
+                    .glassEffect(.regular.interactive(), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("設定"))
+            .padding(.trailing, 16)
+            .padding(.top, 8)
+        }
+        .sheet(isPresented: $showingSettings) { SettingsSheet() }
         .id(languageRaw) // rebuild the UI when the language changes
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
         .onAppear { store.loadExtras(); if !store.loaded { store.load() } }
@@ -358,13 +371,50 @@ struct ApplyBar: View {
     }
 }
 
+/// App settings, opened from the round Liquid Glass button that
+/// stays at the top-right on every tab: language, the dangerous
+/// Gestalt key editing switch, and appearance.
+struct SettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("poth0le.allowDangerousKeys") private var allowDangerousKeys = false
+    var body: some View {
+        NavigationStack {
+            List {
+                LanguagePickerSection()
+                Section {
+                    Toggle(L("危険なGestaltキーの編集を有効化"), isOn: $allowDangerousKeys)
+                } header: {
+                    Text(L("安全"))
+                } footer: {
+                    Text(L("端末識別子などの危険なキーを、個別設定で切り替えられるようにします。通常はオフのままにしてください。"))
+                }
+                Section {
+                    NavigationLink(destination: AppearanceView()) {
+                        RowLabel(title: L("外観"), detail: L("アクセントカラー"),
+                                 symbol: "paintbrush.fill", color: .purple)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(L("設定"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("完了")) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
 // MARK: - Home
 
 struct HomeView: View {
     @ObservedObject private var updates = UpdateChecker.shared
     @EnvironmentObject var store: Store
     @State private var confirmingRestore = false
-    @State private var showingSettings = false
 
     var body: some View {
         List {
@@ -434,32 +484,6 @@ struct HomeView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Pudd1e")
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { showingSettings = true } label: {
-                    Image(systemName: "gearshape.fill")
-                        .frame(width: 36, height: 36)
-                        .glassEffect(.regular.interactive(), in: .circle)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("設定"))
-            }
-        }
-        .sheet(isPresented: $showingSettings) {
-            NavigationStack {
-                List { LanguagePickerSection() }
-                    .listStyle(.insetGrouped)
-                    .navigationTitle(L("設定"))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(L("完了")) { showingSettings = false }
-                        }
-                    }
-            }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
         .refreshable { await store.loadAndWait() }
         .confirmationDialog(L("最新のバックアップから復元しますか？"),
                             isPresented: $confirmingRestore, titleVisibility: .visible) {

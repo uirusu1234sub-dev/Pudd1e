@@ -16,9 +16,9 @@ import SwiftUI
 
 enum ToolRoute: String, Hashable, CaseIterable {
     case presetCode, feedback, keys, files, apps, profiles, backups, history, diff
-    case device, battery, fps, health, wallpaper
+    case battery, fps, health, wallpaper
     case diagnostics, appearance, log, ai
-    case ipa, sources, appid, daemonPlan, poster, refresh, spoof
+    case daemonPlan, poster, refresh, spoof
 }
 
 @MainActor
@@ -82,7 +82,6 @@ enum AICatalog {
             (.backups, L("バックアップ"), L("バックアップの作成、復元、書き出し"), "clock.arrow.circlepath", .green, L("戻す 復元 元に戻す 失敗")),
             (.history, L("変更履歴"), L("適用・復元などの記録"), "list.bullet.clipboard.fill", .orange, L("履歴 記録 何した")),
             (.diff, L("変更の差分"), L("予約中の変更を適用前に最終確認"), "arrow.left.arrow.right", .teal, L("確認 差分 適用前")),
-            (.device, L("デバイス情報"), L("機種・OS・ストレージ・画面などの情報"), "iphone", .gray, L("機種 モデル 情報 スペック")),
             (.battery, L("バッテリーと温度"), L("電池残量・充電状態・発熱状態をライブ表示"), "battery.75percent", .green, L("電池 バッテリー 熱い 発熱 充電")),
             (.fps, L("画面更新の測定"), L("描画フレームレートの実測とフレーム時間"), "gauge.with.dots.needle.67percent", .blue, L("fps リフレッシュレート Hz 滑らか カクカク")),
             (.health, L("状態の確認"), L("いまの端末の状態を読み取り専用で確認"), "heart.text.square.fill", .pink, L("状態 確認 チェック 有効 無効")),

@@ -29,7 +29,6 @@ struct ToolsView: View {
         Item(route: .profiles, section: L("管理"), title: L("プロファイル"), symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: L("保存と共有")),
         Item(route: .history, section: L("管理"), title: L("変更履歴"), symbol: "list.bullet.clipboard.fill", color: .orange, detail: L("適用と復元の記録")),
         Item(route: .diff, section: L("管理"), title: L("変更の差分"), symbol: "arrow.left.arrow.right", color: .teal, detail: L("適用前の確認")),
-        Item(route: .device, section: L("端末"), title: L("デバイス情報"), symbol: "iphone", color: .gray, detail: L("機種、OS、容量")),
         Item(route: .battery, section: L("端末"), title: L("バッテリーと温度"), symbol: "battery.75percent", color: .green, detail: L("残量と温度")),
         Item(route: .fps, section: L("端末"), title: L("画面更新の測定"), symbol: "gauge.with.dots.needle.67percent", color: .blue, detail: L("描画フレームレートの実測")),
         Item(route: .health, section: L("端末"), title: L("状態の確認"), symbol: "heart.text.square.fill", color: .pink, detail: L("読み取り専用")),
@@ -38,15 +37,12 @@ struct ToolsView: View {
         Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断")),
         Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー")),
         Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
-        Item(route: .ipa, section: L("導入"), title: L("IPA導入"), symbol: "shippingbox.fill", color: .blue, detail: L("保管、確認、引き渡し")),
-        Item(route: .sources, section: L("導入"), title: L("ソース"), symbol: "list.bullet.rectangle.fill", color: .indigo, detail: "AltStore / SideStore"),
-        Item(route: .appid, section: L("導入"), title: L("App IDと署名"), symbol: "person.text.rectangle.fill", color: .purple, detail: L("記録、期限、ペアリング")),
         Item(route: .daemonPlan, section: L("管理"), title: L("デーモン無効化"), symbol: "gearshape.2.fill", color: .gray, detail: L("選択を書き出し")),
         Item(route: .poster, section: L("作成"), title: "PosterBoard", symbol: "photo.stack.fill", color: .pink, detail: L("保管、確認、引き渡し")),
         Item(route: .refresh, section: L("端末"), title: L("リフレッシュレート"), symbol: "gauge.with.dots.needle.33percent", color: .teal, detail: L("画面の上限と描画制限")),
         Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名")),
     ]
-    private let sections = [L("閲覧"), L("管理"), L("導入"), L("端末"), L("作成"), L("その他")]
+    private let sections = [L("閲覧"), L("管理"), L("端末"), L("作成"), L("その他")]
     private func shown(_ section: String) -> [Item] {
         items.filter {
             $0.section == section &&
@@ -98,7 +94,6 @@ struct ToolsView: View {
                 case .backups: BackupsView()
                 case .history: HistoryView()
                 case .diff: DiffView()
-                case .device: DeviceInfoView()
                 case .battery: BatteryView()
                 case .fps: FPSView()
                 case .health: HealthCheckView()
@@ -107,9 +102,6 @@ struct ToolsView: View {
                 case .appearance: AppearanceView()
                 case .log: LogView()
                 case .ai: AIGuideView()
-                case .ipa: IPAInstallView()
-                case .sources: SourcesView()
-                case .appid: AppIDView()
                 case .daemonPlan: DaemonPlanView()
                 case .poster: PosterPackView()
                 case .refresh: RefreshRateView()

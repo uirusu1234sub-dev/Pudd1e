@@ -230,7 +230,10 @@ final class Store: ObservableObject {
     /// Identity keys are never toggled; non-numeric values can only
     /// be removed/restored when an original value exists.
     func canToggleKey(_ key: String) -> Bool {
-        if Self.identityKeys.contains(key) { return false }
+        if Self.identityKeys.contains(key),
+           !UserDefaults.standard.bool(forKey: "poth0le.allowDangerousKeys") {
+            return false
+        }
         let value = effectiveValue(for: key) ?? extra[key]
         if value == nil { return true }          // absent: turning on writes 1
         if value is NSNumber { return true }
