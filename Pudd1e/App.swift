@@ -22,7 +22,8 @@ struct Poth0leApp: App {
 
 /// Row icon: an SF Symbol itself (Apple's internal system symbol,
 /// the same glyphs shown in the SF Symbols app), centered in a
-/// Liquid Glass rounded square. No bundled app-icon pack, no
+/// flat coloured rounded square like the Settings app. No
+/// bundled app-icon pack, no
 /// hand-drawn artwork. Geometry follows the iOS 27.1 Settings
 /// measurements in sparrowcode/SettingsIconGenerator (MIT):
 /// a 28pt plate with a ~17.4pt glyph (glyph/plate = 0.62),
@@ -30,8 +31,7 @@ struct Poth0leApp: App {
 /// frame is the same square for every icon, alignment .center,
 /// no offset, so the center of the symbol is the center of the
 /// plate and wide glyphs are optically scaled to stay inside.
-/// Light/dark follow the system: the glass material and the
-/// tint adapt automatically, the symbol stays white.
+/// Light/dark follow the system; the symbol stays white.
 enum IconColor {
     case blue, brown, cyan, gray, green, indigo, orange, pink, purple, red, teal, yellow
     var color: Color {
@@ -182,10 +182,18 @@ struct InfoButton: View {
 /// icon, title + one-line subtitle, info button, switch.
 /// Text gets layout priority and truncates before it can ever
 /// run under the info button or the switch.
-struct PresetToggleRow: View {
+struct PresetToggleRow: View, Equatable {
     let preset: Preset
-    @Binding var isOn: Bool
+    let isOn: Bool
     var disabled = false
+    var onToggle: () -> Void = {}
+
+    static func == (lhs: PresetToggleRow, rhs: PresetToggleRow) -> Bool {
+        lhs.preset.id == rhs.preset.id
+            && lhs.preset.title == rhs.preset.title
+            && lhs.isOn == rhs.isOn
+            && lhs.disabled == rhs.disabled
+    }
     var body: some View {
         HStack(spacing: DS.rowSpacing) {
             RowIcon(symbol: preset.symbol, color: categoryColor(preset.category))
@@ -204,7 +212,8 @@ struct PresetToggleRow: View {
             .layoutPriority(1)
             InfoButton(title: preset.title, message: preset.detail,
                        caution: preset.caution)
-            Toggle(preset.title, isOn: $isOn)
+            Toggle(preset.title, isOn: Binding(
+                get: { isOn }, set: { _ in onToggle() }))
                 .labelsHidden()
                 .fixedSize()
                 .disabled(disabled)
@@ -562,10 +571,6 @@ struct PresetsView: View {
              || $0.detail.localizedCaseInsensitiveContains(query))
         }
     }
-    private var anyShown: Bool {
-        Presets.categories.contains { !shown($0).isEmpty } || islandShown
-    }
-
     /// The always-render Dynamic Island setting lives with the
     /// Dynamic Island presets, in the display section.
     private var islandShown: Bool {
@@ -575,17 +580,13 @@ struct PresetsView: View {
     }
 
     private var islandRow: some View {
-        NavigationLink(destination: IslandView()) {
-            RowLabel(title: L("Dynamic Islandを常に描画"),
-                     detail: L("何も表示されていないときもDynamic Islandを描画"),
-                     symbol: "capsule.fill", color: .cyan)
-        }
-        .accessibilityHint(L("何も表示されていないときもDynamic Islandを描画"))
+        IslandToggleRow()
     }
 
-    private func choiceGroups(in category: String) -> [String] {
+    private func choiceGroups(in category: String,
+                              shownPresets: [Preset]) -> [String] {
         var seen: [String] = []
-        for preset in shown(category) {
+        for preset in shownPresets {
             if let group = preset.group, !seen.contains(group) { seen.append(group) }
         }
         return seen
@@ -618,14 +619,20 @@ struct PresetsView: View {
     }
 
     var body: some View {
+        // Filter once per pass instead of re-filtering every
+        // category for every section check while scrolling.
+        let shownByCategory: [String: [Preset]] = Dictionary(
+            uniqueKeysWithValues: Presets.categories.map { ($0, shown($0)) })
+        let anyShownNow = shownByCategory.values.contains { !$0.isEmpty }
+            || islandShown
         List {
-            if !anyShown {
+            if !anyShownNow {
                 ContentUnavailableView.search(text: query)
                     .listRowBackground(Color.clear)
             }
             // Packs live one level down: the first screen only
             // shows the entry, the pack list itself is inside.
-            if !shown(L("パック")).isEmpty {
+            if !(shownByCategory[L("パック")] ?? []).isEmpty {
                 Section {
                     NavigationLink(destination: PackPresetsView()) {
                         RowLabel(title: L("パック"),
@@ -635,20 +642,23 @@ struct PresetsView: View {
                 }
             }
             ForEach(Presets.categories.filter { $0 != L("パック") }, id: \.self) { category in
-                if !shown(category).isEmpty
+                let categoryPresets = shownByCategory[category] ?? []
+                if !categoryPresets.isEmpty
                     || (category == L("ディスプレイ") && islandShown) {
                     Section(category) {
-                        ForEach(shown(category).filter { $0.group == nil }) { preset in
+                        ForEach(categoryPresets.filter { $0.group == nil }) { preset in
                             PresetRow(preset: preset)
                             if preset.id == "dynamicIsland" && islandShown {
                                 islandRow
                             }
                         }
                         if category == L("ディスプレイ") && islandShown
-                            && !shown(category).contains(where: { $0.id == "dynamicIsland" }) {
+                            && !categoryPresets.contains(where: { $0.id == "dynamicIsland" }) {
                             islandRow
                         }
-                        ForEach(choiceGroups(in: category), id: \.self) { group in
+                        ForEach(choiceGroups(in: category,
+                                             shownPresets: categoryPresets),
+                                id: \.self) { group in
                             choiceRow(group: group, category: category)
                         }
                     }
@@ -723,9 +733,10 @@ struct PresetRow: View {
     let preset: Preset
     var body: some View {
         PresetToggleRow(preset: preset,
-                        isOn: Binding(get: { store.isPresetOn(preset) },
-                                      set: { _ in store.togglePreset(preset) }),
-                        disabled: !store.loaded)
+                        isOn: store.isPresetOn(preset),
+                        disabled: !store.loaded,
+                        onToggle: { store.togglePreset(preset) })
+            .equatable()
     }
 }
 

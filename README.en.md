@@ -14,13 +14,13 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 
 | Category | Details |
 | --- | --- |
-| Presets | Low-update Always-On Display, Dynamic Island, always-render Dynamic Island, home bar, Liquid Glass low power, charge limit, Apple Intelligence feature flags, device spoofing, and purpose-built packs grouped one level down |
-| Key editor | Opened from the bottom of Presets. Search (with Japanese names), edit, add, and remove every CacheExtra key. The value type can be changed between string, number, and boolean. Favorites and profiles with JSON export/import are supported |
+| Presets | Always-On Display, Dynamic Island, always-render Dynamic Island, home bar, Liquid Glass low power, charge limit, Apple Intelligence feature flags, device spoofing, and purpose-built packs grouped one level down |
+| Key editor | Opened from the bottom of Presets. Search (with Japanese names), edit, add, and remove every CacheExtra key. The value type can be changed between string, number, and boolean. Favorites are supported |
 | Individual settings | Opened from Tools > Management. Switch every Gestalt item one by one. Boolean values use toggles; string and number values are edited by typing. Exclusive items such as the region code use a picker |
 | Change review | Before applying, see a list of what changes from what to what. Each change can be cancelled individually |
 | Backups | A backup is created automatically before any setting is changed. Manual backup creation, export, and restore are also available. Writes are verified and change history is recorded |
 | Respring | Restart SpringBoard from within the app. A prompt appears after applying or restoring, and it is also available from Home and Tools |
-| Tools | Read-only file browser, app list and cache cleaning, wallpaper and PosterBoard (inspection, creation, storage, and hand-off), daemon disable-selection export, settings codes carried by the arrangement and size of blue particles (save, load, and camera capture), feedback, diagnostics, and logs |
+| Tools | Read-only file browser, app list and cache cleaning, wallpaper and PosterBoard (inspection, creation, storage, and hand-off), daemon disable-selection export, profiles and setup codes unified in one item (share the same settings by saving them with a name, as JSON, as a string, or as a photo of blue particles, and load an image, a file, or a string to have it automatically detected as a profile or a setup code and restored, including camera capture), feedback, diagnostics, and logs |
 | Info | Shows the version, license, supported OS, and creator (Planet Mantis) |
 
 The always-render Dynamic Island setting keeps Dynamic Island itself drawn even when nothing is shown. A respring is needed for it to take effect.
@@ -70,7 +70,7 @@ Feedback can be sent anonymously from within the app: type it and send, without 
 ## Notes
 
 - Switching a feature flag does not make hardware-dependent features work. Device spoofing can affect Face ID, cameras, and more
-- On LCD models without LTPO, the panel update rate itself cannot be lowered. The low-update Always-On mode only reduces lock-screen drawing updates; the backlight stays on, so it can use more battery than screen-off
+- On LCD models without LTPO, the panel update rate itself cannot be lowered. With Always-On Display the backlight stays on, so it can use more battery than screen-off
 - Pudd1e itself cannot sign with an Apple ID, pair with the device, install directly, or re-sign. Signing and installation require a dedicated tool such as AltLoad, SideStore, Feather, or LiveContainer
 - Daemons cannot be disabled directly, and PosterBoard packs cannot be applied directly. Selections and packs are handed off to tools that use pairing and a dedicated transport
 - There is no guest-app container runtime

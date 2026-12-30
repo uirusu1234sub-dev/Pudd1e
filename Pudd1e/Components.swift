@@ -107,17 +107,20 @@ struct SettingsActionRow: View {
 }
 
 extension View {
-    /// Row-icon plate: real Liquid Glass, same size and corner
-    /// radius for every row.
+    /// Row-icon plate: a flat coloured rounded square, the same
+    /// size and corner radius for every row, like the Settings
+    /// app. Liquid Glass belongs to the floating bars and
+    /// controls; a glass surface on every scrolling row made
+    /// scrolling and tab switching stutter and ghost on device.
     func rowIconPlate(color: Color, cornerRadius: CGFloat) -> some View {
-        glassEffect(.regular.tint(color),
-                    in: RoundedRectangle(cornerRadius: cornerRadius,
-                                         style: .continuous))
+        background(color,
+                   in: RoundedRectangle(cornerRadius: cornerRadius,
+                                        style: .continuous))
     }
 
-    /// Accent-colour glass disc.
+    /// Accent-colour disc.
     func accentDisc(color: Color) -> some View {
-        glassEffect(.regular.tint(color), in: .circle)
+        background(color, in: .circle)
     }
 
     /// Apply-bar buttons: glass styles.

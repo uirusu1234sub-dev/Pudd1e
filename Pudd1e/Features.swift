@@ -341,7 +341,10 @@ extension Store {
     }
 
     // Profiles
-    func saveProfile(name: String) {
+
+    /// The staged changes as a profile, for saving and for the
+    /// unified sharing forms (JSON, string, blue particle photo).
+    func currentProfile(name: String) -> Profile {
         var values: [String: ProfileValue] = [:]
         for (key, change) in staged {
             switch change {
@@ -349,13 +352,25 @@ extension Store {
             case .remove: values[key] = .remove
             }
         }
-        guard !values.isEmpty else {
+        return Profile(name: name, date: Date(), values: values)
+    }
+
+    /// A copy safe to share: device-identity keys are stripped.
+    func shareableProfile(_ profile: Profile) -> Profile {
+        var copy = profile
+        copy.values = profile.values.filter { !Self.identityKeys.contains($0.key) }
+        return copy
+    }
+
+    func saveProfile(name: String) {
+        let profile = currentProfile(name: name)
+        guard !profile.values.isEmpty else {
             show(L("保存できません"), L("先に変更を予約してください。"))
             return
         }
-        profiles.insert(Profile(name: name, date: Date(), values: values), at: 0)
+        profiles.insert(profile, at: 0)
         saveJSON(profiles, to: profilesURL)
-        recordHistory(title: L("プロファイル保存"), detail: L("\(name)（\(values.count) 件）"))
+        recordHistory(title: L("プロファイル保存"), detail: L("\(name)（\(profile.values.count) 件）"))
         show(L("保存しました"), L("プロファイル「\(name)」"))
     }
 
@@ -374,25 +389,29 @@ extension Store {
 
     /// JSON for sharing. Device-identity keys are stripped out.
     func exportData(for profile: Profile) -> Data? {
-        var copy = profile
-        copy.values = profile.values.filter { !Self.identityKeys.contains($0.key) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try? encoder.encode(copy)
+        return try? encoder.encode(shareableProfile(profile))
     }
 
-    func importProfile(data: Data) {
-        do {
-            var profile = try JSONDecoder().decode(Profile.self, from: data)
-            profile.id = UUID()
-            profile.date = Date()
-            profiles.insert(profile, at: 0)
-            saveJSON(profiles, to: profilesURL)
-            recordHistory(title: L("プロファイル読み込み"), detail: profile.name)
-            show(L("読み込みました"), L("プロファイル「\(profile.name)」"))
-        } catch {
-            show(L("読み込めませんでした"), L("Pudd1eのプロファイルJSONか確認してください。"))
-        }
+    /// Decodes profile JSON, or returns nil when the data is
+    /// something else. The unified restore entry uses this to
+    /// tell profile JSON apart from a settings code string.
+    func importedProfile(from data: Data) -> Profile? {
+        guard var profile = try? JSONDecoder().decode(Profile.self, from: data)
+        else { return nil }
+        profile.id = UUID()
+        profile.date = Date()
+        return profile
+    }
+
+    /// Keeps an imported profile and, when restoring, also
+    /// stages its values.
+    func addProfile(_ profile: Profile, applying: Bool) {
+        profiles.insert(profile, at: 0)
+        saveJSON(profiles, to: profilesURL)
+        recordHistory(title: L("プロファイル読み込み"), detail: profile.name)
+        if applying { applyProfile(profile) }
     }
 
     // Access route / diagnostics

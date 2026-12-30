@@ -60,7 +60,7 @@ enum Presets {
     private static func makeAll() -> [Preset] { [
         // MARK: Packs (combinations of the presets below)
         Preset(id: "packPowerSave", category: L("パック"), title: L("省電力パック"),
-               detail: L("AOD低更新モード＋Liquid Glass低電力＋視差効果停止をまとめて有効にします。"),
+               detail: L("常時表示＋Liquid Glass低電力＋視差効果停止をまとめて有効にします。"),
                symbol: "leaf.fill",
                values: ["2OOJf1VhaM7NxfRok3HbWQ": NSNumber(value: 1),
                         "j8/Omm6s1lsmTDFsXjsBfA": NSNumber(value: 1),
@@ -99,7 +99,7 @@ enum Presets {
                caution: true),
 
         Preset(id: "packSELife", category: L("パック"), title: L("長持ちパック"),
-               detail: L("AOD低更新モード＋充電上限＋タップウェイク＋起動音。電池を長持ちさせ、快適にお使いいただくための組み合わせです。"),
+               detail: L("常時表示＋充電上限＋タップウェイク＋起動音。電池を長持ちさせ、快適にお使いいただくための組み合わせです。"),
                symbol: "heart.fill",
                values: ["2OOJf1VhaM7NxfRok3HbWQ": NSNumber(value: 1),
                         "j8/Omm6s1lsmTDFsXjsBfA": NSNumber(value: 1),
@@ -132,17 +132,6 @@ enum Presets {
                         "HCzWusHQwZDea6nNhaKndw": NSNumber(value: 1)],
                caution: true),
         // MARK: AOD
-        Preset(id: "aodLowUpdate", category: L("常時表示"),
-               title: L("AOD低更新モード"),
-               detail: L("常時表示を有効にし、フリップブックを最小限（1件）にしてロック画面の描画更新を減らします。壁紙の視差効果を止め、Liquid Glassの低電力レンダリングも使います。"),
-               symbol: "moon.zzz.fill",
-               values: ["2OOJf1VhaM7NxfRok3HbWQ": NSNumber(value: 1),
-                        "j8/Omm6s1lsmTDFsXjsBfA": NSNumber(value: 1),
-                        "aoJSd/MXk7M40NgXTM6x+g": NSNumber(value: 1),
-                        "qqrspu7CpuPdZwSDxNY+Fg": NSNumber(value: 1),
-                        "UIParallaxCapability": NSNumber(value: 0),
-                        "SAGvsp6O6kAQ4fEfDJpC4Q": NSNumber(value: 1)],
-               caution: true),
         Preset(id: "aod", category: L("常時表示"), title: L("常時表示（AOD）"),
                detail: L("ロック画面を常時点灯します。液晶機種ではバックライトが点いたままになるため、電池の減りが早くなることがあります。"),
                symbol: "clock.fill",
@@ -273,15 +262,14 @@ extension Preset {
     /// The full explanation lives behind the info button.
     var subtitle: String {
         switch id {
-        case "packPowerSave": return L("AOD低更新＋低電力描画")
+        case "packPowerSave": return L("常時表示＋低電力描画")
         case "packProLike": return L("常時表示、充電上限など")
         case "packAI": return L("生成モデル＋Siri AI")
         case "packDisplayMax": return L("高輝度AOD＋HDR写真")
-        case "packSELife": return L("AOD低更新＋充電上限")
+        case "packSELife": return L("常時表示＋充電上限")
         case "packIslandHomeBar": return L("Dynamic Islandとホームバーを表示")
         case "packCamera": return L("カメラ設定＋HDR写真")
         case "packExperiment": return L("内部機能などの実験用設定")
-        case "aodLowUpdate": return L("更新を最小限に")
         case "aod": return L("ロック画面を常時点灯")
         case "aodFlipbook": return L("常時表示ウィジェットを有効化")
         case "aodFlipbookCount1": return L("更新が最も少なくなります")

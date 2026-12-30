@@ -3,7 +3,7 @@
 import SwiftUI
 
 enum ToolRoute: String, Hashable, CaseIterable {
-    case presetCode, feedback, individualSettings, files, apps, profiles, backups, history
+    case profilesAndCode, feedback, individualSettings, files, apps, backups, history
     case wallpaper
     case diagnostics, appearance, log
     case daemonPlan, spoof

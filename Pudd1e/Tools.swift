@@ -24,12 +24,11 @@ struct ToolsView: View {
         var id: ToolRoute { route }
     }
     private let items: [Item] = [
-        Item(route: .presetCode, section: L("管理"), title: L("設定コード"), symbol: "circle.dotted", color: .teal, detail: L("設定をコードで共有・復元")),
         Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue, detail: L("匿名で送信できます")),
         Item(route: .individualSettings, section: L("管理"), title: L("個別設定"), symbol: "list.bullet.rectangle.fill", color: .indigo, detail: L("Gestaltの全項目を1つずつ切り替えます")),
         Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue, detail: L("読み取り専用")),
         Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
-        Item(route: .profiles, section: L("管理"), title: L("プロファイル"), symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: L("保存と共有")),
+        Item(route: .profilesAndCode, section: L("管理"), title: L("プロファイルと設定コード"), symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: L("保存と共有")),
         Item(route: .history, section: L("管理"), title: L("変更履歴"), symbol: "list.bullet.clipboard.fill", color: .orange, detail: L("適用と復元の記録")),
         Item(route: .wallpaper, section: L("作成"), title: L("壁紙とPosterBoard"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認、作成、保管、引き渡し")),
         Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断")),
@@ -48,6 +47,9 @@ struct ToolsView: View {
     }
 
     var body: some View {
+        // Filter once per pass instead of once per section check.
+        let shownBySection: [String: [Item]] = Dictionary(
+            uniqueKeysWithValues: sections.map { ($0, shown($0)) })
         NavigationStack(path: $router.toolsPath) {
             List {
                 if query.isEmpty {
@@ -59,14 +61,15 @@ struct ToolsView: View {
                         Text(L("SpringBoardを再起動します。適用や復元のあとに実行してください。反映されない場合は端末を再起動してください。"))
                     }
                 }
-                if sections.allSatisfy({ shown($0).isEmpty }) {
+                if shownBySection.values.allSatisfy({ $0.isEmpty }) {
                     ContentUnavailableView.search(text: query)
                         .listRowBackground(Color.clear)
                 }
                 ForEach(sections, id: \.self) { section in
-                    if !shown(section).isEmpty {
+                    let sectionItems = shownBySection[section] ?? []
+                    if !sectionItems.isEmpty {
                         Section(section) {
-                            ForEach(shown(section)) { item in
+                            ForEach(sectionItems) { item in
                                 NavigationLink(value: item.route) {
                                     RowLabel(title: item.title,
                                              detail: item.detail,
@@ -84,12 +87,11 @@ struct ToolsView: View {
             .searchable(text: $query, prompt: L("ツールを検索"))
             .navigationDestination(for: ToolRoute.self) { route in
                 switch route {
-                case .presetCode: PresetCodeView()
+                case .profilesAndCode: ProfilesAndCodeView()
                 case .feedback: FeedbackView()
                 case .individualSettings: IndividualSettingsView()
                 case .files: FileBrowserView()
                 case .apps: AppsView()
-                case .profiles: ProfilesView()
                 case .backups: BackupsView(showsSettingsButton: false)
                 case .history: HistoryView()
                 case .wallpaper: WallpaperHubView()
@@ -104,14 +106,89 @@ struct ToolsView: View {
     }
 }
 
-// MARK: - Profiles
+// MARK: - Profiles and settings code
 
-struct ProfilesView: View {
+/// One unified item for profiles and the settings code. Saving
+/// and sharing are the same action in different forms: a named
+/// profile kept in the app, JSON, a short string, or a photo of
+/// blue particles (the arrangement and size of the particles
+/// carry the preset state, like Apple's Quick Start pattern,
+/// and a PNG also carries the same unified string in its text
+/// chunk, so one image restores the profile values as well).
+/// Restoring is one entry too: an image, a file or a pasted
+/// string is inspected and the kind — profile JSON, settings
+/// code, blue particle photo, or the unified form — is detected
+/// automatically. Existing profiles, settings codes and blue
+/// particle photos remain readable.
+struct ProfilesAndCodeView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var colorScheme
     @State private var newName = ""
-    @State private var importing = false
     @State private var deleting: Profile?
     @State private var exportURLs: [UUID: URL] = [:]
+    @State private var importText = ""
+    @State private var resultText = ""
+    @State private var photoItem: PhotosPickerItem?
+    @State private var importingFile = false
+    @State private var exportingPhotoFile = false
+    @State private var showingCamera = false
+
+    /// The unified payload shared as a string or inside a PNG:
+    /// the preset state and the profile values together. Either
+    /// part may be absent (a saved profile shared on its own
+    /// carries no preset state, so restoring it does not switch
+    /// presets off).
+    private struct UnifiedPayload: Codable {
+        var presets: [String]?
+        var profile: Profile?
+    }
+
+    private var onIDs: [String] {
+        Presets.all.filter { store.isPresetOn($0) }.map(\.id)
+    }
+
+    private func codeString(for payload: UnifiedPayload) -> String {
+        guard let json = try? JSONEncoder().encode(payload),
+              let text = String(data: json, encoding: .utf8) else { return "" }
+        return Data(("pudd1e2:" + text).utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    private var currentPayload: UnifiedPayload {
+        let name = newName.isEmpty ? L("無題のプロファイル") : newName
+        let profile = store.currentProfile(name: name)
+        return UnifiedPayload(presets: onIDs,
+                              profile: profile.values.isEmpty ? nil : profile)
+    }
+
+    private var currentCode: String { codeString(for: currentPayload) }
+
+    private var currentJSON: String {
+        guard let data = store.exportData(for: currentPayload.profile
+                ?? Profile(name: L("無題のプロファイル"), date: Date(), values: [:])),
+              let text = String(data: data, encoding: .utf8) else { return "" }
+        return text
+    }
+
+    private var particleImage: UIImage? {
+        let on = Set(Presets.all.enumerated()
+            .filter { store.isPresetOn($0.element) }.map { $0.offset })
+        return ParticleCode.render(onIndices: on,
+                                   count: Presets.all.count,
+                                   listHash: ParticleCode.listHash(Presets.all.map(\.id)),
+                                   dark: colorScheme == .dark)
+    }
+
+    /// PNG data for saving: the blue particles carry the preset
+    /// state for the camera, and the same unified string rides
+    /// in a PNG text chunk so loading the one image also
+    /// restores the profile values.
+    private var particlePNGData: Data? {
+        guard let png = particleImage?.pngData() else { return nil }
+        return Self.pngByEmbeddingText(png, keyword: "Pudd1e", text: currentCode)
+    }
 
     var body: some View {
         List {
@@ -126,11 +203,42 @@ struct ProfilesView: View {
                     .primaryAction()
                     .disabled(store.staged.isEmpty)
                 }
-                Button { importing = true } label: {
-                    Label(L("JSONを読み込む"), systemImage: "square.and.arrow.down")
+                if let image = particleImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: DS.imageRadius, style: .continuous))
+                        .accessibilityLabel(L("青い配置の写真"))
+                    Button {
+                        if let data = particlePNGData {
+                            Task { await saveToPhotos(data) }
+                        }
+                    } label: {
+                        Label(L("写真に保存"), systemImage: "photo.badge.plus.fill")
+                    }
+                    Button { exportingPhotoFile = true } label: {
+                        Label(L("ファイルに保存"), systemImage: "folder.badge.plus")
+                    }
                 }
+                Text(currentCode)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+                ShareLink(item: currentCode) {
+                    Label(L("設定コードを共有"), systemImage: "square.and.arrow.up")
+                }
+                ShareLink(item: currentJSON) {
+                    Label(L("JSONを共有"), systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    UIPasteboard.general.string = currentCode
+                    resultText = L("コピーしました。")
+                } label: {
+                    Label(L("コピー"), systemImage: "doc.on.doc.fill")
+                }
+            } header: {
+                Text(L("保存と共有"))
             } footer: {
-                Text(store.staged.isEmpty ? L("先に変更を予約すると保存できます。") : L("共有JSONに識別子は含まれません。"))
+                Text(L("名前を付けて保存、JSON、文字列、青い粒子の写真のどれでも同じ設定を共有できます。共有する内容に識別子は含まれません。"))
             }
 
             Section {
@@ -148,9 +256,15 @@ struct ProfilesView: View {
                         HStack(spacing: DS.rowSpacing) {
                             Button(L("予約する")) { store.applyProfile(profile) }
                                 .primaryAction()
+                            ShareLink(item: codeString(for: UnifiedPayload(
+                                presets: nil,
+                                profile: store.shareableProfile(profile)))) {
+                                Label(L("設定コードを共有"), systemImage: "square.and.arrow.up")
+                            }
+                            .secondaryAction()
                             if let url = exportURLs[profile.id] {
                                 ShareLink(item: url) {
-                                    Label(L("共有"), systemImage: "square.and.arrow.up")
+                                    Label(L("JSONを共有"), systemImage: "square.and.arrow.up")
                                 }
                                 .secondaryAction()
                             }
@@ -164,13 +278,53 @@ struct ProfilesView: View {
                     }
                     .padding(.vertical, 4)
                 }
+            } header: {
+                Text(L("保存済み"))
+            }
+
+            Section {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button { showingCamera = true } label: {
+                        Label(L("カメラで撮影して読み込む"), systemImage: "camera.fill")
+                    }
+                }
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    Label(L("写真から読み込む"), systemImage: "photo.fill")
+                }
+                Button { importingFile = true } label: {
+                    Label(L("ファイルから読み込む"), systemImage: "folder.fill")
+                }
+                TextEditor(text: $importText)
+                    .frame(minHeight: 80)
+                    .font(.system(.footnote, design: .monospaced))
+                    .accessibilityLabel(L("設定コードを貼り付け"))
+                Button(L("復元を予約")) { restore(fromText: importText) }
+                    .primaryAction()
+                    .disabled(importText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if !resultText.isEmpty {
+                    Text(resultText).font(.footnote).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text(L("復元"))
+            } footer: {
+                Text(L("画像、ファイル、文字列のどれを読み込んでも、プロファイルか設定コードかを自動で判別して復元します。復元は予約として積まれます。適用するまでは変わりません。"))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L("プロファイル"))
+        .navigationTitle(L("プロファイルと設定コード"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { refreshExports() }
         .onChange(of: store.profiles.count) { _ in refreshExports() }
+        .onChange(of: photoItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    load(fromData: data)
+                } else {
+                    resultText = L("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真のいずれかを確認してください。")
+                }
+            }
+        }
         .confirmationDialog(L("プロファイルを削除しますか？"),
                             isPresented: Binding(get: { deleting != nil },
                                                  set: { if !$0 { deleting = nil } }),
@@ -183,11 +337,27 @@ struct ProfilesView: View {
         } message: {
             Text(deleting?.name ?? "")
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+        .sheet(isPresented: $showingCamera) {
+            CameraPicker(isPresented: $showingCamera) { image in
+                loadFromPhoto(image)
+            }
+            .ignoresSafeArea()
+        }
+        .fileImporter(isPresented: $importingFile,
+                      allowedContentTypes: [.json, .image, .png, .jpeg, .text, .plainText]) { result in
             if case .success(let url) = result,
                url.startAccessingSecurityScopedResource() {
                 defer { url.stopAccessingSecurityScopedResource() }
-                if let data = try? Data(contentsOf: url) { store.importProfile(data: data) }
+                guard let data = try? Data(contentsOf: url) else { return }
+                load(fromData: data)
+            }
+        }
+        .fileExporter(isPresented: $exportingPhotoFile,
+                      document: particlePNGData.map { PNGDocument(data: $0) },
+                      contentType: .png,
+                      defaultFilename: "Pudd1e-Setup-Code") { result in
+            if case .success = result {
+                resultText = L("ファイルに保存しました。")
             }
         }
     }
@@ -204,6 +374,211 @@ struct ProfilesView: View {
             urls[profile.id] = url
         }
         exportURLs = urls
+    }
+
+    // MARK: - Restoring, with automatic detection
+
+    @discardableResult
+    private func restore(ids: Set<String>) -> Int {
+        var stagedCount = 0
+        for preset in Presets.all {
+            let want = ids.contains(preset.id)
+            if want != store.isPresetOn(preset) {
+                store.togglePreset(preset)
+                stagedCount += 1
+            }
+        }
+        return stagedCount
+    }
+
+    private func restore(payload: UnifiedPayload) {
+        var stagedCount = 0
+        if let presets = payload.presets {
+            stagedCount += restore(ids: Set(presets))
+        }
+        if let profile = payload.profile {
+            store.addProfile(profile, applying: true)
+            stagedCount += profile.values.count
+        }
+        resultText = L("\(stagedCount) 件の変更を予約しました。")
+    }
+
+    /// One entry for every string form: profile JSON, the
+    /// unified string, and settings codes issued before the
+    /// unification (including under the former name).
+    private func restore(fromText rawText: String) {
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let data = trimmed.data(using: .utf8),
+           let profile = store.importedProfile(from: data) {
+            store.addProfile(profile, applying: true)
+            resultText = L("プロファイル「\(profile.name)」を読み込み、\(profile.values.count) 件の変更を予約しました。")
+            return
+        }
+        var text = trimmed
+            .components(separatedBy: .whitespacesAndNewlines).joined()
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        while text.count % 4 != 0 { text += "=" }
+        let decoded: String
+        if trimmed.hasPrefix("pudd1e") || trimmed.hasPrefix("poth0le") {
+            decoded = trimmed
+        } else if let data = Data(base64Encoded: text),
+                  let string = String(data: data, encoding: .utf8) {
+            decoded = string
+        } else {
+            resultText = L("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真のいずれかを確認してください。")
+            return
+        }
+        if decoded.hasPrefix("pudd1e2:"),
+           let data = String(decoded.dropFirst("pudd1e2:".count)).data(using: .utf8),
+           let payload = try? JSONDecoder().decode(UnifiedPayload.self, from: data) {
+            restore(payload: payload)
+            return
+        }
+        for prefix in ["pudd1e1:", "poth0le1:"] where decoded.hasPrefix(prefix) {
+            let ids = Set(decoded.dropFirst(prefix.count)
+                .split(separator: ",").map(String.init))
+            let stagedCount = restore(ids: ids)
+            resultText = L("\(stagedCount) 件のプリセット変更を予約しました。")
+            return
+        }
+        resultText = L("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真のいずれかを確認してください。")
+    }
+
+    /// One entry for every file or photo: a PNG carrying the
+    /// unified string, a blue particle photo, profile JSON, or
+    /// a text file holding a string.
+    private func load(fromData data: Data) {
+        if let code = Self.embeddedText(inPNG: data, keyword: "Pudd1e") {
+            restore(fromText: code)
+            return
+        }
+        if let image = UIImage(data: data) {
+            loadFromPhoto(image)
+            return
+        }
+        if let text = String(data: data, encoding: .utf8) {
+            restore(fromText: text)
+            return
+        }
+        resultText = L("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真のいずれかを確認してください。")
+    }
+
+    // MARK: - Blue particle photo
+
+    private func loadFromPhoto(_ image: UIImage) {
+        guard let decoded = ParticleCode.decode(image) else {
+            resultText = L("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真のいずれかを確認してください。")
+            return
+        }
+        let ids: [String]
+        if decoded.count == Presets.all.count,
+           decoded.listHash == ParticleCode.listHash(Presets.all.map(\.id)) {
+            ids = decoded.indices
+                .filter { $0 >= 0 && $0 < Presets.all.count }
+                .map { Presets.all[$0].id }
+        } else {
+            // Photos saved before the AOD low-update preset was
+            // removed carry one extra entry at its old position;
+            // map the remaining indices onto the current list.
+            var oldIDs = Presets.all.map(\.id)
+            let removedIndex = 8
+            oldIDs.insert("aodLowUpdate", at: removedIndex)
+            guard decoded.count == oldIDs.count,
+                  decoded.listHash == ParticleCode.listHash(oldIDs) else {
+                resultText = L("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真のいずれかを確認してください。")
+                return
+            }
+            ids = decoded.indices.compactMap { index in
+                if index == removedIndex { return nil }
+                let mapped = index < removedIndex ? index : index - 1
+                guard mapped >= 0, mapped < Presets.all.count else { return nil }
+                return Presets.all[mapped].id
+            }
+        }
+        let stagedCount = restore(ids: Set(ids))
+        resultText = L("青い配置を読み取りました。") + " "
+            + L("\(stagedCount) 件のプリセット変更を予約しました。")
+    }
+
+    private func saveToPhotos(_ data: Data) async {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            resultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
+            return
+        }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                // Saving the PNG data itself keeps the embedded
+                // unified string, so the one photo restores both
+                // the preset state and the profile values.
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: .photo, data: data, options: nil)
+            }
+            resultText = L("写真に保存しました。")
+        } catch {
+            resultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
+        }
+    }
+
+    // MARK: - PNG text chunk
+
+    private static func crc32(_ bytes: [UInt8]) -> UInt32 {
+        var crc: UInt32 = 0xFFFF_FFFF
+        for byte in bytes {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 {
+                crc = crc & 1 != 0 ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1
+            }
+        }
+        return crc ^ 0xFFFF_FFFF
+    }
+
+    private static func pngByEmbeddingText(_ png: Data, keyword: String,
+                                           text: String) -> Data {
+        let signature: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
+        guard png.count > 8, [UInt8](png.prefix(8)) == signature else { return png }
+        // The first chunk (IHDR) ends after its length, type,
+        // data and CRC; the text chunk goes right after it.
+        let ihdrLength = png[8...11].reduce(0) { ($0 << 8) | Int($1) }
+        let insertAt = 8 + 12 + ihdrLength
+        guard insertAt <= png.count else { return png }
+        var chunkData = [UInt8](keyword.utf8) + [0] + [UInt8](text.utf8)
+        var chunk: [UInt8] = []
+        let length = chunkData.count
+        chunk += [UInt8(length >> 24 & 0xFF), UInt8(length >> 16 & 0xFF),
+                  UInt8(length >> 8 & 0xFF), UInt8(length & 0xFF)]
+        chunk += [UInt8]("tEXt".utf8)
+        chunk += chunkData
+        chunkData = [UInt8]("tEXt".utf8) + chunkData
+        let crc = crc32(chunkData)
+        chunk += [UInt8(crc >> 24 & 0xFF), UInt8(crc >> 16 & 0xFF),
+                  UInt8(crc >> 8 & 0xFF), UInt8(crc & 0xFF)]
+        var result = png
+        result.insert(contentsOf: chunk, at: insertAt)
+        return result
+    }
+
+    private static func embeddedText(inPNG png: Data, keyword: String) -> String? {
+        let signature: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
+        guard png.count > 8, [UInt8](png.prefix(8)) == signature else { return nil }
+        var offset = 8
+        while offset + 12 <= png.count {
+            let length = png[offset...offset + 3].reduce(0) { ($0 << 8) | Int($1) }
+            let type = String(bytes: png[offset + 4...offset + 7], encoding: .ascii)
+            let dataStart = offset + 8
+            guard dataStart + length <= png.count else { return nil }
+            if type == "tEXt" {
+                let chunk = [UInt8](png[dataStart..<dataStart + length])
+                if let separator = chunk.firstIndex(of: 0),
+                   String(bytes: chunk[..<separator], encoding: .ascii) == keyword {
+                    return String(bytes: chunk[separator + 1...], encoding: .utf8)
+                }
+            }
+            if type == "IEND" { return nil }
+            offset = dataStart + length + 4
+        }
+        return nil
     }
 }
 
@@ -228,10 +603,10 @@ struct BackupsView: View {
                 Text(L("設定を変更する際には、変更前の状態が自動で保存されます。バックアップには端末の識別子が含まれるため、外部に共有しないでください。書き出す場合は、ご自身の保管用として「ファイル」などに保存してください。"))
             }
             Section {
-                NavigationLink(destination: PresetCodeView()) {
-                    RowLabel(title: L("設定コード"),
-                             detail: L("設定をコードで共有・復元"),
-                             symbol: "circle.dotted", color: .teal)
+                NavigationLink(destination: ProfilesAndCodeView()) {
+                    RowLabel(title: L("プロファイルと設定コード"),
+                             detail: L("保存と共有"),
+                             symbol: "person.crop.rectangle.stack.fill", color: .purple)
                 }
             }
             Section {
@@ -602,253 +977,35 @@ struct FeedbackView: View {
     }
 }
 
-/// Share/restore the whole preset setup as one short code, or as a
-/// photo of blue particles: the arrangement and the size of the
-/// particles themselves carry the settings (no QR code), like
-/// Apple's Quick Start pattern. The photo can be saved to Photos
-/// or as a file, loaded back from either, or captured with the
-/// camera.
-struct PresetCodeView: View {
-    @EnvironmentObject var store: Store
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var importText = ""
-    @State private var resultText = ""
-    @State private var photoItem: PhotosPickerItem?
-    @State private var importingPhotoFile = false
-    @State private var exportingPhotoFile = false
-    @State private var showingCamera = false
-
-    private var onIDs: [String] {
-        Presets.all.filter { store.isPresetOn($0) }.map(\.id)
-    }
-
-    private func codeString(for ids: [String]) -> String {
-        let payload = "pudd1e1:" + ids.joined(separator: ",")
-        return Data(payload.utf8).base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-    }
-
-    private var currentCode: String { codeString(for: onIDs) }
-
-    private var particleImage: UIImage? {
-        let on = Set(Presets.all.enumerated()
-            .filter { store.isPresetOn($0.element) }.map { $0.offset })
-        return ParticleCode.render(onIndices: on,
-                                   count: Presets.all.count,
-                                   listHash: ParticleCode.listHash(Presets.all.map(\.id)),
-                                   dark: colorScheme == .dark)
-    }
-
-    var body: some View {
-        List {
-            Section {
-                if let image = particleImage {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: DS.imageRadius, style: .continuous))
-                        .accessibilityLabel(L("青い配置の写真"))
-                    Button {
-                        Task { await saveToPhotos(image) }
-                    } label: {
-                        Label(L("写真に保存"), systemImage: "photo.badge.plus.fill")
-                    }
-                    Button { exportingPhotoFile = true } label: {
-                        Label(L("ファイルに保存"), systemImage: "folder.badge.plus")
-                    }
-                }
-                Text(currentCode)
-                    .font(.system(.footnote, design: .monospaced))
-                    .textSelection(.enabled)
-                ShareLink(item: currentCode) {
-                    Label(L("設定コードを共有"), systemImage: "square.and.arrow.up")
-                }
-                Button {
-                    UIPasteboard.general.string = currentCode
-                    resultText = L("コピーしました。")
-                } label: {
-                    Label(L("コピー"), systemImage: "doc.on.doc.fill")
-                }
-            } header: {
-                Text(L("現在の設定コード"))
-            } footer: {
-                Text(L("青い粒子の配置そのものに設定が入っています。写真やファイルに保存して、あとから読み込めます。カメラで撮影して読み込むこともできます。"))
-            }
-            Section {
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button { showingCamera = true } label: {
-                        Label(L("カメラで撮影して読み込む"), systemImage: "camera.fill")
-                    }
-                }
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label(L("写真から読み込む"), systemImage: "photo.fill")
-                }
-                Button { importingPhotoFile = true } label: {
-                    Label(L("ファイルから読み込む"), systemImage: "folder.fill")
-                }
-                TextEditor(text: $importText)
-                    .frame(minHeight: 80)
-                    .font(.system(.footnote, design: .monospaced))
-                    .accessibilityLabel(L("設定コードを貼り付け"))
-                Button(L("コードから復元を予約")) { restoreFromText() }
-                    .primaryAction()
-                    .disabled(importText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if !resultText.isEmpty {
-                    Text(resultText).font(.footnote).foregroundStyle(.secondary)
-                }
-            } header: {
-                Text(L("コードから復元"))
-            } footer: {
-                Text(L("復元は予約として積まれます。適用するまでは変わりません。"))
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(L("設定コード"))
-        .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: photoItem) { item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let image = UIImage(data: data) {
-                    loadFromPhoto(image)
-                } else {
-                    resultText = L("青い配置を読み取れませんでした。")
-                }
-            }
-        }
-        .sheet(isPresented: $showingCamera) {
-            CameraPicker(isPresented: $showingCamera) { image in
-                loadFromPhoto(image)
-            }
-            .ignoresSafeArea()
-        }
-        .fileImporter(isPresented: $importingPhotoFile,
-                      allowedContentTypes: [.image, .png, .jpeg]) { result in
-            if case .success(let url) = result,
-               url.startAccessingSecurityScopedResource() {
-                defer { url.stopAccessingSecurityScopedResource() }
-                if let data = try? Data(contentsOf: url),
-                   let image = UIImage(data: data) {
-                    loadFromPhoto(image)
-                } else {
-                    resultText = L("青い配置を読み取れませんでした。")
-                }
-            }
-        }
-        .fileExporter(isPresented: $exportingPhotoFile,
-                      document: particleImage
-                          .flatMap { $0.pngData() }
-                          .map { PNGDocument(data: $0) },
-                      contentType: .png,
-                      defaultFilename: "Pudd1e-Setup-Code") { result in
-            if case .success = result {
-                resultText = L("ファイルに保存しました。")
-            }
-        }
-    }
-
-    @discardableResult
-    private func restore(ids: Set<String>) -> Int {
-        var stagedCount = 0
-        for preset in Presets.all {
-            let want = ids.contains(preset.id)
-            if want != store.isPresetOn(preset) {
-                store.togglePreset(preset)
-                stagedCount += 1
-            }
-        }
-        return stagedCount
-    }
-
-    private func restoreFromText() {
-        var text = importText.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-        while text.count % 4 != 0 { text += "=" }
-        let payload: String
-        // Accept codes issued under the former name as well.
-        let prefixes = ["pudd1e1:", "poth0le1:"]
-        if let prefix = prefixes.first(where: { text.hasPrefix($0) }) {
-            payload = String(text.dropFirst(prefix.count))
-        } else if let data = Data(base64Encoded: text),
-                  let decoded = String(data: data, encoding: .utf8),
-                  let prefix = prefixes.first(where: { decoded.hasPrefix($0) }) {
-            payload = String(decoded.dropFirst(prefix.count))
-        } else {
-            resultText = L("設定コードとして読み取れませんでした。")
-            return
-        }
-        let ids = Set(payload.split(separator: ",").map(String.init))
-        let stagedCount = restore(ids: ids)
-        resultText = L("\(stagedCount) 件のプリセット変更を予約しました。")
-    }
-
-    // MARK: - Blue particle photo
-
-    private func loadFromPhoto(_ image: UIImage) {
-        guard let decoded = ParticleCode.decode(image),
-              decoded.count == Presets.all.count,
-              decoded.listHash == ParticleCode.listHash(Presets.all.map(\.id)) else {
-            resultText = L("青い配置を読み取れませんでした。")
-            return
-        }
-        let ids = decoded.indices
-            .filter { $0 >= 0 && $0 < Presets.all.count }
-            .map { Presets.all[$0].id }
-        importText = codeString(for: ids)
-        let stagedCount = restore(ids: Set(ids))
-        resultText = L("青い配置を読み取りました。") + " "
-            + L("\(stagedCount) 件のプリセット変更を予約しました。")
-    }
-
-    private func saveToPhotos(_ image: UIImage) async {
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else {
-            resultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
-            return
-        }
-        do {
-            try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAsset(from: image)
-            }
-            resultText = L("写真に保存しました。")
-        } catch {
-            resultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
-        }
-    }
-}
-
 /// The blue particle code.
 ///
 /// The settings live in the arrangement and the size of the blue
 /// particles themselves, in the spirit of Apple's Quick Start
-/// pattern: there is no QR code. Particles are shaded spheres on
+/// pattern: there is no QR code. Particles are flat blue dots on
 /// spiral rings; each data cell carries two bits in its size —
-/// no particle, a small sphere, a medium sphere or a large sphere
+/// no particle, a small particle, a medium particle or a large particle
 /// (Gray-coded, so a size read one step off flips only one bit).
 /// The innermost and outermost rings are a known sync pattern of
-/// large spheres used to find the disc (centre, size, rotation,
+/// large particles used to find the disc (centre, size, rotation,
 /// squash and perspective) in a photo, so the pattern can also be
 /// captured with the camera. The payload (magic, version, preset
 /// count, a hash of the preset list, the on/off bitmask and a
 /// CRC) is repeated across the rings, interleaved, and decoded by
-/// soft majority vote over the measured sphere sizes; if the CRC
+/// soft majority vote over the measured particle sizes; if the CRC
 /// does not match, the least certain bits are flipped in turn and
 /// rechecked. The CRC must match before anything is restored.
 /// Photos saved by the earlier flat-particle format (presence
 /// only, version 1) are still read as a fallback.
 enum ParticleCode {
     static let dataRadii: [Double] = [0.36, 0.44, 0.52, 0.60, 0.68, 0.76, 0.84]
-    /// Sphere radius per size level: absent, small, medium, large.
+    /// Particle radius per size level: absent, small, medium, large.
     static let levelRadii: [Double] = [0, 0.014, 0.023, 0.033]
-    /// Radii at which a cell is sampled to measure its sphere:
-    /// inside the small sphere, between small and medium, and
+    /// Radii at which a cell is sampled to measure its particle:
+    /// inside the small particle, between small and medium, and
     /// between medium and large.
     static let bandRadii: [Double] = [0.007, 0.0185, 0.028]
     /// Expected summed band score per size level, calibrated
-    /// against the sphere shading (the outer bands of a sphere
+    /// against the particle colour (the outer bands of a particle
     /// are darker, so the sums fall short of the level number).
     static let levelCentres: [Double] = [0, 1.0, 1.75, 2.6]
     static var dataSectors: [Int] {
@@ -967,13 +1124,10 @@ enum ParticleCode {
         format.opaque = true
         let renderer = UIGraphicsImageRenderer(
             size: CGSize(width: size, height: size), format: format)
-        let blues = [
-            UIColor(red: 0.02, green: 0.31, blue: 0.94, alpha: 1),
-            UIColor(red: 0.04, green: 0.47, blue: 1.00, alpha: 1),
-            UIColor(red: 0.16, green: 0.63, blue: 1.00, alpha: 1),
-            UIColor(red: 0.02, green: 0.22, blue: 0.78, alpha: 1),
-            UIColor(red: 0.08, green: 0.39, blue: 0.92, alpha: 1),
-        ]
+        // One blue for every particle: colour carries no
+        // information. Only arrangement and size do.
+        let particleBlue = UIColor(red: 0.04, green: 0.47,
+                                   blue: 1.00, alpha: 1)
         // The background follows the system appearance, so the
         // pattern sits naturally on the grouped list in both
         // light and dark mode, and a saved photo carries the
@@ -995,73 +1149,20 @@ enum ParticleCode {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 return Double((seed >> 33) % 100000) / 100000
             }
-            func mixed(_ color: UIColor, toward other: UIColor,
-                       _ amount: CGFloat, alpha: Double) -> UIColor {
-                var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
-                var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
-                color.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
-                other.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
-                return UIColor(red: r1 + (r2 - r1) * amount,
-                               green: g1 + (g2 - g1) * amount,
-                               blue: b1 + (b2 - b1) * amount,
-                               alpha: CGFloat(alpha))
-            }
-            // A shaded sphere, like the Quick Start pattern: a
-            // bright highlight toward the upper left, the base
-            // blue through the middle, and a darker rim. The
-            // highlight is small and off-centre, so measuring the
-            // sphere by sampling rings around its centre still
-            // reads its size.
-            func sphere(x: Double, y: Double, r: Double,
-                        color: UIColor, alpha: Double) {
+            // A flat blue particle, like the Quick Start pattern.
+            // The size level still carries information; only the
+            // appearance is two-dimensional.
+            func dot(x: Double, y: Double, r: Double,
+                     color: UIColor, alpha: Double) {
                 let cx = center + CGFloat(x * Double(radius))
                 let cy = center + CGFloat(y * Double(radius))
                 let rp = CGFloat(r * Double(radius))
                 let rect = CGRect(x: cx - rp, y: cy - rp,
                                   width: 2 * rp, height: 2 * rp)
-                let cg = ctx.cgContext
-                cg.saveGState()
-                if alpha >= 1 {
-                    cg.setShadow(offset: CGSize(width: 0, height: rp * 0.18),
-                                 blur: rp * 0.35,
-                                 color: UIColor.black
-                                     .withAlphaComponent(dark ? 0.45 : 0.22)
-                                     .cgColor)
-                    color.setFill()
-                    cg.fillEllipse(in: rect)
-                    cg.setShadow(offset: .zero, blur: 0, color: nil)
-                }
-                cg.addEllipse(in: rect)
-                cg.clip()
-                let stops: [(CGFloat, UIColor)] = [
-                    (0, mixed(color, toward: .white, 0.92, alpha: alpha)),
-                    (0.16, mixed(color, toward: .white, 0.55, alpha: alpha)),
-                    (0.36, mixed(color, toward: color, 0, alpha: alpha)),
-                    (0.72, mixed(color, toward: .black, 0.25, alpha: alpha)),
-                    (1, mixed(color, toward: .black, 0.55, alpha: alpha)),
-                ]
-                if let gradient = CGGradient(
-                    colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                    colors: stops.map { $0.1.cgColor } as CFArray,
-                    locations: stops.map { $0.0 }) {
-                    cg.drawRadialGradient(
-                        gradient,
-                        startCenter: CGPoint(x: cx - rp * 0.38,
-                                             y: cy - rp * 0.38),
-                        startRadius: 0,
-                        endCenter: CGPoint(x: cx - rp * 0.38,
-                                           y: cy - rp * 0.38),
-                        endRadius: rp * 1.9,
-                        options: [.drawsAfterEndLocation])
-                }
-                cg.restoreGState()
-                mixed(color, toward: .black, 0.45, alpha: alpha * 0.35)
-                    .setStroke()
-                cg.setLineWidth(max(1, rp * 0.06))
-                cg.strokeEllipse(in: rect.insetBy(dx: rp * 0.03,
-                                                  dy: rp * 0.03))
+                color.withAlphaComponent(CGFloat(alpha)).setFill()
+                ctx.cgContext.fillEllipse(in: rect)
             }
-            // Pale decorative spheres between the data cells, in
+            // Pale decorative particles between the data cells, in
             // the middle and around the outside, so the whole
             // disc reads as one swirling cloud. They never sit
             // on a data centre.
@@ -1071,36 +1172,36 @@ enum ParticleCode {
                     let angle = 2 * Double.pi * Double(sector) / Double(sectors)
                         + twist(ringRadius) + 0.03
                     let rr = ringRadius - 0.04
-                    sphere(x: rr * cos(angle), y: rr * sin(angle),
+                    dot(x: rr * cos(angle), y: rr * sin(angle),
                            r: 0.009 * (0.7 + rand() * 0.7),
-                           color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                           color: particleBlue,
                            alpha: 0.43)
                     let outerAngle = angle + Double.pi / Double(sectors)
                     let outerRR = ringRadius + 0.04
-                    sphere(x: outerRR * cos(outerAngle),
+                    dot(x: outerRR * cos(outerAngle),
                            y: outerRR * sin(outerAngle),
                            r: 0.008 * (0.7 + rand() * 0.7),
-                           color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                           color: particleBlue,
                            alpha: 0.38)
                 }
             }
             for _ in 0..<260 {
                 let angle = rand() * 2 * Double.pi
                 let rr = 0.22 * sqrt(rand())
-                sphere(x: rr * cos(angle), y: rr * sin(angle),
+                dot(x: rr * cos(angle), y: rr * sin(angle),
                        r: 0.005 + rand() * 0.008,
-                       color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                       color: particleBlue,
                        alpha: 0.25 + rand() * 0.35)
             }
             for _ in 0..<220 {
                 let angle = rand() * 2 * Double.pi
                 let rr = 0.985 + rand() * 0.045
-                sphere(x: rr * cos(angle), y: rr * sin(angle),
+                dot(x: rr * cos(angle), y: rr * sin(angle),
                        r: 0.005 + rand() * 0.008,
-                       color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                       color: particleBlue,
                        alpha: 0.27 + rand() * 0.35)
             }
-            // Data spheres: the size level carries two bits.
+            // Data particles: the size level carries two bits.
             let cells = cellSymbols(onIndices: onIndices, count: count,
                                     listHash: listHash)
             var index = 0
@@ -1112,20 +1213,19 @@ enum ParticleCode {
                         let (x, y) = cellPosition(radius: ringRadius,
                                                   sectors: sectors,
                                                   index: sector)
-                        sphere(x: x, y: y, r: levelRadii[level],
-                               color: blues[index % blues.count], alpha: 1)
+                        dot(x: x, y: y, r: levelRadii[level],
+                               color: particleBlue, alpha: 1)
                     }
                     index += 1
                 }
             }
-            // Sync rings: known large spheres.
+            // Sync rings: known large particles.
             for (ringRadius, sectors, syncSeed) in syncRings {
                 for sector in 0..<sectors where hashBit(seed: syncSeed, sector) {
                     let (x, y) = cellPosition(radius: ringRadius,
                                               sectors: sectors, index: sector)
-                    sphere(x: x, y: y, r: levelRadii[3],
-                           color: UIColor(red: 0.02, green: 0.24,
-                                          blue: 0.84, alpha: 1),
+                    dot(x: x, y: y, r: levelRadii[3],
+                           color: particleBlue,
                            alpha: 1)
                 }
             }
@@ -1270,8 +1370,8 @@ enum ParticleCode {
 
     /// Median blue score on a ring of the given radius around a
     /// cell centre. Sampling a ring, rather than the centre
-    /// point, measures how large the sphere in the cell is and
-    /// is not thrown off by its off-centre highlight. Each
+    /// point, measures how large the particle in the cell is and
+    /// is not thrown off by a single sample point. Each
     /// sample point goes through the same geometry transform as
     /// the centre, so rotation, squash and perspective in a
     /// camera photo are accounted for.
@@ -1352,8 +1452,8 @@ enum ParticleCode {
                                   _ geometry: Geometry) -> Decoded? {
         let d = max(1.5, geometry.radius * 0.012)
         // Sync statistics per sampling band, from the known
-        // large spheres and the known empty sync cells. These
-        // calibrate each band against the sphere shading and
+        // large particles and the known empty sync cells. These
+        // calibrate each band against the particle colour and
         // the photo's exposure and background.
         var bandOnes: [[Double]] = bandRadii.map { _ in [] }
         var bandZeros: [[Double]] = bandRadii.map { _ in [] }
@@ -1382,7 +1482,7 @@ enum ParticleCode {
         guard bandMean1[0] - bandMean0[0] >= 0.08
                 || centreMean1 - centreMean0 >= 0.08 else { return nil }
 
-        // Measured size of the sphere in each data cell, as the
+        // Measured size of the particle in each data cell, as the
         // summed calibrated band scores.
         let sizes: [Double] = dataCells.map { point in
             var total = 0.0
@@ -1406,7 +1506,7 @@ enum ParticleCode {
             let frameBytes = 5 + (count + 7) / 8 + 2
             let frameBitCount = frameBytes * 8
 
-            // Version 2: two bits per cell in the sphere size,
+            // Version 2: two bits per cell in the particle size,
             // Gray-coded as 00, 01, 11, 10 for absent, small,
             // medium and large.
             let repetitions2 = capacity * 2 / frameBitCount

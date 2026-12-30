@@ -49,19 +49,30 @@ enum L10n {
 
     private static var cachedLanguage = ""
     private static var cachedPairs: [(String, String)] = []
+    /// Translated results, kept per language. Without this every
+    /// L() call scanned the whole segment table, and scrolling a
+    /// list re-translated every row string on every pass, which
+    /// made scrolling and tab switching stutter.
+    private static var resultCache: [String: String] = [:]
+    private static let cacheLock = NSLock()
 
     static func translate(_ text: String) -> String {
         let language = resolved
         if language == "ja" { return text }
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
         if cachedLanguage != language {
             let table = L10nTables.table(language)
             cachedPairs = table.sorted { $0.key.count > $1.key.count }
             cachedLanguage = language
+            resultCache = [:]
         }
+        if let cached = resultCache[text] { return cached }
         var result = text
         for (source, translated) in cachedPairs where result.contains(source) {
             result = result.replacingOccurrences(of: source, with: translated)
         }
+        resultCache[text] = result
         return result
     }
 }

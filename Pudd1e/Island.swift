@@ -121,58 +121,46 @@ enum IslandRender {
     }
 }
 
-struct IslandView: View {
+/// The always-render Dynamic Island switch, shown directly as a
+/// row among the Dynamic Island presets: icon, title + one-line
+/// subtitle, info button and switch, in the same format and the
+/// same icon colour as the surrounding display rows. Only the
+/// switch itself lives here; turning it on writes the setting
+/// (keeping the previous state as a backup first) and turning it
+/// off removes it again. A respring applies it.
+struct IslandToggleRow: View {
     @EnvironmentObject var store: Store
     @State private var enabled = false
     @State private var loaded = false
     @State private var busy = false
-    @State private var statusText = ""
-
-    private var islandCapabilityOn: Bool {
-        (store.extra["YlEtTtHlNesRBMal1CqRaA"] as? NSNumber)?.boolValue ?? false
-    }
 
     var body: some View {
-        List {
-            Section {
-                HStack(spacing: DS.rowSpacing) {
-                    RowIcon(symbol: "capsule.fill", color: .cyan)
-                    Text(L("Dynamic Islandを常に描画"))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Toggle(L("Dynamic Islandを常に描画"), isOn: $enabled)
-                        .labelsHidden().fixedSize()
-                        .accessibilityLabel(L("Dynamic Islandを常に描画"))
-                        .disabled(!loaded || busy)
-                        .onChange(of: enabled) { value in
-                            guard loaded, !busy else { return }
-                            apply(value)
-                        }
-                }
-                LabeledContent(L("状態"),
-                               value: !loaded ? L("確認中")
-                                   : enabled ? L("オン") : L("オフ"))
-                if !statusText.isEmpty {
-                    Text(statusText)
-                        .font(.footnote).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } footer: {
-                Text(L("何も表示されていないときも、Dynamic Island自体を描画し続けます。タイマーなどを表示するものではありません。オンにすると設定が書き込まれ、オフにすると元に戻ります。反映にはリスプリングが必要です。"))
+        HStack(spacing: DS.rowSpacing) {
+            RowIcon(symbol: "capsule.fill", color: .blue)
+            VStack(alignment: .leading, spacing: DS.textSpacing) {
+                Text(L("Dynamic Islandを常に描画"))
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(L("何も表示されていないときもDynamic Islandを描画"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.tail)
             }
-
-            Section {
-                LabeledContent(L("Dynamic Island機能"),
-                               value: islandCapabilityOn ? L("有効") : L("無効"))
-                RespringActionRow()
-            } header: {
-                Text(L("反映"))
-            } footer: {
-                Text(L("Dynamic Islandは、Dynamic Island機能とサブタイプの設定で描画される範囲に限られます。機能が無効な場合は、プリセットで有効にして適用してから、この設定をオンにしてください。形が四角い、または消えてしまう場合は、サブタイプの設定もご確認ください。"))
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            InfoButton(
+                title: L("Dynamic Islandを常に描画"),
+                message: L("何も表示されていないときも、Dynamic Island自体を描画し続けます。タイマーなどを表示するものではありません。オンにすると設定が書き込まれ、オフにすると元に戻ります。反映にはリスプリングが必要です。"))
+            Toggle(L("Dynamic Islandを常に描画"), isOn: $enabled)
+                .labelsHidden().fixedSize()
+                .accessibilityLabel(L("Dynamic Islandを常に描画"))
+                .accessibilityHint(L("何も表示されていないときもDynamic Islandを描画"))
+                .disabled(!loaded || busy)
+                .sensoryFeedback(.selection, trigger: enabled)
+                .onChange(of: enabled) { value in
+                    guard loaded, !busy else { return }
+                    apply(value)
+                }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle(L("Dynamic Islandを常に描画"))
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear { refresh() }
     }
 
@@ -191,7 +179,6 @@ struct IslandView: View {
                 await MainActor.run {
                     loaded = false
                     busy = false
-                    statusText = error.localizedDescription
                 }
             }
         }
@@ -199,15 +186,11 @@ struct IslandView: View {
 
     private func apply(_ on: Bool) {
         busy = true
-        statusText = ""
         Task.detached(priority: .userInitiated) {
             do {
                 try IslandRender.set(on, store: store)
                 await MainActor.run {
                     busy = false
-                    statusText = on
-                        ? L("オンにしました。リスプリングすると反映されます。")
-                        : L("オフにしました。リスプリングすると元に戻ります。")
                     store.appendLog(on
                         ? L("Dynamic Islandを常に描画：オン")
                         : L("Dynamic Islandを常に描画：オフ"))
@@ -215,12 +198,17 @@ struct IslandView: View {
                         title: L("Dynamic Islandを常に描画"),
                         detail: on ? L("オン") : L("オフ"))
                     store.refreshBackups()
+                    store.show(
+                        L("Dynamic Islandを常に描画"),
+                        on ? L("オンにしました。リスプリングすると反映されます。")
+                           : L("オフにしました。リスプリングすると元に戻ります。"))
                 }
             } catch {
                 await MainActor.run {
                     busy = false
                     enabled = !on
-                    statusText = error.localizedDescription
+                    store.show(L("Dynamic Islandを常に描画"),
+                               error.localizedDescription)
                 }
             }
         }
