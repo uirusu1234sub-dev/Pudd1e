@@ -21,6 +21,7 @@ struct ToolsView: View {
         var id: ToolRoute { route }
     }
     private let items: [Item] = [
+        Item(route: .presetCode, section: L("管理"), title: L("設定コード"), symbol: "qrcode", color: .teal, detail: L("設定をコードで共有・復元")),
         Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue, detail: L("匿名で送信できます")),
         Item(route: .keys, section: L("管理"), title: L("キー編集"), symbol: "key.fill", color: .yellow, detail: L("全キーの編集")),
         Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue, detail: L("読み取り専用")),
@@ -90,6 +91,7 @@ struct ToolsView: View {
             .searchable(text: $query, prompt: L("ツールを検索"))
             .navigationDestination(for: ToolRoute.self) { route in
                 switch route {
+                case .presetCode: PresetCodeView()
                 case .feedback: FeedbackView()
                 case .keys: FieldsView()
                 case .files: FileBrowserView()
@@ -703,5 +705,89 @@ struct FeedbackView: View {
         } catch {
             resultText = L("送信できませんでした。通信環境をご確認の上、もう一度お試しください。")
         }
+    }
+}
+
+
+/// Share/restore the whole preset setup as one short code:
+/// paste a code and every preset in it is staged at once.
+struct PresetCodeView: View {
+    @EnvironmentObject var store: Store
+    @State private var importText = ""
+    @State private var resultText = ""
+
+    private var currentCode: String {
+        let on = Presets.all.filter { store.isPresetOn($0) }.map(\.id)
+        let payload = "poth0le1:" + on.joined(separator: ",")
+        return Data(payload.utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Text(currentCode)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+                ShareLink(item: currentCode) {
+                    Label(L("設定コードを共有"), systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    UIPasteboard.general.string = currentCode
+                    resultText = L("コピーしました。")
+                } label: {
+                    Label(L("コピー"), systemImage: "doc.on.doc.fill")
+                }
+            } header: {
+                Text(L("現在の設定コード"))
+            } footer: {
+                Text(L("いまオンになっているプリセットを、1つのコードにまとめたものです。"))
+            }
+            Section {
+                TextEditor(text: $importText)
+                    .frame(minHeight: 80)
+                    .font(.system(.footnote, design: .monospaced))
+                    .accessibilityLabel(L("設定コードを貼り付け"))
+                Button(L("コードから復元を予約")) { restore() }
+                    .primaryAction()
+                    .disabled(importText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if !resultText.isEmpty {
+                    Text(resultText).font(.footnote).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text(L("コードから復元"))
+            } footer: {
+                Text(L("復元は予約として積まれます。適用するまでは変わりません。"))
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(L("設定コード"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func restore() {
+        var text = importText.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        while text.count % 4 != 0 { text += "=" }
+        guard let data = Data(base64Encoded: text),
+              let payload = String(data: data, encoding: .utf8),
+              payload.hasPrefix("poth0le1:") else {
+            resultText = L("設定コードとして読み取れませんでした。")
+            return
+        }
+        let ids = Set(payload.dropFirst("poth0le1:".count)
+            .split(separator: ",").map(String.init))
+        var stagedCount = 0
+        for preset in Presets.all {
+            let want = ids.contains(preset.id)
+            if want != store.isPresetOn(preset) {
+                store.togglePreset(preset)
+                stagedCount += 1
+            }
+        }
+        resultText = L("\(stagedCount) 件のプリセット変更を予約しました。")
     }
 }
