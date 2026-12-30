@@ -5,9 +5,9 @@ from github_api import call
 sys.path.insert(0, '/opt/muse/skills/custom-connector-setup/bin')
 from dynamic_credentials import add_surrogate_to_request
 
-o, n = 'uirusu1234sub-dev', 'poth0le'
+o, n = 'uirusu1234sub-dev', 'Pudd1e'
 root = '/home/hatch/workspace/poth0le'
-msg = sys.argv[1] if len(sys.argv) > 1 else 'poth0le 2.0.0'
+msg = sys.argv[1] if len(sys.argv) > 1 else 'Pudd1e 2.10.0'
 
 s, d = call('GET', f'/repos/{o}/{n}')
 if s == 404:

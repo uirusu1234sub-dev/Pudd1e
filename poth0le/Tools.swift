@@ -33,7 +33,6 @@ struct ToolsView: View {
         Item(route: .fps, section: L("端末"), title: L("画面更新の測定"), symbol: "gauge.with.dots.needle.67percent", color: .blue, detail: L("描画フレームレートの実測")),
         Item(route: .health, section: L("端末"), title: L("状態の確認"), symbol: "heart.text.square.fill", color: .pink, detail: L("読み取り専用")),
         Item(route: .wallpaper, section: L("作成"), title: L("壁紙"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認と壁紙の作成")),
-        Item(route: .ai, section: L("その他"), title: L("AIに相談"), symbol: "sparkles", color: .purple, detail: L("ご希望を入力してください")),
         Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断")),
         Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー")),
         Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
@@ -101,7 +100,6 @@ struct ToolsView: View {
                 case .diagnostics: DiagnosticsView()
                 case .appearance: AppearanceView()
                 case .log: LogView()
-                case .ai: AIGuideView()
                 case .daemonPlan: DaemonPlanView()
                 case .poster: PosterPackView()
                 case .refresh: RefreshRateView()

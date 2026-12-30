@@ -16,7 +16,6 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 | Key editor | Search (with Japanese names), edit, add, and remove every CacheExtra key. Favorites, change diffs, and profiles with JSON export/import are supported |
 | Backups | Automatic backup before applying, plus manual backup creation, export, and restore. Writes are verified and change history is recorded |
 | Respring | Restart SpringBoard from within the app. A prompt appears after applying or restoring, and it is also available from Home and Tools |
-| AI guide | Describe what you want in natural language and get guided to the matching preset, key, or screen. Guides you as a dedicated Pudd1e assistant. A built-in SLM (Qwen2.5-1.5B-Instruct; after a one-time ~1.1 GB download it works offline for free) by default, It never connects to a personal account |
 | IPA library | Store IPAs from files or URLs and inspect bundle ID, version, extensions, and signing profile. AltStore/SideStore sources can be loaded. Installation is handed off to a dedicated tool via the share sheet or URL scheme |
 | App IDs and signing | Record consumed App IDs and when the next one frees up, see this app's signing expiry with a re-sign reminder, inspect provisioning profiles, and store a pairing file |
 | Tools | Read-only file browser, app list and cache cleaning, device info, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper and icon makers, PosterBoard pack storage and inspection, daemon list and disable-selection export, diagnostics and logs |
@@ -72,8 +71,6 @@ open poth0le.xcodeproj
 
 ## Credits
 
-- Built-in SLM runtime: llama.cpp (MIT License), LlamaSwift (MIT License)
-- Built-in SLM model: Qwen2.5-1.5B-Instruct (Qwen team, Apache License 2.0). The model file is downloaded from the official source on first use and verified by SHA-256
 
 - MobileGestalt access layer: adapted with reference to [GestaltX](https://github.com/huami1314/GestaltX) (huamidev, GPL-3.0)
 - hotd0g: [lostfnm](https://github.com/lostfnm/hotd0g); worse_query: forcequitOS / Taj C

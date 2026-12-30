@@ -429,14 +429,6 @@ struct HomeView: View {
             }
 
             Section {
-                NavigationLink(destination: AIGuideView()) {
-                    RowLabel(title: L("AIに相談"),
-                             detail: L("ご希望を入力してください"),
-                             symbol: "sparkles", color: .purple)
-                }
-            }
-
-            Section {
                 HStack(spacing: 12) {
                     RowIcon(symbol: store.loaded ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
                             color: store.loaded ? .green : .orange)
@@ -1028,7 +1020,7 @@ struct AboutView: View {
             Section {
                 VStack(alignment: .leading, spacing: DS.textSpacing) {
                     Text(L("ご利用いただける機能"))
-                    Text(L("プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、リスプリング、ファイルの閲覧、キャッシュの削除、バッテリーと温度の確認、画面更新の測定、AIによるご案内などをご利用いただけます。すべてiPhone上で完結します。"))
+                    Text(L("プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、リスプリング、ファイルの閲覧、キャッシュの削除、バッテリーと温度の確認、画面更新の測定などをご利用いただけます。すべてiPhone上で完結します。"))
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
