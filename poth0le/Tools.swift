@@ -21,6 +21,7 @@ struct ToolsView: View {
         var id: ToolRoute { route }
     }
     private let items: [Item] = [
+        Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue, detail: L("匿名で送信できます")),
         Item(route: .keys, section: L("管理"), title: L("キー編集"), symbol: "key.fill", color: .yellow, detail: L("全キーの編集")),
         Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue, detail: L("読み取り専用")),
         Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
@@ -90,6 +91,7 @@ struct ToolsView: View {
             .searchable(text: $query, prompt: L("ツールを検索"))
             .navigationDestination(for: ToolRoute.self) { route in
                 switch route {
+                case .feedback: FeedbackView()
                 case .keys: FieldsView()
                 case .files: FileBrowserView()
                 case .apps: AppsView()
@@ -623,5 +625,84 @@ struct DiagnosticsView: View {
         .navigationTitle(L("診断と設定"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { text = store.diagnosticsText() }
+    }
+}
+
+
+/// Anonymous in-app feedback. Delivery goes through a form relay
+/// (Web3Forms) so no email address appears in the app or in the
+/// public source: only the relay access key is embedded, and the
+/// relay forwards submissions to the developer's mailbox.
+/// Create a free key at https://web3forms.com with the destination
+/// mailbox, then set `relayAccessKey` below. Until a key is set,
+/// the form explains that sending is not configured yet instead of
+/// pretending to deliver.
+struct FeedbackView: View {
+    private static let relayAccessKey = ""
+    @State private var name = ""
+    @State private var message = ""
+    @State private var sending = false
+    @State private var resultText = ""
+
+    var body: some View {
+        Form {
+            Section {
+                TextField(L("お名前（任意・匿名可）"), text: $name)
+                TextEditor(text: $message)
+                    .frame(minHeight: 140)
+                    .accessibilityLabel(L("フィードバックの内容"))
+            } header: {
+                Text(L("フィードバック"))
+            } footer: {
+                Text(L("匿名で送信できます。端末の識別子やMobileGestaltの内容は送信されません。"))
+            }
+            Section {
+                Button {
+                    Task { await send() }
+                } label: {
+                    if sending { ProgressView() }
+                    else { Text(L("送信する")) }
+                }
+                .primaryAction()
+                .disabled(sending || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if !resultText.isEmpty {
+                    Text(resultText).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle(L("フィードバック"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func send() async {
+        guard !Self.relayAccessKey.isEmpty else {
+            resultText = L("送信先がまだ設定されていないため、現在は送信できません。")
+            return
+        }
+        sending = true
+        defer { sending = false }
+        var request = URLRequest(url: URL(string: "https://api.web3forms.com/submit")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let body: [String: String] = [
+            "access_key": Self.relayAccessKey,
+            "subject": "poth0le feedback",
+            "name": name.isEmpty ? "anonymous" : name,
+            "message": message,
+            "app_version": version,
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let ok = (response as? HTTPURLResponse)?.statusCode == 200
+                && (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["success"] as? Bool == true
+            resultText = ok ? L("送信しました。ありがとうございます。")
+                            : L("送信できませんでした。通信環境をご確認の上、もう一度お試しください。")
+            if ok { message = "" }
+        } catch {
+            resultText = L("送信できませんでした。通信環境をご確認の上、もう一度お試しください。")
+        }
     }
 }
