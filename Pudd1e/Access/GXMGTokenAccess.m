@@ -318,7 +318,7 @@ static void GXMGRecoverPendingSwapBackups(void) {
     if (recovered) GXMLog(@"swap recovery restored %lu container(s)", (unsigned long)recovered);
 }
 
-/// Recover the Caches directory if a previous legacy swap left a symlink or
+/// Recover the Caches directory if a previous symlink swap left a symlink or
 /// moved the original Caches aside. The original backup is preferred over
 /// creating a fresh empty directory.
 static void GXMGRecoverStaleCachesBackup(NSString *containerPath) {
@@ -635,18 +635,18 @@ static int64_t GXMGRaceTokenForGroup(NSString *group, NSMutableDictionary<NSStri
     return GXMGTokenErrorRaceFailed;
 }
 
-static BOOL GXMGLegacyNeedsRace(void) {
+static BOOL GXMGSymlinkNeedsRace(void) {
     NSOperatingSystemVersion os = NSProcessInfo.processInfo.operatingSystemVersion;
     return (os.majorVersion > 27) || (os.majorVersion == 27 && os.minorVersion >= 3);
 }
 
-/// On iOS < 27.3 the legacy path only swaps `<AppGroup>/Library/Caches` for a
+/// On iOS < 27.3 the symlink path only swaps `<AppGroup>/Library/Caches` for a
 /// symlink to the MG Caches directory; it never touches the container root,
 /// Preferences plist or LiveContainer data. Allow that narrow path to use
 /// LiveContainer's active App Group while keeping 27.3+ root races protected.
-static BOOL GXMGLegacyProtectedGroupAllowed(NSString *group, NSString * _Nullable containerPath) {
+static BOOL GXMGSymlinkProtectedGroupAllowed(NSString *group, NSString * _Nullable containerPath) {
     if (![GXMGTokenAccess isProtectedAppGroup:group containerPath:containerPath]) return YES;
-    if (GXMGLegacyNeedsRace()) return NO;
+    if (GXMGSymlinkNeedsRace()) return NO;
     if (![GXEntitlementsReader isRunningInLiveContainer]) return NO;
     NSString *lcGroup = [GXEntitlementsReader liveContainerActiveAppGroup];
     if (!lcGroup.length || ![group isEqualToString:lcGroup]) return NO;
@@ -658,30 +658,30 @@ static BOOL GXMGLegacyProtectedGroupAllowed(NSString *group, NSString * _Nullabl
     return YES;
 }
 
-static int64_t GXMGLegacyTokenForGroup(NSString *group, NSMutableDictionary<NSString *, id> *diagnostics) {
+static int64_t GXMGSymlinkTokenForGroup(NSString *group, NSMutableDictionary<NSString *, id> *diagnostics) {
     if ([GXMGTokenAccess isProtectedAppGroup:group containerPath:nil] &&
-        !GXMGLegacyProtectedGroupAllowed(group, nil)) {
-        GXMLog(@"legacy refused protected group=%@", group);
+        !GXMGSymlinkProtectedGroupAllowed(group, nil)) {
+        GXMLog(@"symlink refused protected group=%@", group);
         return GXMGTokenErrorProtectedGroup;
     }
     NSString *containerPath = GXMGContainerPathForGroup(group);
-    if (!containerPath.length) return GXMGTokenErrorLegacyFailed;
+    if (!containerPath.length) return GXMGTokenErrorSymlinkFailed;
     if ([GXMGTokenAccess isProtectedAppGroup:group containerPath:containerPath] &&
-        !GXMGLegacyProtectedGroupAllowed(group, containerPath)) {
-        GXMLog(@"legacy refused protected container=%@ group=%@", containerPath, group);
+        !GXMGSymlinkProtectedGroupAllowed(group, containerPath)) {
+        GXMLog(@"symlink refused protected container=%@ group=%@", containerPath, group);
         return GXMGTokenErrorProtectedGroup;
     }
     if ([GXMGTokenAccess isProtectedAppGroup:group containerPath:containerPath]) {
-        GXMLog(@"legacy allowed LiveContainer Caches-only route group=%@ container=%@", group, containerPath);
+        GXMLog(@"symlink allowed LiveContainer Caches-only route group=%@ container=%@", group, containerPath);
     }
     if (!GXMGRestoreSwapBackup(containerPath)) {
-        GXMLog(@"legacy aborted: pending swap backup recovery failed for %@", containerPath);
-        return GXMGTokenErrorLegacyFailed;
+        GXMLog(@"symlink aborted: pending swap backup recovery failed for %@", containerPath);
+        return GXMGTokenErrorSymlinkFailed;
     }
     GXMGRecoverStaleCachesBackup(containerPath);
     GXMGEnsureRealCaches(containerPath);
     NSString *caches = [containerPath stringByAppendingPathComponent:@"Library/Caches"];
-    __block int64_t acquired = GXMGTokenErrorLegacyFailed;
+    __block int64_t acquired = GXMGTokenErrorSymlinkFailed;
     __block NSString *tokenTail = @"";
     NSError *restoreError = nil;
     BOOL restored = GXWithTemporaryCacheLink([NSURL fileURLWithPath:caches], GXMGSystemGroupCaches, ^int64_t {
@@ -698,36 +698,36 @@ static int64_t GXMGLegacyTokenForGroup(NSString *group, NSMutableDictionary<NSSt
             lastPaths = GXMGQuery(group, 3, flags, &tokens);
             NSString *token = (tokens.count && tokens.firstObject.length) ? tokens.firstObject : nil;
             tokenTail = token.length > 180 ? [token substringFromIndex:token.length - 180] : (token ?: @"");
-            GXMLog(@"legacy query flags=0x%llx group=%@ count=%lu tok=%d tail=%@",
+            GXMLog(@"symlink query flags=0x%llx group=%@ count=%lu tok=%d tail=%@",
                    (unsigned long long)flags, group, (unsigned long)lastPaths.count,
                    token ? 1 : 0, tokenTail.length ? tokenTail : @"-");
             if (!token.length) continue;
             NSString *tokenPath = GXMGTokenPath(token);
             if (![tokenPath hasPrefix:GXMGSystemGroupCaches]) {
-                GXMLog(@"legacy token path mismatch (flags=0x%llx): %@",
+                GXMLog(@"symlink token path mismatch (flags=0x%llx): %@",
                        (unsigned long long)flags, tokenPath);
                 continue;
             }
             int64_t handle = gMGAPI.consume(token.UTF8String);
             if (handle < 0) {
-                GXMLog(@"legacy consume failed handle=%lld errno=%d", (long long)handle, errno);
+                GXMLog(@"symlink consume failed handle=%lld errno=%d", (long long)handle, errno);
                 return GXMGTokenErrorConsume;
             }
-            diagnostics[@"legacyFlags"] = @(flags);
+            diagnostics[@"symlinkFlags"] = @(flags);
             return handle;
         }
-        return GXMGTokenErrorLegacyFailed;
+        return GXMGTokenErrorSymlinkFailed;
     }, &acquired, &restoreError);
     if (!restored) {
         if (acquired >= 0) {
             if (gMGAPI.release) gMGAPI.release(acquired);
             acquired = GXMGTokenErrorConsume;
         }
-        GXMLog(@"legacy Caches restore failed: %@", restoreError.localizedDescription ?: @"unknown");
+        GXMLog(@"symlink Caches restore failed: %@", restoreError.localizedDescription ?: @"unknown");
     }
     if (acquired >= 0) {
-        diagnostics[@"legacyTokenTail"] = tokenTail;
-        diagnostics[@"legacyGroup"] = group;
+        diagnostics[@"symlinkTokenTail"] = tokenTail;
+        diagnostics[@"symlinkGroup"] = group;
     }
     return acquired;
 }
@@ -844,13 +844,6 @@ static int64_t GXMGLegacyTokenForGroup(NSString *group, NSMutableDictionary<NSSt
 
 + (int64_t)acquireForPath:(NSString *)path route:(GXAccessRoute)selectedRoute {
     if (![self handlesPath:path]) return GXMGTokenErrorUnsupported;
-    if (selectedRoute > GXAccessRouteWorseQuery) {
-        // Catalogue-only route: stop safely, never substitute
-        // another route behind the user's back.
-        GXMLog(@"acquire path=%@ route=%@: not implemented in this app, stopping",
-               path, GXAccessRouteName(selectedRoute));
-        return GXMGTokenErrorRouteUnavailable;
-    }
     NSLock *lock = GXMLock();
     [lock lock];
     @try {
@@ -882,21 +875,21 @@ static int64_t GXMGLegacyTokenForGroup(NSString *group, NSMutableDictionary<NSSt
         BOOL needRace = (os.majorVersion > 27) || (os.majorVersion == 27 && os.minorVersion >= 3);
         NSString *osText = [NSString stringWithFormat:@"%ld.%ld.%ld", (long)os.majorVersion, (long)os.minorVersion, (long)os.patchVersion];
         diagnostics[@"os"] = osText;
-        NSMutableArray<NSString *> *legacyGroups = [safeGroups mutableCopy];
+        NSMutableArray<NSString *> *symlinkGroups = [safeGroups mutableCopy];
         if (!needRace && [GXEntitlementsReader isRunningInLiveContainer]) {
             NSString *lcGroup = [GXEntitlementsReader liveContainerActiveAppGroup];
             NSString *lcPath = GXMGCanonicalPath([GXEntitlementsReader liveContainerAppGroupPath]);
             NSString *actualPath = lcGroup.length ? GXMGCanonicalPath(GXMGExistingContainerPathForGroup(lcGroup)) : @"";
-            if (lcGroup.length && ![legacyGroups containsObject:lcGroup] &&
+            if (lcGroup.length && ![symlinkGroups containsObject:lcGroup] &&
                 lcPath.length && actualPath.length && [actualPath isEqualToString:lcPath]) {
-                [legacyGroups addObject:lcGroup];
-                GXMLog(@"legacy route: allowing LiveContainer active App Group %@ for Caches-only swap on iOS < 27.3", lcGroup);
+                [symlinkGroups addObject:lcGroup];
+                GXMLog(@"symlink route: allowing LiveContainer active App Group %@ for Caches-only swap on iOS < 27.3", lcGroup);
             } else if (lcGroup.length) {
-                GXMLog(@"legacy route: LiveContainer active App Group unavailable (path=%@ expected=%@)", actualPath.length ? actualPath : @"-", lcPath.length ? lcPath : @"-");
+                GXMLog(@"symlink route: LiveContainer active App Group unavailable (path=%@ expected=%@)", actualPath.length ? actualPath : @"-", lcPath.length ? lcPath : @"-");
             }
         }
-        if (legacyGroups.count) diagnostics[@"legacyGroups"] = legacyGroups;
-        if (!legacyGroups.count) {
+        if (symlinkGroups.count) diagnostics[@"symlinkGroups"] = symlinkGroups;
+        if (!symlinkGroups.count) {
             gMGLogTag = selectedRoute == GXAccessRouteWorseQuery ? @"worse_query" :
                         (selectedRoute == GXAccessRouteHotd0g ? @"splork" : @"access");
             if (protectedGroups.count || [GXEntitlementsReader isRunningInLiveContainer]) {
@@ -911,31 +904,31 @@ static int64_t GXMGLegacyTokenForGroup(NSString *group, NSMutableDictionary<NSSt
         }
 
         // Manual hotd0g on pre-27.3: hotd0g parent grant (Photos route) plus the
-        // legacy App Group container query that produces the MG scope on this OS.
+        // symlink App Group container query that produces the MG scope on this OS.
         if (selectedRoute == GXAccessRouteHotd0g && !needRace) {
             gMGLogTag = @"splork";
-            diagnostics[@"mode"] = @"splork+legacy";
-            GXMLog(@"acquire path=%@ os=%@ route=splork (parent grant + legacy App Group query) groups=%@",
-                   path, osText, [legacyGroups componentsJoinedByString:@","] ?: @"-");
+            diagnostics[@"mode"] = @"splork+symlink";
+            GXMLog(@"acquire path=%@ os=%@ route=splork (parent grant + symlink App Group query) groups=%@",
+                   path, osText, [symlinkGroups componentsJoinedByString:@","] ?: @"-");
             int64_t parentHandle = GXMGGrantAppGroupParent(diagnostics);
             if (parentHandle >= 0) GXMGRecoverPendingSwapBackups();
             BOOL parentWritable = GXMGTestParentWrite(diagnostics);
             diagnostics[@"canRace"] = @(parentWritable);
             if (parentHandle < 0 || !parentWritable) {
-                GXMLog(@"splork parent grant did not open the App Group parent; trying legacy App Group query");
+                GXMLog(@"splork parent grant did not open the App Group parent; trying symlink App Group query");
             }
             gMGLogTag = @"mgcache";
-            GXMLog(@"legacy App Group query (selected route=splork)");
-            int64_t handle = GXMGTokenErrorLegacyFailed;
-            for (NSString *group in legacyGroups) {
-                handle = GXMGLegacyTokenForGroup(group, diagnostics);
+            GXMLog(@"symlink App Group query (selected route=splork)");
+            int64_t handle = GXMGTokenErrorSymlinkFailed;
+            for (NSString *group in symlinkGroups) {
+                handle = GXMGSymlinkTokenForGroup(group, diagnostics);
                 if (handle >= 0) break;
             }
             if (parentHandle >= 0) {
                 if (gMGAPI.release) gMGAPI.release(parentHandle);
                 parentHandle = -1;
             }
-            if (handle < 0 && handle != GXMGTokenErrorProtectedGroup) handle = GXMGTokenErrorLegacyFailed;
+            if (handle < 0 && handle != GXMGTokenErrorProtectedGroup) handle = GXMGTokenErrorSymlinkFailed;
             diagnostics[@"handle"] = @(handle);
             if (handle >= 0) {
                 BOOL writable = access(GXMGSystemGroupCaches.fileSystemRepresentation, W_OK) == 0;
@@ -951,15 +944,15 @@ static int64_t GXMGLegacyTokenForGroup(NSString *group, NSMutableDictionary<NSSt
         // Worse_query route (manual), or Auto on iOS < 27.3.
         if (selectedRoute == GXAccessRouteWorseQuery || !needRace) {
             gMGLogTag = @"worse_query";
-            diagnostics[@"mode"] = @"legacy";
-            GXMLog(@"acquire path=%@ os=%@ selected=%@ method=worse_query mode=legacy groups=%@",
-                   path, osText, GXAccessRouteName(selectedRoute), [legacyGroups componentsJoinedByString:@","] ?: @"-");
-            int64_t handle = GXMGTokenErrorLegacyFailed;
-            for (NSString *group in legacyGroups) {
-                handle = GXMGLegacyTokenForGroup(group, diagnostics);
+            diagnostics[@"mode"] = @"symlink";
+            GXMLog(@"acquire path=%@ os=%@ selected=%@ method=worse_query mode=symlink groups=%@",
+                   path, osText, GXAccessRouteName(selectedRoute), [symlinkGroups componentsJoinedByString:@","] ?: @"-");
+            int64_t handle = GXMGTokenErrorSymlinkFailed;
+            for (NSString *group in symlinkGroups) {
+                handle = GXMGSymlinkTokenForGroup(group, diagnostics);
                 if (handle >= 0) break;
             }
-            if (handle < 0 && handle != GXMGTokenErrorProtectedGroup) handle = GXMGTokenErrorLegacyFailed;
+            if (handle < 0 && handle != GXMGTokenErrorProtectedGroup) handle = GXMGTokenErrorSymlinkFailed;
             diagnostics[@"handle"] = @(handle);
             if (handle >= 0) {
                 BOOL writable = access(GXMGSystemGroupCaches.fileSystemRepresentation, W_OK) == 0;
@@ -1003,7 +996,7 @@ static int64_t GXMGLegacyTokenForGroup(NSString *group, NSMutableDictionary<NSSt
             return handle;
         }
         if (selectedRoute == GXAccessRouteAuto) {
-            // Legacy Caches-only symlinks do not work on iOS 27.3+; do not
+            // Symlink Caches-only symlinks do not work on iOS 27.3+; do not
             // touch the App Group Library after a failed race.
             if (handle != GXMGTokenErrorProtectedGroup) handle = GXMGTokenErrorRaceFailed;
         }
@@ -1027,7 +1020,7 @@ static int64_t GXMGLegacyTokenForGroup(NSString *group, NSMutableDictionary<NSSt
         case GXMGTokenErrorLibrary: return @"container manager symbols unavailable";
         case GXMGTokenErrorParentGrant: return @"splork could not grant the App Group parent";
         case GXMGTokenErrorRaceFailed: return @"27.3 race did not obtain the MobileGestalt token";
-        case GXMGTokenErrorLegacyFailed: return @"legacy symlink query returned no token";
+        case GXMGTokenErrorSymlinkFailed: return @"symlink symlink query returned no token";
         case GXMGTokenErrorConsume: return @"the MobileGestalt scope token was rejected";
         case GXMGTokenErrorProtectedGroup: return @"blocked on iOS 27.3+ to protect LiveContainer's certificate and App Group data";
         default: return @"unknown MobileGestalt token failure";

@@ -69,7 +69,7 @@ static void GXHLog(NSString *format, ...) {
 @end
 
 /// The same call as the macOS-era/26.x builds declare it, without the reply bookmark.
-@protocol GXVoiceShortcutManagerLegacy
+@protocol GXVoiceShortcutManagerSymlink
 - (void)resolveBookmarkData:(NSData *)data
                  completion:(void (^)(FPSandboxingURLWrapper *wrapper, NSError *error))completion;
 @end
@@ -500,7 +500,7 @@ static BOOL GXHDConnectStrategyLocked(NSInteger strategy) {
     }
     // strategy bit 0: local declaration instead of the daemon protocol
     // strategy bit 1: NSXPCConnectionPrivileged
-    // strategy bit 2: reply block with the legacy two arguments
+    // strategy bit 2: reply block with the symlink two arguments
     BOOL useRealInterface = ((strategy & 1) == 0) && real != nil;
     NSXPCInterface *interface = useRealInterface
         ? [NSXPCInterface interfaceWithProtocol:real]
@@ -579,8 +579,8 @@ static BOOL GXHDResolveLocked(NSData *bookmark, NSString **outURL, NSData **outS
     NSInteger arity = gArityOverride ?: gCompletionArity;
     @try {
         if (arity == 2) {
-            id<GXVoiceShortcutManagerLegacy> legacy = gProxy;
-            [legacy resolveBookmarkData:bookmark completion:^(FPSandboxingURLWrapper *wrapper, NSError *error) {
+            id<GXVoiceShortcutManagerSymlink> symlink = gProxy;
+            [symlink resolveBookmarkData:bookmark completion:^(FPSandboxingURLWrapper *wrapper, NSError *error) {
                 capture(wrapper);
                 finish(error);
             }];
@@ -1083,12 +1083,12 @@ static NSNumber *GXHDInodeForPath(NSString *path) {
 GXAccessRoute GXAccessRouteSelected(void) {
     NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:GXAccessRouteDefaultsKey];
     NSInteger value = stored ? stored.integerValue : GXAccessRouteAuto;
-    if (value < GXAccessRouteAuto || value > GXAccessRouteKFD) value = GXAccessRouteAuto;
+    if (value < GXAccessRouteAuto || value > GXAccessRouteWorseQuery) value = GXAccessRouteAuto;
     return (GXAccessRoute)value;
 }
 
 void GXSetAccessRoute(GXAccessRoute route) {
-    if (route < GXAccessRouteAuto || route > GXAccessRouteKFD) route = GXAccessRouteAuto;
+    if (route < GXAccessRouteAuto || route > GXAccessRouteWorseQuery) route = GXAccessRouteAuto;
     [NSUserDefaults.standardUserDefaults setInteger:route forKey:GXAccessRouteDefaultsKey];
     // Switching routes invalidates the previous connection / carrier / inode caches.
     [GXHotd0gAccess reset];
@@ -1098,11 +1098,6 @@ NSString *GXAccessRouteName(GXAccessRoute route) {
     switch (route) {
         case GXAccessRouteHotd0g: return @"splork";
         case GXAccessRouteWorseQuery: return @"worse_query";
-        case GXAccessRouteBadQuery: return @"bad_query";
-        case GXAccessRouteSparseRestore: return @"SparseRestore";
-        case GXAccessRouteBookRestore: return @"BookRestore";
-        case GXAccessRouteMacDirtyCow: return @"MacDirtyCow";
-        case GXAccessRouteKFD: return @"KFD";
         default: return @"auto";
     }
 }

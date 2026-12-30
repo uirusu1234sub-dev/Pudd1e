@@ -137,7 +137,6 @@ extension Label where Title == Text, Icon == Image {
         self.init { Text(title) } icon: { Image(systemName: systemImage) }
     }
 }
-#if !LEGACY_OS
 extension ContentUnavailableView where Label == SwiftUI.Label<Text, Image>,
     Description == Text, Actions == EmptyView {
     init(_ title: String, systemImage: String, description: Text) {
@@ -145,7 +144,6 @@ extension ContentUnavailableView where Label == SwiftUI.Label<Text, Image>,
                   description: { description })
     }
 }
-#endif
 extension Link where Label == Text {
     init(_ title: String, destination: URL) {
         self.init(destination: destination) { Text(title) }

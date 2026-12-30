@@ -1,25 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Software update, modeled on Settings > General > Software Update.
 //
-// Weekly builds are published to a public release place (no auth, no
+// Builds are published to a public release place (no auth, no
 // embedded credentials). The app checks a small JSON manifest on
 // launch (throttled) and on demand:
 //
-//   { "version": "2.13.0", "build": 15, "notes": "…",
-//     "ipaURL": "https://…/Pudd1e-2.13.0.ipa",
-//     "variants": {
-//       "current": { "ipaURL": "https://…/Pudd1e-2.13.0.ipa",
-//                    "minimumOS": "26.0" },
-//       "legacy":  { "ipaURL": "https://…/Pudd1e-2.13.0-legacy.ipa",
-//                    "minimumOS": "16.0" } },
-//     "releasedAt": "2026-12-30" }
+//   { "version": "27", "build": 16, "notes": "…",
+//     "ipaURL": "https://…/Pudd1e-27.ipa",
+//     "releasedAt": "2027-01-01" }
 //
-// Two IPAs are published per version. Each build only ever
-// downloads its own variant: the legacy build never takes the
-// top-level (current) ipaURL, and the current build never
-// takes the legacy one. Manifests without "variants" predate
-// the legacy build, so only the current build accepts them.
-//
+// One IPA is published per version, for iOS 26 and later.
 // A GitHub Releases "latest" API URL also works: tag_name / body /
 // the .ipa asset's browser_download_url are read from it.
 // The source URL is user-configurable in the update screen.
@@ -32,10 +22,6 @@ struct UpdateInfo: Codable, Equatable {
     var notes: String
     var ipaURL: String
     var releasedAt: String?
-    /// Which IPA this is ("current" / "legacy"). Recorded when
-    /// the manifest is parsed so a cached update from the other
-    /// variant is never offered after an OS upgrade.
-    var variant: String?
 }
 
 @MainActor
@@ -95,20 +81,12 @@ final class UpdateChecker: ObservableObject {
             // Still surface a previously found update.
             if let data = UserDefaults.standard.data(forKey: "poth0le.updateCached"),
                let cached = try? JSONDecoder().decode(UpdateInfo.self, from: data) {
-                if cached.variant == AppVariant.thisBuild.rawValue,
-                   isNewerThanInstalled(cached) {
+                if isNewerThanInstalled(cached) {
                     available = cached
                     notifyIfNeeded(cached)
                     return
                 }
-                // Cached for the other variant (for example after
-                // an OS upgrade) or no longer newer: drop it.
-                // A variant mismatch also bypasses the throttle,
-                // so this build checks for its own IPA right away
-                // instead of waiting out the six hours.
-                let mismatched = cached.variant != AppVariant.thisBuild.rawValue
                 UserDefaults.standard.removeObject(forKey: "poth0le.updateCached")
-                if mismatched { await check() }
             }
             return
         }
@@ -132,8 +110,8 @@ final class UpdateChecker: ObservableObject {
             lastChecked = Date()
             UserDefaults.standard.set(Date().timeIntervalSince1970,
                                       forKey: "poth0le.updateLastCheck")
-            // nil means the manifest carries no IPA for this
-            // variant: that is "no update here", not an error.
+            // nil means the manifest carries no IPA yet: that
+            // is "no update here", not an error.
             if let info = parsed, isNewerThanInstalled(info) {
                 available = info
                 notifyIfNeeded(info)
@@ -149,69 +127,33 @@ final class UpdateChecker: ObservableObject {
         }
     }
 
-    /// Does this URL name this variant's IPA? The legacy file
-    /// name always carries "-legacy", the current one never
-    /// does, so a swapped URL in the manifest is caught here
-    /// instead of downloading the wrong IPA.
-    static func urlMatchesVariant(_ urlString: String,
-                                  variant: AppVariant) -> Bool {
+    /// Is this an IPA URL we can download?
+    static func isIPAURL(_ urlString: String) -> Bool {
         guard let url = URL(string: urlString),
               url.scheme == "https" || url.scheme == "http" else { return false }
-        let name = url.lastPathComponent
-        return name.hasSuffix(".ipa")
-            && (name.contains("-legacy") == (variant == .legacy))
+        return url.lastPathComponent.hasSuffix(".ipa")
     }
 
     /// Accepts our manifest, or a GitHub Releases latest-API payload.
-    /// Only this build's variant is accepted. Returns nil when
-    /// the manifest carries no usable IPA for this variant
-    /// (other variant only, wrong file name, or a minimum OS
-    /// above this device): that is "no update here", not an
-    /// error, and never a reason to take the other IPA.
+    /// Returns nil when the manifest carries no usable IPA yet:
+    /// that is "no update here", not an error.
     static func parse(_ data: Data) throws -> UpdateInfo? {
-        struct VariantEntry: Decodable {
-            var ipaURL: String
-            var minimumOS: String?
-        }
         struct Manifest: Decodable {
             var version: String
             var build: Int?
             var notes: String?
             var ipaURL: String?
-            var variants: [String: VariantEntry]?
             var releasedAt: String?
         }
         if let manifest = try? JSONDecoder().decode(Manifest.self, from: data) {
-            let variant = AppVariant.thisBuild
-            if let entry = manifest.variants?[variant.rawValue] {
-                if let minimum = entry.minimumOS {
-                    let parts = minimum.split(separator: ".").map { Int($0) ?? 0 }
-                    let floor = OSVersion(parts.first ?? 0,
-                                          parts.count > 1 ? parts[1] : 0,
-                                          parts.count > 2 ? parts[2] : 0)
-                    guard OSVersion.current >= floor else { return nil }
-                }
-                guard urlMatchesVariant(entry.ipaURL, variant: variant) else {
-                    return nil
-                }
-                return UpdateInfo(version: manifest.version,
-                                  build: manifest.build,
-                                  notes: manifest.notes ?? "",
-                                  ipaURL: entry.ipaURL,
-                                  releasedAt: manifest.releasedAt,
-                                  variant: variant.rawValue)
-            }
-            // Pre-legacy manifests only carry the current IPA.
-            guard variant == .current, let ipaURL = manifest.ipaURL,
-                  urlMatchesVariant(ipaURL, variant: variant) else {
+            guard let ipaURL = manifest.ipaURL, isIPAURL(ipaURL) else {
                 return nil
             }
             return UpdateInfo(version: manifest.version,
                               build: manifest.build,
                               notes: manifest.notes ?? "",
                               ipaURL: ipaURL,
-                              releasedAt: manifest.releasedAt,
-                              variant: variant.rawValue)
+                              releasedAt: manifest.releasedAt)
         }
         struct Release: Decodable {
             struct Asset: Decodable { let name: String; let browser_download_url: String }
@@ -222,23 +164,18 @@ final class UpdateChecker: ObservableObject {
         }
         let release = try JSONDecoder().decode(Release.self, from: data)
         let version = release.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
-        let variant = AppVariant.thisBuild
-        let wanted = variant.ipaFileName(version: version)
+        let wanted = "Pudd1e-\(version).ipa"
         let asset = release.assets.first { $0.name == wanted }
             ?? release.assets.first {
-                $0.name.hasSuffix(".ipa")
-                    && $0.name.contains(version)
-                    && ($0.name.contains("-legacy") == (variant == .legacy))
+                $0.name.hasSuffix(".ipa") && $0.name.contains(version)
             }
-        guard let ipa = asset,
-              urlMatchesVariant(ipa.browser_download_url, variant: variant) else {
+        guard let ipa = asset, isIPAURL(ipa.browser_download_url) else {
             return nil
         }
         return UpdateInfo(version: version, build: nil,
                           notes: release.body ?? "",
                           ipaURL: ipa.browser_download_url,
-                          releasedAt: release.published_at,
-                          variant: variant.rawValue)
+                          releasedAt: release.published_at)
     }
 
     /// Detection-based reminder: the moment a newly published
@@ -276,8 +213,7 @@ final class UpdateChecker: ObservableObject {
     /// not let an app install an IPA by itself.
     func download() async {
         guard let info = available, let url = URL(string: info.ipaURL),
-              info.variant == AppVariant.thisBuild.rawValue,
-              Self.urlMatchesVariant(info.ipaURL, variant: .thisBuild),
+              Self.isIPAURL(info.ipaURL),
               downloadProgress == nil else { return }
         downloadProgress = 0
         downloadedFile = nil
@@ -302,7 +238,7 @@ final class UpdateChecker: ObservableObject {
             }
             guard !data.isEmpty else { throw URLError(.zeroByteResource) }
             let name = url.lastPathComponent.isEmpty
-                ? AppVariant.thisBuild.ipaFileName(version: info.version)
+                ? "Pudd1e-\(info.version).ipa"
                 : url.lastPathComponent
             let dest = FileManager.default.urls(for: .documentDirectory,
                                                 in: .userDomainMask)[0]
@@ -433,8 +369,8 @@ struct SoftwareUpdateView: View {
                     get: { checker.notificationsEnabled },
                     set: { checker.notificationsEnabled = $0 }))
                 LabeledContent(L("現在のバージョン"),
-                               value: "\(checker.currentVersion) (\(checker.currentBuild))")
-                LabeledContent(L("このIPA"), value: AppVariant.thisBuild.label)
+                               value: checker.currentVersion)
+                LabeledContent(L("対応"), value: L("iOS 26以降"))
                 if let last = checker.lastChecked {
                     LabeledContent(L("最後の確認"),
                                    value: last.formatted(date: .abbreviated, time: .shortened))

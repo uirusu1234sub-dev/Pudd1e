@@ -105,3 +105,22 @@ struct SettingsActionRow: View {
         .buttonStyle(.plain)
     }
 }
+
+extension View {
+    /// Row-icon plate: real Liquid Glass, same size and corner
+    /// radius for every row.
+    func rowIconPlate(color: Color, cornerRadius: CGFloat) -> some View {
+        glassEffect(.regular.tint(color),
+                    in: RoundedRectangle(cornerRadius: cornerRadius,
+                                         style: .continuous))
+    }
+
+    /// Accent-colour glass disc.
+    func accentDisc(color: Color) -> some View {
+        glassEffect(.regular.tint(color), in: .circle)
+    }
+
+    /// Apply-bar buttons: glass styles.
+    func applyBarSecondary() -> some View { buttonStyle(.glass) }
+    func applyBarPrimary() -> some View { buttonStyle(.glassProminent) }
+}

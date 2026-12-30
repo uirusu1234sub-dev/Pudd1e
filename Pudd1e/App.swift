@@ -57,7 +57,7 @@ struct RowIcon: View {
     var color: IconColor = .cyan
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = DS.rowIcon
     var body: some View {
-        Image(systemName: compatSymbol(symbol))
+        Image(systemName: symbol)
             .font(.system(size: size * 0.62 * glyphScale, weight: .semibold))
             .imageScale(.medium)
             .symbolRenderingMode(.monochrome)
@@ -186,11 +186,6 @@ struct PresetToggleRow: View {
     let preset: Preset
     @Binding var isOn: Bool
     var disabled = false
-    /// Why this preset cannot be used here (OS floor / route).
-    /// Shown under the subtitle while the row is greyed out;
-    /// the row itself never disappears, so both builds keep
-    /// the same list in the same order.
-    var gateReason: String? = nil
     var body: some View {
         HStack(spacing: DS.rowSpacing) {
             RowIcon(symbol: preset.symbol, color: categoryColor(preset.category))
@@ -204,12 +199,6 @@ struct PresetToggleRow: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.tail)
-                if let gateReason {
-                    Text(gateReason)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
@@ -223,7 +212,6 @@ struct PresetToggleRow: View {
                 .accessibilityHint(preset.subtitle)
                 .sensoryFeedback(.selection, trigger: isOn)
         }
-        .opacity(gateReason == nil ? 1 : 0.45)
     }
 }
 
@@ -267,24 +255,6 @@ struct ContentView: View {
         }
     }
 
-    #if LEGACY_OS
-    // No tab-bar bottom accessory before iOS 26: the same
-    // apply bar sits in the bottom safe area instead, so
-    // the flow (stage -> apply) feels identical.
-    @ViewBuilder
-    private var contentWithApplyBar: some View {
-        if store.staged.isEmpty {
-            tabs
-        } else {
-            tabs.safeAreaInset(edge: .bottom) {
-                ApplyBar()
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(.bar)
-            }
-        }
-    }
-    #else
     @ViewBuilder
     private var contentWithApplyBar: some View {
         if store.staged.isEmpty {
@@ -298,34 +268,8 @@ struct ContentView: View {
             tabs.tabViewBottomAccessory { ApplyBar() }
         }
     }
-    #endif
 
     private var tabs: some View {
-        #if LEGACY_OS
-        // Same five tabs, same order, same badges as the current
-        // build; only the bar itself is the older system tab bar
-        // (Tab(value:) / sidebarAdaptable / minimize are iOS 18+,
-        // the glass capsule is iOS 26+).
-        TabView(selection: $router.tab) {
-            NavigationStack { HomeView() }
-                .tabItem { Label(L("ホーム"), systemImage: "house.fill") }
-                .tag(0)
-            NavigationStack { PresetsView() }
-                .tabItem { Label(L("プリセット"), systemImage: "slider.horizontal.3") }
-                .badge(store.staged.count)
-                .tag(1)
-            ToolsView()
-                .tabItem { Label(L("ツール"), systemImage: "wrench.and.screwdriver.fill") }
-                .tag(2)
-            NavigationStack { BackupsView() }
-                .tabItem { Label(L("バックアップ"), systemImage: "clock.arrow.circlepath") }
-                .tag(3)
-            NavigationStack { AboutView() }
-                .tabItem { Label(L("情報"), systemImage: "info.circle.fill") }
-                .badge(updates.available == nil ? 0 : 1)
-                .tag(4)
-        }
-        #else
         // The tab bar itself is the system Liquid Glass tab bar
         // (native TabView): floating glass capsule, selected-tab
         // glass pill, minimize on scroll, bottom accessory. No
@@ -369,7 +313,6 @@ struct ContentView: View {
         // tab bar minimizes while scrolling like Apple's apps.
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
-        #endif
     }
 }
 
@@ -378,18 +321,10 @@ struct ContentView: View {
 /// text running under the buttons; details live in the confirmation.
 struct ApplyBar: View {
     @EnvironmentObject var store: Store
-    #if !LEGACY_OS
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-    #endif
     @State private var confirming = false
     @State private var showingDiff = false
-    private var inline: Bool {
-        #if LEGACY_OS
-        return false
-        #else
-        return placement == .inline
-        #endif
-    }
+    private var inline: Bool { placement == .inline }
     var body: some View {
         HStack(spacing: DS.rowSpacing) {
             Button { showingDiff = true } label: {
@@ -501,12 +436,7 @@ struct SettingsSheet: View {
                 LanguagePickerSection()
                 AccessRouteSection()
                 Section {
-                    LabeledContent(L("このIPA"), value: AppVariant.thisBuild.label)
-                    LabeledContent(L("対応"), value: AppVariant.thisBuild.supportedRangeText)
-                } header: {
-                    Text(L("バージョンの種類"))
-                } footer: {
-                    Text(L("現行版はiOS 26以降、旧OS版はiOS 16〜25用です。画面と項目の並びは同じで、使えない項目はグレーで表示されます。"))
+                    LabeledContent(L("対応"), value: L("iOS 26以降"))
                 }
                 Section {
                     Toggle(L("危険なGestaltキーの編集を有効化"), isOn: $allowDangerousKeys)
@@ -571,24 +501,17 @@ struct HomeView: View {
                     .layoutPriority(1)
                     if store.busy { ProgressView() }
                 }
-                let accessGate = Capability.accessGate(selectedRoute: store.accessRoute)
-                SettingsActionRow(title: L("再読み込み"), detail: accessGate.reason,
+                SettingsActionRow(title: L("再読み込み"),
                                   symbol: "arrow.clockwise",
                                   color: .blue) { store.load() }
-                    .disabled(!accessGate.enabled)
-                    .opacity(accessGate.enabled ? 1 : 0.45)
                 SettingsActionRow(title: L("今すぐバックアップを作成"),
-                                  detail: accessGate.reason,
                                   symbol: "clock.arrow.circlepath",
                                   color: .green) { store.createManualBackup() }
-                    .disabled(store.busy || !accessGate.enabled)
-                    .opacity(accessGate.enabled ? 1 : 0.45)
+                    .disabled(store.busy)
                 SettingsActionRow(title: L("最新のバックアップから復元"),
-                                  detail: accessGate.reason,
                                   symbol: "clock.arrow.circlepath", color: .green,
                                   role: .destructive) { confirmingRestore = true }
-                    .disabled(store.backups.isEmpty || !accessGate.enabled)
-                    .opacity(accessGate.enabled ? 1 : 0.45)
+                    .disabled(store.backups.isEmpty)
                 RespringActionRow()
                 if !store.staged.isEmpty {
                     NavigationLink(destination: DiffView()) {
@@ -671,8 +594,7 @@ struct PresetsView: View {
                     Text(option.title).tag(option.id)
                 }
             }
-            .disabled(!store.loaded
-                      || !Capability.accessGate(selectedRoute: store.accessRoute).enabled)
+            .disabled(!store.loaded)
         }
     }
 
@@ -770,12 +692,10 @@ struct PresetRow: View {
     @EnvironmentObject var store: Store
     let preset: Preset
     var body: some View {
-        let gate = Capability.presetGate(preset, selectedRoute: store.accessRoute)
         PresetToggleRow(preset: preset,
                         isOn: Binding(get: { store.isPresetOn(preset) },
                                       set: { _ in store.togglePreset(preset) }),
-                        disabled: !store.loaded || !gate.enabled,
-                        gateReason: gate.reason)
+                        disabled: !store.loaded)
     }
 }
 
@@ -834,13 +754,6 @@ struct IndividualSettingsView: View {
                             .foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                }
-            }
-            if let reason = Capability.accessGate(selectedRoute: store.accessRoute).reason {
-                Section {
-                    Text(reason)
-                        .font(.footnote).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Section {
@@ -904,7 +817,6 @@ struct IndividualSettingsView: View {
 
     private func editingDisabled(_ key: String) -> Bool {
         !allowDangerousKeys || !store.loaded
-            || !Capability.accessGate(selectedRoute: store.accessRoute).enabled
     }
 
     private func row(_ key: String) -> some View {
@@ -1241,10 +1153,10 @@ struct AboutView: View {
     @ObservedObject private var updates = UpdateChecker.shared
     @EnvironmentObject var store: Store
 
+    /// Displayed version only. The build number stays internal and
+    /// is used solely for software-update detection.
     private var version: String {
-        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
-        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
-        return "\(v) (\(b))"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
     }
     var body: some View {
         List {
@@ -1303,11 +1215,9 @@ struct AboutView: View {
                 SettingsValueRow(title: L("ライセンス"), symbol: "doc.text.fill", color: .gray,
                                  value: "GNU GPL v3")
                 SettingsValueRow(title: L("対応"), symbol: "iphone", color: .gray,
-                                 value: AppVariant.thisBuild.supportedRangeText)
+                                 value: L("iOS 26以降"))
                 SettingsValueRow(title: L("製作者"), symbol: "person.fill", color: .gray,
                                  value: L("プラネット・マンティス"))
-                SettingsValueRow(title: L("このIPA"), symbol: "shippingbox.fill", color: .gray,
-                                 value: AppVariant.thisBuild.label)
             } footer: {
                 Text(L("ご自身の端末でのみご利用ください。MobileGestaltのplistは、外部に共有しないでください。"))
             }

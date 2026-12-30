@@ -36,10 +36,9 @@ typedef NS_ENUM(NSInteger, GXMGTokenError) {
     GXMGTokenErrorLibrary = -42,        // container manager symbols missing
     GXMGTokenErrorParentGrant = -43,    // no hotd0g scope for the App Group parent
     GXMGTokenErrorRaceFailed = -44,     // race attempts did not produce the token
-    GXMGTokenErrorLegacyFailed = -45,   // legacy symlink query produced no token
+    GXMGTokenErrorSymlinkFailed = -45,   // symlink symlink query produced no token
     GXMGTokenErrorConsume = -46,        // sandbox_extension_consume rejected it
     GXMGTokenErrorProtectedGroup = -47, // only active host App Group available (refused to protect cert/data)
-    GXMGTokenErrorRouteUnavailable = -48, // selected route is not implemented in this app
 };
 
 @interface GXMGTokenAccess : NSObject
@@ -57,8 +56,7 @@ typedef NS_ENUM(NSInteger, GXMGTokenError) {
 + (BOOL)restoreContainerContentsFromDirectory:(NSString *)sourceDir toDirectory:(NSString *)destDir;
 
 /// Acquires and consumes a scope covering the MG Caches directory using the
-/// selected access route (Auto / hotd0g / worse_query). Catalogue-only
-/// routes return GXMGTokenErrorRouteUnavailable without trying anything.
+/// selected access route (Auto / hotd0g / worse_query).
 + (int64_t)acquireForPath:(NSString *)path route:(GXAccessRoute)route;
 /// Acquires with GXAccessRouteSelected().
 + (int64_t)acquireForPath:(NSString *)path;

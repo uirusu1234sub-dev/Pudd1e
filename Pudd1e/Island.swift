@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Dynamic Island always-rendering option, Samae-style: this is
-// not a Live Activity and shows no timer. It writes the private
+// It writes the private
 // SpringBoard preference SBAlwaysRenderSystemApertureFillOnGPU
 // (catalogued by Samae / Nugget, GPL-3.0) into the global
 // preferences domain, so the system aperture fill — the black

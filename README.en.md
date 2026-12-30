@@ -4,7 +4,9 @@
 
 A MobileGestalt customization app for iPhone and iPad. Switch feature flags without a jailbreak and try settings and features that are normally hidden. Applying changes, backing up, and restoring all happen entirely on the device.
 
-The interface is available in Japanese, English, Simplified Chinese, and Spanish, and can follow the system language. There are two IPAs: the current build (iOS 26 and later) uses the official Liquid Glass system materials, and the legacy build (iOS 16-25) shows the same screens and item order with that OS generation's system materials. Light and dark modes follow the system setting in both, and icons are SF Symbols.
+The first public release is **27**, planned for January 1, 2027.
+
+The interface is available in Japanese, English, Simplified Chinese, and Spanish, and can follow the system language. Light and dark modes follow the system setting, icons are SF Symbols, and the app icon has a transparent background in both light and dark variants.
 
 [日本語](README.md)
 
@@ -12,46 +14,54 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 
 | Category | Details |
 | --- | --- |
-| Presets | Low-update Always-On Display, Dynamic Island, home bar, Liquid Glass low power, charge limit, Apple Intelligence feature flags, device spoofing, and purpose-built packs |
-| Key editor | Search (with Japanese names), edit, add, and remove every CacheExtra key. Favorites, change diffs, and profiles with JSON export/import are supported |
+| Presets | Low-update Always-On Display, Dynamic Island, home bar, Liquid Glass low power, charge limit, Apple Intelligence feature flags, device spoofing, and purpose-built packs grouped one level down |
+| Individual settings | Switch every Gestalt item one by one. Boolean values use toggles; string and number values are edited by typing. Exclusive items such as the region code use a picker |
+| Key editor | Search (with Japanese names), edit, add, and remove every CacheExtra key. Favorites and profiles with JSON export/import are supported |
+| Change review | Before applying, see a list of what changes from what to what. Each change can be cancelled individually |
 | Backups | Automatic backup before applying, plus manual backup creation, export, and restore. Writes are verified and change history is recorded |
 | Respring | Restart SpringBoard from within the app. A prompt appears after applying or restoring, and it is also available from Home and Tools |
-| Tools | Read-only file browser, app list and cache cleaning, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper, PosterBoard pack storage and inspection, daemon disable-selection export, settings codes carried by the arrangement of blue particles (save, load, and camera capture), always-render Dynamic Island, and feedback, diagnostics and logs |
+| Tools | Read-only file browser, app list and cache cleaning, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper and PosterBoard (inspection, creation, storage, and hand-off), daemon disable-selection export, settings codes carried by the arrangement of blue particles (save, load, and camera capture), always-render Dynamic Island, feedback, diagnostics, and logs |
+| Info | Shows the version, license, supported OS, and creator (Planet Mantis) |
+
+The always-render Dynamic Island setting keeps the island itself drawn even when nothing is shown in it. A respring is needed for it to take effect.
 
 ## Requirements
 
-| IPA | Supported OS | Notes |
-| --- | --- | --- |
-| `Pudd1e-<version>.ipa` (current) | iOS / iPadOS 26.0 or later | Liquid Glass, tab-bar bottom accessory |
-| `Pudd1e-<version>-legacy.ipa` (legacy) | iOS / iPadOS 16.0-25.x | Same tabs and item order; the apply bar sits at the bottom of the screen |
-
-- Both IPAs share the bundle ID `com.poth0le.app`. Moving to the current build after an OS upgrade reuses the same App ID and app data when signed with the same Apple ID
-- Items that cannot work here stay visible, greyed out with the reason. For example, Liquid Glass low power needs iOS 26 or later, Apple Intelligence items need iOS 18.1 or later, If the selected access route cannot run on this OS, the related items grey out as well (switch back to Auto in Diagnostics or Settings)
-- Selectable access routes are Auto / hotd0g / worse_query. bad_query, SparseRestore, BookRestore, MacDirtyCow, and KFD are listed greyed out with their documented OS ranges, but this app cannot use them. If a selected route is unavailable, the app never silently substitutes another route
+- iOS / iPadOS **26.0 or later**
+- There is one IPA: `Pudd1e-<version>.ipa`
+- The bundle ID is `com.poth0le.app`, fixed across all versions. Signing with the same Apple ID and installing over the previous version reuses the same App ID and keeps app data
+- Selectable access routes are Auto / hotd0g / worse_query. If unsure, leave it on Auto
 - MobileGestalt read/write supports the iOS 27.3+ route. Available features depend on the device and OS
 - Signing requires at least one usable App Group
 - With LiveContainer on iOS 27.3+, at least one additional unused App Group is required; otherwise install the app standalone
 
 ## Installation
 
-The first public release is version 27. The IPAs will be published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
+The IPA is published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases). The first public release, 27, is planned for January 1, 2027.
 
-1. Download the IPA for your OS (current for iOS 26 and later, the `-legacy` build for iOS 16-25)
+1. Download the IPA
 2. Sign and install it with siboot, SideStore, AltStore, or similar. No computer is needed
 3. On first launch, save your current state from the Backups tab
 
-No app extension is included, so one App ID is enough. The bundle ID is fixed as `com.poth0le.app` across all versions and both IPAs. Signing with the same Apple ID and installing over the previous version does not consume a new App ID, and app data carries over. Changing the bundle ID in the signing tool, or signing with a different Apple ID, is treated as a different App ID.
+No app extension is included, so one App ID is enough. Changing the bundle ID in the signing tool, or signing with a different Apple ID, is treated as a different App ID.
 
 ## Usage
 
-1. Choose items in Presets or Key Editor. Changes are staged first, not written immediately
-2. Apply from the bar at the bottom. A backup is created automatically before applying
-3. Respring from the prompt after applying. If nothing changes, restart the device
-4. To revert, turn the preset off and apply, or restore from the Backups tab
+1. Choose items in Presets, Individual Settings, or Key Editor. Changes are staged first, not written immediately
+2. Tap the count at the bottom to review the before-and-after list
+3. Apply from the bar at the bottom. A backup is created automatically before applying
+4. Respring from the prompt after applying. If nothing changes, restart the device
+5. To revert, turn the preset off and apply, or restore from the Backups tab
+
+Individual settings cannot be edited until "Enable dangerous Gestalt key editing" is turned on in Settings.
 
 ## Updates
 
-The app checks for new versions at launch (at most every 6 hours) and in Settings-style Software Update under Info, and notifies you with a tab badge and a Home notice. Download the IPA from the update screen and pass it to your signing tool via the share sheet. Only the same kind of IPA as the installed one (current / legacy) is ever downloaded. iOS does not allow an app to install an IPA directly.
+The app checks for new versions at launch (at most every 6 hours) and in Info > Software Update, and notifies you with a tab badge and a Home notice. Download the IPA from the update screen and pass it to your signing tool via the share sheet. iOS does not allow an app to install an IPA directly.
+
+## Feedback
+
+Feedback can be sent anonymously from within the app: type it and send, without opening a web page. Device identifiers and MobileGestalt contents are not sent.
 
 ## Notes
 
@@ -76,9 +86,11 @@ open Pudd1e.xcodeproj
 
 ## Credits
 
+- Creator: Planet Mantis
 - MobileGestalt access layer: adapted with reference to [GestaltX](https://github.com/huami1314/GestaltX) (huamidev, GPL-3.0)
 - hotd0g: [lostfnm](https://github.com/lostfnm/hotd0g); worse_query: forcequitOS / Taj C
 - Key mappings: MGKeys / Nugget
+- Always-render Dynamic Island setting key: referenced from the Samae and Nugget (GPL-3.0) catalogues
 - Respring: NeoSpring (technique by neonmodder123, Swift implementation by skadz108, [rooootdev/neospring](https://github.com/rooootdev/neospring)), adapted from [Nouvborne/Ketamine](https://github.com/Nouvborne/Ketamine) and GestaltX (GPL-3.0)
 - UI patterns: implemented with official APIs, referencing [GonzaloFuentes28/LiquidGlassCheatsheet](https://github.com/GonzaloFuentes28/LiquidGlassCheatsheet) (MIT) and sk1gl4a/LiquidGlass-SwiftUI-Showcase (MIT)
 - Settings rows: adapted from [rryam/ErabiKit](https://github.com/rryam/ErabiKit) (MIT)

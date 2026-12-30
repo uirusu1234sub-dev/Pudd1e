@@ -34,13 +34,11 @@ struct ToolsView: View {
         Item(route: .diff, section: L("管理"), title: L("変更の差分"), symbol: "arrow.left.arrow.right", color: .teal, detail: L("適用前の確認")),
         Item(route: .battery, section: L("端末"), title: L("バッテリーと温度"), symbol: "battery.75percent", color: .green, detail: L("残量と温度")),
         Item(route: .fps, section: L("端末"), title: L("画面更新の測定"), symbol: "gauge.with.dots.needle.67percent", color: .blue, detail: L("描画フレームレートの実測")),
-        Item(route: .health, section: L("端末"), title: L("状態の確認"), symbol: "heart.text.square.fill", color: .pink, detail: L("読み取り専用")),
-        Item(route: .wallpaper, section: L("作成"), title: L("壁紙"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認と壁紙の作成")),
+        Item(route: .wallpaper, section: L("作成"), title: L("壁紙とPosterBoard"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認、作成、保管、引き渡し")),
         Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断")),
         Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー")),
         Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
         Item(route: .daemonPlan, section: L("管理"), title: L("デーモン無効化"), symbol: "gearshape.2.fill", color: .gray, detail: L("選択を書き出し")),
-        Item(route: .poster, section: L("作成"), title: "PosterBoard", symbol: "photo.stack.fill", color: .pink, detail: L("保管、確認、引き渡し")),
         Item(route: .refresh, section: L("端末"), title: L("リフレッシュレート"), symbol: "gauge.with.dots.needle.33percent", color: .teal, detail: L("画面の上限と描画制限")),
         Item(route: .island, section: L("端末"), title: L("Dynamic Islandを常に描画"), symbol: "capsule.fill", color: .cyan, detail: L("何も出ていないときも島を描画")),
         Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名")),
@@ -74,19 +72,12 @@ struct ToolsView: View {
                     if !shown(section).isEmpty {
                         Section(section) {
                             ForEach(shown(section)) { item in
-                                // Unusable here (OS floor / selected
-                                // route): same row, same place,
-                                // greyed out with the reason.
-                                let gate = Capability.toolGate(
-                                    item.route, selectedRoute: store.accessRoute)
                                 NavigationLink(value: item.route) {
                                     RowLabel(title: item.title,
-                                             detail: gate.reason ?? item.detail,
+                                             detail: item.detail,
                                              symbol: item.symbol, color: item.color)
                                 }
-                                .disabled(!gate.enabled)
-                                .opacity(gate.enabled ? 1 : 0.45)
-                                .accessibilityHint(gate.reason ?? item.detail)
+                                .accessibilityHint(item.detail)
                             }
                         }
                     }
@@ -109,13 +100,11 @@ struct ToolsView: View {
                 case .diff: DiffView()
                 case .battery: BatteryView()
                 case .fps: FPSView()
-                case .health: HealthCheckView()
-                case .wallpaper: WallpaperView()
+                case .wallpaper: WallpaperHubView()
                 case .diagnostics: DiagnosticsView()
                 case .appearance: AppearanceView()
                 case .log: LogView()
                 case .daemonPlan: DaemonPlanView()
-                case .poster: PosterPackView()
                 case .refresh: RefreshRateView()
                 case .spoof: SpoofView()
                 case .island: IslandView()
@@ -241,11 +230,7 @@ struct BackupsView: View {
                 Button { store.createManualBackup() } label: {
                     Label(L("今すぐバックアップを作成"), systemImage: "clock.arrow.circlepath")
                 }
-                .disabled(store.busy
-                          || !Capability.accessGate(selectedRoute: store.accessRoute).enabled)
-                if let reason = Capability.accessGate(selectedRoute: store.accessRoute).reason {
-                    Text(reason).font(.footnote).foregroundStyle(.secondary)
-                }
+                .disabled(store.busy)
                 Button { store.refreshBackups() } label: {
                     Label(L("一覧を更新"), systemImage: "arrow.clockwise")
                 }
@@ -267,8 +252,7 @@ struct BackupsView: View {
                         HStack(spacing: DS.rowSpacing) {
                             Button(L("この状態に復元")) { restoring = backup }
                                 .primaryAction()
-                                .disabled(store.busy
-                                          || !Capability.accessGate(selectedRoute: store.accessRoute).enabled)
+                                .disabled(store.busy)
                             ShareLink(item: store.backupURL(named: backup.name)) {
                                 Label(L("書き出す"), systemImage: "square.and.arrow.up")
                             }
@@ -584,11 +568,10 @@ struct DiagnosticsView: View {
 /// (Web3Forms) so no email address appears in the app or in the
 /// public source: only the relay's public access key is used, and
 /// the relay forwards submissions to the developer's mailbox.
-/// Create a free key at https://web3forms.com with the destination
-/// mailbox, then either set `embeddedRelayAccessKey` below or put
-/// {"access_key": "..."} in feedback.json in the releases
-/// repository. Until a key exists, the form says so up front and
-/// offers copy / GitHub instead of failing after the fact.
+/// The public access key is embedded below, so feedback is
+/// completed inside the app without opening a web page. It can
+/// also be overridden through feedback.json in the releases
+/// repository.
 struct FeedbackView: View {
     /// Web3Forms relay access key. The key is a public form
     /// identifier, not the destination address: submissions are
@@ -597,7 +580,7 @@ struct FeedbackView: View {
     /// It can also be supplied later through feedback.json in
     /// the releases repository, so enabling delivery does not
     /// need an app update.
-    private static let embeddedRelayAccessKey = ""
+    private static let embeddedRelayAccessKey = "1e824f72-cbc8-481d-9c65-765faa5f70a9"
     private static let relayConfigURL = URL(
         string: "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/feedback.json")!
 

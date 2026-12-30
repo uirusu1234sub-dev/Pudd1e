@@ -1,17 +1,7 @@
 {
   "version": "27",
   "build": 16,
-  "notes": "Dynamic Islandを常に描画する設定と、iOS 16〜25用の旧OS版IPAを追加しました。アイコンの背景を透過し、情報画面に製作者を表示しました。",
+  "notes": "最初の公開バージョンです。Dynamic Islandを常に描画する設定を追加し、アイコンの背景を透過しました。情報画面に製作者を表示します。",
   "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/Pudd1e-27.ipa",
-  "variants": {
-    "current": {
-      "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/Pudd1e-27.ipa",
-      "minimumOS": "26.0"
-    },
-    "legacy": {
-      "ipaURL": "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/Pudd1e-27-legacy.ipa",
-      "minimumOS": "16.0"
-    }
-  },
   "releasedAt": "2027-01-01"
 }

@@ -20,22 +20,13 @@ jobs:
         run: brew install xcodegen
       - name: Generate project
         run: xcodegen generate
-      # Two IPAs per version, same Bundle IDs, separate SYMROOTs
-      # so the identically named Pudd1e.app products cannot
-      # overwrite each other:
-      #   Pudd1e        iOS 26+    Pudd1e-<version>.ipa
-      #   Pudd1eLegacy  iOS 16-25  Pudd1e-<version>-legacy.ipa
-      - name: Build current (iOS 26+)
+      # One IPA per version: Pudd1e-<version>.ipa (iOS 26+).
+      - name: Build (iOS 26+)
         run: |
           xcodebuild -project Pudd1e.xcodeproj -target Pudd1e -configuration Release \
-            -sdk iphoneos SYMROOT="$PWD/build-current" \
+            -sdk iphoneos SYMROOT="$PWD/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
-      - name: Build legacy (iOS 16-25)
-        run: |
-          xcodebuild -project Pudd1e.xcodeproj -target Pudd1eLegacy -configuration Release \
-            -sdk iphoneos SYMROOT="$PWD/build-legacy" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
-      - name: Package IPAs (ad-hoc signed with entitlements)
+      - name: Package IPA (ad-hoc signed with entitlements)
         run: |
           set -euo pipefail
           version=$(grep -o 'MARKETING_VERSION: "[^"]*"' project.yml | head -1 | cut -d'"' -f2)
@@ -44,9 +35,8 @@ jobs:
             stage="$(mktemp -d)"; mkdir -p "$stage/Payload"
             cp -R "$1/Release-iphoneos/Pudd1e.app" "$stage/Payload/"
             app="$stage/Payload/Pudd1e.app"
-            # Updates must reuse the same App ID in both IPAs:
-            # the Bundle ID is fixed across versions and
-            # variants. Fail if either changes.
+            # Updates must reuse the same App ID: the Bundle ID
+            # is fixed across versions. Fail if it changes.
             bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
             if [ "$bundle_id" != "com.poth0le.app" ]; then
               echo "Unexpected Bundle ID: $bundle_id (expected com.poth0le.app)" >&2
@@ -73,8 +63,7 @@ jobs:
             (cd "$stage" && zip -qry "$GITHUB_WORKSPACE/$2" Payload)
             ls -lh "$GITHUB_WORKSPACE/$2"
           }
-          package "$PWD/build-current" "Pudd1e-$version.ipa" "26.0"
-          package "$PWD/build-legacy" "Pudd1e-$version-legacy.ipa" "16.0"
+          package "$PWD/build" "Pudd1e-$version.ipa" "26.0"
       - uses: actions/upload-artifact@v4
         with:
           name: Pudd1e-IPA-${{ matrix.os }}

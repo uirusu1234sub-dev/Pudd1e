@@ -111,7 +111,7 @@ static NSArray<NSString *> *GXAllowedApplications(void) {
 static NSString *GXContainerIdentity(NSString *path) {
     // iOS 26/27 renamed this xattr from `.identifier` to `.identity`, and the
     // new value is a "key: value" document whose `identifier:` line holds the
-    // owning bundle ID (see tester log 0101). The legacy `.identifier` value is
+    // owning bundle ID (see tester log 0101). The symlink `.identifier` value is
     // the bundle ID directly.
     const char *keys[] = { "com.apple.containermanager.identity", "com.apple.containermanager.identifier" };
     for (NSUInteger i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
@@ -130,7 +130,7 @@ static NSString *GXContainerIdentity(NSString *path) {
                 if (identifier.length) return identifier;
             }
         }
-        // Legacy flat value: the xattr itself is the bundle ID.
+        // Symlink flat value: the xattr itself is the bundle ID.
         return value;
     }
     return nil;
@@ -481,12 +481,6 @@ static int64_t GXAcquireViaWorseQuery(NSString *path) {
         return GXSandboxTokenLeaseHandle;
     }
     GXAccessRoute route = GXAccessRouteSelected();
-    if (route > GXAccessRouteWorseQuery) {
-        // Catalogue-only route (see GXHotd0gAccess.h): the UI
-        // greys these out; if one is somehow selected, stop
-        // safely instead of using a different route.
-        return GXMGTokenErrorRouteUnavailable;
-    }
     if ([GXMGTokenAccess handlesPath:path]) {
         return [GXMGTokenAccess acquireForPath:path route:route];
     }
