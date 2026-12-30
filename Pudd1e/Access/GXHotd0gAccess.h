@@ -43,6 +43,16 @@ typedef NS_ENUM(NSInteger, GXAccessRoute) {
     GXAccessRouteAuto = 0,           // default: pick the working route automatically
     GXAccessRouteHotd0g = 1,         // force siriactionsd bookmark forge
     GXAccessRouteWorseQuery = 2,     // force App Group / Library.Caches route
+    // Catalogue entries only. This app does not implement the
+    // routes below; the settings UI lists them greyed out with
+    // their documented OS range, and acquiring with one of them
+    // selected stops safely (GXMGTokenErrorRouteUnavailable)
+    // instead of silently using a different route.
+    GXAccessRouteBadQuery = 3,       // documented for iOS 26.0-26.6.1
+    GXAccessRouteSparseRestore = 4,  // documented for iOS 17.0-18.1.1
+    GXAccessRouteBookRestore = 5,    // documented for iOS 18.2-26.1
+    GXAccessRouteMacDirtyCow = 6,    // documented for iOS 16.0-16.1.2
+    GXAccessRouteKFD = 7,            // documented for iOS 16.0-16.5
 };
 
 /// NSUserDefaults key holding the selected GXAccessRoute; shared with Swift.
@@ -52,7 +62,7 @@ extern NSString *const GXAccessRouteDefaultsKey;
 GXAccessRoute GXAccessRouteSelected(void);
 /// Persist a route and drop the previous hotd0g connection/cache.
 void GXSetAccessRoute(GXAccessRoute route);
-/// "auto" / "splork" / "worse_query".
+/// Short route name for logs and diagnostics.
 NSString *GXAccessRouteName(GXAccessRoute route);
 
 @interface GXHotd0gAccess : NSObject

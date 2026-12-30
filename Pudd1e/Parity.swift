@@ -514,7 +514,7 @@ struct RefreshRateView: View {
         .navigationTitle(L("リフレッシュレート"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { FrameLimiter.shared.apply(limit) }
-        .onChange(of: limit) { _, value in
+        .onChange(of: limit) { value in
             FrameLimiter.shared.apply(value)
             UserDefaults.standard.set(value, forKey: "poth0le.frameLimit")
         }

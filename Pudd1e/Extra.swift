@@ -44,7 +44,7 @@ struct AppearanceView: View {
                                 .font(.system(size: 1))
                                 .foregroundStyle(.clear)
                                 .frame(width: DS.rowIcon, height: DS.rowIcon)
-                                .glassEffect(.regular.tint(choice.color), in: .circle)
+                                .accentDisc(color: choice.color)
                                 .accessibilityHidden(true)
                             Text(choice.label).foregroundStyle(.primary)
                             Spacer()

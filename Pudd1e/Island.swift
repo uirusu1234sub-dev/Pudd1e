@@ -7,6 +7,7 @@
 import ActivityKit
 import SwiftUI
 
+@available(iOS 16.1, *)
 @MainActor
 final class IslandManager: ObservableObject {
     static let shared = IslandManager()
@@ -89,7 +90,29 @@ final class IslandManager: ObservableObject {
     }
 }
 
+/// Same menu in both builds. Live Activities need iOS 16.1,
+/// so on iOS 16.0 this screen explains instead of vanishing;
+/// the Tools row is greyed out there as well.
 struct IslandView: View {
+    var body: some View {
+        if #available(iOS 16.1, *) {
+            IslandAvailableView()
+        } else {
+            List {
+                Section {
+                    Text(L("iOS 16.1以降で使えます。"))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(L("Dynamic Island常時表示"))
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+@available(iOS 16.1, *)
+struct IslandAvailableView: View {
     @ObservedObject private var manager = IslandManager.shared
     @State private var enabled = IslandManager.shared.isEnabled
     @State private var mode = IslandManager.shared.mode
@@ -105,7 +128,7 @@ struct IslandView: View {
                     Toggle(L("Dynamic Islandを常時表示"), isOn: $enabled)
                         .labelsHidden().fixedSize()
                         .accessibilityLabel(L("Dynamic Islandを常時表示"))
-                        .onChange(of: enabled) { _, value in
+                        .onChange(of: enabled) { value in
                             manager.setEnabled(value)
                         }
                 }
@@ -114,7 +137,7 @@ struct IslandView: View {
                     Text(L("残り時間")).tag(1)
                     Text(L("シンプル")).tag(2)
                 }
-                .onChange(of: mode) { _, value in
+                .onChange(of: mode) { value in
                     manager.mode = value
                     if enabled { manager.start() }
                 }

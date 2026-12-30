@@ -11,6 +11,7 @@ import Photos
 
 struct ToolsView: View {
     @EnvironmentObject var router: Router
+    @EnvironmentObject var store: Store
     @State private var query = ""
 
     private struct Item: Identifiable {
@@ -73,10 +74,19 @@ struct ToolsView: View {
                     if !shown(section).isEmpty {
                         Section(section) {
                             ForEach(shown(section)) { item in
+                                // Unusable here (OS floor / selected
+                                // route): same row, same place,
+                                // greyed out with the reason.
+                                let gate = Capability.toolGate(
+                                    item.route, selectedRoute: store.accessRoute)
                                 NavigationLink(value: item.route) {
-                                    RowLabel(title: item.title, detail: item.detail,
+                                    RowLabel(title: item.title,
+                                             detail: gate.reason ?? item.detail,
                                              symbol: item.symbol, color: item.color)
                                 }
+                                .disabled(!gate.enabled)
+                                .opacity(gate.enabled ? 1 : 0.45)
+                                .accessibilityHint(gate.reason ?? item.detail)
                             }
                         }
                     }
@@ -181,7 +191,7 @@ struct ProfilesView: View {
         .navigationTitle(L("プロファイル"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { refreshExports() }
-        .onChange(of: store.profiles.count) { _, _ in refreshExports() }
+        .onChange(of: store.profiles.count) { _ in refreshExports() }
         .confirmationDialog(L("プロファイルを削除しますか？"),
                             isPresented: Binding(get: { deleting != nil },
                                                  set: { if !$0 { deleting = nil } }),
@@ -231,7 +241,11 @@ struct BackupsView: View {
                 Button { store.createManualBackup() } label: {
                     Label(L("今すぐバックアップを作成"), systemImage: "clock.arrow.circlepath")
                 }
-                .disabled(store.busy)
+                .disabled(store.busy
+                          || !Capability.accessGate(selectedRoute: store.accessRoute).enabled)
+                if let reason = Capability.accessGate(selectedRoute: store.accessRoute).reason {
+                    Text(reason).font(.footnote).foregroundStyle(.secondary)
+                }
                 Button { store.refreshBackups() } label: {
                     Label(L("一覧を更新"), systemImage: "arrow.clockwise")
                 }
@@ -253,7 +267,8 @@ struct BackupsView: View {
                         HStack(spacing: DS.rowSpacing) {
                             Button(L("この状態に復元")) { restoring = backup }
                                 .primaryAction()
-                                .disabled(store.busy)
+                                .disabled(store.busy
+                                          || !Capability.accessGate(selectedRoute: store.accessRoute).enabled)
                             ShareLink(item: store.backupURL(named: backup.name)) {
                                 Label(L("書き出す"), systemImage: "square.and.arrow.up")
                             }
@@ -530,19 +545,7 @@ struct DiagnosticsView: View {
     @State private var text = ""
     var body: some View {
         List {
-            Section {
-                Picker(L("アクセス経路"), selection: Binding(
-                    get: { store.accessRoute },
-                    set: { store.accessRoute = $0; text = store.diagnosticsText() })) {
-                    Text(L("自動")).tag(0)
-                    Text("hotd0g（27.3+）").tag(1)
-                    Text("worse_query（〜27.2）").tag(2)
-                }
-            } header: {
-                Text(L("アクセス経路"))
-            } footer: {
-                Text(L("27.3以降は自動かhotd0gを。"))
-            }
+            AccessRouteSection()
 
             Section {
                 Text(text.isEmpty ? L("「再診断」を押してください。") : text)
@@ -570,6 +573,9 @@ struct DiagnosticsView: View {
         .navigationTitle(L("診断と設定"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { text = store.diagnosticsText() }
+        .onChange(of: store.accessRoute) { _ in
+            text = store.diagnosticsText()
+        }
     }
 }
 
@@ -755,7 +761,7 @@ struct PresetCodeView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("設定コード"))
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: photoItem) { _, item in
+        .onChange(of: photoItem) { item in
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self),

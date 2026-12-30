@@ -1083,12 +1083,12 @@ static NSNumber *GXHDInodeForPath(NSString *path) {
 GXAccessRoute GXAccessRouteSelected(void) {
     NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:GXAccessRouteDefaultsKey];
     NSInteger value = stored ? stored.integerValue : GXAccessRouteAuto;
-    if (value < GXAccessRouteAuto || value > GXAccessRouteWorseQuery) value = GXAccessRouteAuto;
+    if (value < GXAccessRouteAuto || value > GXAccessRouteKFD) value = GXAccessRouteAuto;
     return (GXAccessRoute)value;
 }
 
 void GXSetAccessRoute(GXAccessRoute route) {
-    if (route < GXAccessRouteAuto || route > GXAccessRouteWorseQuery) route = GXAccessRouteAuto;
+    if (route < GXAccessRouteAuto || route > GXAccessRouteKFD) route = GXAccessRouteAuto;
     [NSUserDefaults.standardUserDefaults setInteger:route forKey:GXAccessRouteDefaultsKey];
     // Switching routes invalidates the previous connection / carrier / inode caches.
     [GXHotd0gAccess reset];
@@ -1098,6 +1098,11 @@ NSString *GXAccessRouteName(GXAccessRoute route) {
     switch (route) {
         case GXAccessRouteHotd0g: return @"splork";
         case GXAccessRouteWorseQuery: return @"worse_query";
+        case GXAccessRouteBadQuery: return @"bad_query";
+        case GXAccessRouteSparseRestore: return @"SparseRestore";
+        case GXAccessRouteBookRestore: return @"BookRestore";
+        case GXAccessRouteMacDirtyCow: return @"MacDirtyCow";
+        case GXAccessRouteKFD: return @"KFD";
         default: return @"auto";
     }
 }

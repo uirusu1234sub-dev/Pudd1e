@@ -844,6 +844,13 @@ static int64_t GXMGLegacyTokenForGroup(NSString *group, NSMutableDictionary<NSSt
 
 + (int64_t)acquireForPath:(NSString *)path route:(GXAccessRoute)selectedRoute {
     if (![self handlesPath:path]) return GXMGTokenErrorUnsupported;
+    if (selectedRoute > GXAccessRouteWorseQuery) {
+        // Catalogue-only route: stop safely, never substitute
+        // another route behind the user's back.
+        GXMLog(@"acquire path=%@ route=%@: not implemented in this app, stopping",
+               path, GXAccessRouteName(selectedRoute));
+        return GXMGTokenErrorRouteUnavailable;
+    }
     NSLock *lock = GXMLock();
     [lock lock];
     @try {

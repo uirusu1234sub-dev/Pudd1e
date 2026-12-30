@@ -63,3 +63,74 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Pudd1eWidgets/Pudd1eWidgets.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
+
+  # Legacy build for iOS 16-25. Same sources, same Bundle IDs,
+  # same product name; only the deployment target and the
+  # LEGACY_OS flag differ. The floor is iOS 16.0 because the
+  # UI is built on NavigationStack / LabeledContent /
+  # PhotosPicker (all iOS 16); Live Activities need 16.1 and
+  # are greyed out on 16.0 instead of raising the floor.
+  # Published as Pudd1e-<version>-legacy.ipa next to the
+  # current Pudd1e-<version>.ipa (iOS 26+).
+  Pudd1eLegacy:
+    type: application
+    platform: iOS
+    deploymentTarget:
+      iOS: "16.0"
+    sources:
+      - path: Pudd1e
+      - path: Shared
+    dependencies:
+      - target: Pudd1eWidgetsLegacy
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.poth0le.app
+        PRODUCT_NAME: Pudd1e
+        MARKETING_VERSION: "2.13.0"
+        CURRENT_PROJECT_VERSION: "15"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "LEGACY_OS $(inherited)"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: Pudd1e/Pudd1e-Bridging-Header.h
+        CODE_SIGN_ENTITLEMENTS: Pudd1e/Pudd1e.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Pudd1e
+        INFOPLIST_KEY_CFBundleName: Pudd1e
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UILaunchStoryboardName: ""
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "設定コードの青い配置の写真を保存するために使います。"
+        INFOPLIST_KEY_NSCameraUsageDescription: "設定コードの青い配置を撮影して読み込むために使います。"
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "端末内のサービスへ接続するために使います。"
+
+  Pudd1eWidgetsLegacy:
+    type: app-extension
+    platform: iOS
+    deploymentTarget:
+      iOS: "16.1"
+    sources:
+      - path: Pudd1eWidgets
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.poth0le.app.widgets
+        PRODUCT_NAME: Pudd1eWidgets
+        MARKETING_VERSION: "2.13.0"
+        CURRENT_PROJECT_VERSION: "15"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.1"
+        INFOPLIST_FILE: Pudd1eWidgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Pudd1eWidgets/Pudd1eWidgets.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES

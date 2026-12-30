@@ -4,7 +4,7 @@
 
 A MobileGestalt customization app for iPhone and iPad. Switch feature flags without a jailbreak and try settings and features that are normally hidden. Applying changes, backing up, and restoring all happen entirely on the device.
 
-The interface is available in Japanese, English, Simplified Chinese, and Spanish, and can follow the system language. Liquid Glass uses the official iOS 26 system materials, light and dark modes follow the system setting, and icons are SF Symbols.
+The interface is available in Japanese, English, Simplified Chinese, and Spanish, and can follow the system language. There are two IPAs: the current build (iOS 26 and later) uses the official Liquid Glass system materials, and the legacy build (iOS 16-25) shows the same screens and item order with that OS generation's system materials. Light and dark modes follow the system setting in both, and icons are SF Symbols.
 
 [日本語](README.md)
 
@@ -20,20 +20,27 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 
 ## Requirements
 
-- iOS / iPadOS 26.0 or later
+| IPA | Supported OS | Notes |
+| --- | --- | --- |
+| `Pudd1e-<version>.ipa` (current) | iOS / iPadOS 26.0 or later | Liquid Glass, tab-bar bottom accessory |
+| `Pudd1e-<version>-legacy.ipa` (legacy) | iOS / iPadOS 16.0-25.x | Same tabs and item order; the apply bar sits at the bottom of the screen |
+
+- Both IPAs share the bundle ID `com.poth0le.app`. Moving to the current build after an OS upgrade reuses the same App ID and app data when signed with the same Apple ID
+- Items that cannot work here stay visible, greyed out with the reason. For example, Liquid Glass low power needs iOS 26 or later, Apple Intelligence items need iOS 18.1 or later, and Dynamic Island always-on needs iOS 16.1 or later. If the selected access route cannot run on this OS, the related items grey out as well (switch back to Auto in Diagnostics or Settings)
+- Selectable access routes are Auto / hotd0g / worse_query. bad_query, SparseRestore, BookRestore, MacDirtyCow, and KFD are listed greyed out with their documented OS ranges, but this app cannot use them. If a selected route is unavailable, the app never silently substitutes another route
 - MobileGestalt read/write supports the iOS 27.3+ route. Available features depend on the device and OS
 - Signing requires at least one usable App Group
 - With LiveContainer on iOS 27.3+, at least one additional unused App Group is required; otherwise install the app standalone
 
 ## Installation
 
-The latest version is 2.13.0 (build 15). The IPA is published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
+The latest version is 2.13.0 (build 15). The IPAs are published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
 
-1. Download the IPA
+1. Download the IPA for your OS (current for iOS 26 and later, the `-legacy` build for iOS 16-25)
 2. Sign and install it with SideStore, AltStore, Feather, LiveContainer, or similar. No computer is needed
 3. On first launch, save your current state from the Backups tab
 
-The bundle ID is fixed as `com.poth0le.app` across all versions and the app contains no app extensions, so signing only ever needs this single App ID. Signing with the same Apple ID and installing over the previous version does not consume a new App ID, and app data carries over. Changing the bundle ID in the signing tool, or signing with a different Apple ID, is treated as a different App ID.
+The bundle ID is fixed as `com.poth0le.app` across all versions and both IPAs. The Dynamic Island widget extension (`com.poth0le.app.widgets`) is included, so signing needs two App IDs. Inside LiveContainer the extension does not run, so Dynamic Island always-on is not shown there. Signing with the same Apple ID and installing over the previous version does not consume a new App ID, and app data carries over. Changing the bundle ID in the signing tool, or signing with a different Apple ID, is treated as a different App ID.
 
 ## Usage
 
@@ -44,7 +51,7 @@ The bundle ID is fixed as `com.poth0le.app` across all versions and the app cont
 
 ## Updates
 
-The app checks for new versions at launch (at most every 6 hours) and in Settings-style Software Update under Info, and notifies you with a tab badge and a Home notice. Download the IPA from the update screen and pass it to your signing tool via the share sheet. iOS does not allow an app to install an IPA directly.
+The app checks for new versions at launch (at most every 6 hours) and in Settings-style Software Update under Info, and notifies you with a tab badge and a Home notice. Download the IPA from the update screen and pass it to your signing tool via the share sheet. Only the same kind of IPA as the installed one (current / legacy) is ever downloaded. iOS does not allow an app to install an IPA directly.
 
 ## Notes
 

@@ -481,6 +481,12 @@ static int64_t GXAcquireViaWorseQuery(NSString *path) {
         return GXSandboxTokenLeaseHandle;
     }
     GXAccessRoute route = GXAccessRouteSelected();
+    if (route > GXAccessRouteWorseQuery) {
+        // Catalogue-only route (see GXHotd0gAccess.h): the UI
+        // greys these out; if one is somehow selected, stop
+        // safely instead of using a different route.
+        return GXMGTokenErrorRouteUnavailable;
+    }
     if ([GXMGTokenAccess handlesPath:path]) {
         return [GXMGTokenAccess acquireForPath:path route:route];
     }

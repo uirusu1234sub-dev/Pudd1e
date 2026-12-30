@@ -20,44 +20,64 @@ jobs:
         run: brew install xcodegen
       - name: Generate project
         run: xcodegen generate
-      - name: Build
+      # Two IPAs per version, same Bundle IDs, separate SYMROOTs
+      # so the identically named Pudd1e.app products cannot
+      # overwrite each other:
+      #   Pudd1e        iOS 26+    Pudd1e-<version>.ipa
+      #   Pudd1eLegacy  iOS 16-25  Pudd1e-<version>-legacy.ipa
+      - name: Build current (iOS 26+)
         run: |
           xcodebuild -project Pudd1e.xcodeproj -target Pudd1e -configuration Release \
-            -sdk iphoneos SYMROOT="$PWD/build" \
+            -sdk iphoneos SYMROOT="$PWD/build-current" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
-      - name: Package IPA (ad-hoc signed with entitlements)
+      - name: Build legacy (iOS 16-25)
+        run: |
+          xcodebuild -project Pudd1e.xcodeproj -target Pudd1eLegacy -configuration Release \
+            -sdk iphoneos SYMROOT="$PWD/build-legacy" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
+      - name: Package IPAs (ad-hoc signed with entitlements)
         run: |
           set -euo pipefail
-          stage="$(mktemp -d)"; mkdir -p "$stage/Payload"
-          cp -R build/Release-iphoneos/Pudd1e.app "$stage/Payload/"
-          app="$stage/Payload/Pudd1e.app"
-          # Updates must reuse the same App IDs: both Bundle IDs are
-          # fixed across versions. The widget extension (Live
-          # Activity) uses one extra App ID. Fail if either changes.
-          bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
-          if [ "$bundle_id" != "com.poth0le.app" ]; then
-            echo "Unexpected Bundle ID: $bundle_id (expected com.poth0le.app)" >&2
-            exit 1
-          fi
-          appex="$app/PlugIns/Pudd1eWidgets.appex"
-          if [ ! -d "$appex" ]; then
-            echo "Widget extension missing" >&2; exit 1
-          fi
-          widget_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$appex/Info.plist")
-          if [ "$widget_id" != "com.poth0le.app.widgets" ]; then
-            echo "Unexpected widget Bundle ID: $widget_id" >&2; exit 1
-          fi
-          if find "$app" -name 'Watch' | grep -q .; then
-            echo "Watch app found" >&2; exit 1
-          fi
-          find "$app" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \;
-          codesign -f -s - --entitlements Pudd1eWidgets/Pudd1eWidgets.entitlements "$appex"
-          codesign -f -s - --entitlements Pudd1e/Pudd1e.entitlements "$app"
-          codesign --verify --strict "$app"
-          codesign -d --entitlements - --xml "$app" | grep -A2 application-groups
           version=$(grep -o 'MARKETING_VERSION: "[^"]*"' project.yml | head -1 | cut -d'"' -f2)
-          (cd "$stage" && zip -qry "$GITHUB_WORKSPACE/Pudd1e-$version.ipa" Payload)
-          ls -lh "$GITHUB_WORKSPACE/Pudd1e-$version.ipa"
+          package() {
+            # $1 = SYMROOT, $2 = output IPA name, $3 = expected MinimumOSVersion
+            stage="$(mktemp -d)"; mkdir -p "$stage/Payload"
+            cp -R "$1/Release-iphoneos/Pudd1e.app" "$stage/Payload/"
+            app="$stage/Payload/Pudd1e.app"
+            # Updates must reuse the same App IDs in both IPAs:
+            # both Bundle IDs are fixed across versions and
+            # variants. Fail if either changes.
+            bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+            if [ "$bundle_id" != "com.poth0le.app" ]; then
+              echo "Unexpected Bundle ID: $bundle_id (expected com.poth0le.app)" >&2
+              exit 1
+            fi
+            min_os=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$app/Info.plist")
+            if [ "$min_os" != "$3" ]; then
+              echo "Unexpected MinimumOSVersion: $min_os (expected $3 for $2)" >&2
+              exit 1
+            fi
+            appex="$app/PlugIns/Pudd1eWidgets.appex"
+            if [ ! -d "$appex" ]; then
+              echo "Widget extension missing in $2" >&2; exit 1
+            fi
+            widget_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$appex/Info.plist")
+            if [ "$widget_id" != "com.poth0le.app.widgets" ]; then
+              echo "Unexpected widget Bundle ID: $widget_id" >&2; exit 1
+            fi
+            if find "$app" -name 'Watch' | grep -q .; then
+              echo "Watch app found" >&2; exit 1
+            fi
+            find "$app" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \;
+            codesign -f -s - --entitlements Pudd1eWidgets/Pudd1eWidgets.entitlements "$appex"
+            codesign -f -s - --entitlements Pudd1e/Pudd1e.entitlements "$app"
+            codesign --verify --strict "$app"
+            codesign -d --entitlements - --xml "$app" | grep -A2 application-groups
+            (cd "$stage" && zip -qry "$GITHUB_WORKSPACE/$2" Payload)
+            ls -lh "$GITHUB_WORKSPACE/$2"
+          }
+          package "$PWD/build-current" "Pudd1e-$version.ipa" "26.0"
+          package "$PWD/build-legacy" "Pudd1e-$version-legacy.ipa" "16.0"
       - uses: actions/upload-artifact@v4
         with:
           name: Pudd1e-IPA-${{ matrix.os }}

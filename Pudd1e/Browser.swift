@@ -354,7 +354,7 @@ struct WallpaperView: View {
                 packageInfo = Self.inspectZip(url)
             }
         }
-        .onChange(of: photoItem) { _, item in
+        .onChange(of: photoItem) { item in
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self),
@@ -363,7 +363,7 @@ struct WallpaperView: View {
                 }
             }
         }
-        .onChange(of: dimAmount) { _, _ in
+        .onChange(of: dimAmount) { _ in
             guard let item = photoItem else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self),
