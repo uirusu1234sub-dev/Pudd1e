@@ -6,11 +6,30 @@
 // .glass / .glassProminent styles. Content sits on the plain system
 // grouped background — no custom backdrop, no imitation glass.
 import SwiftUI
+#if !LEGACY_OS
+import UIKit
+#endif
 
 @main
 struct Poth0leApp: App {
     @StateObject private var store = Store()
     @StateObject private var router = Router()
+    init() {
+        #if !LEGACY_OS
+        // Most transparent official Liquid Glass for the system
+        // tab bar: clear glass effect, no added background color.
+        // This is still the native TabView bar (no custom bar);
+        // how much of the appearance the system applies to the
+        // SwiftUI tab bar is up to iOS.
+        let appearance = UITabBarAppearance()
+        appearance.configureWithTransparentBackground()
+        appearance.backgroundEffect = UIGlassEffect(style: .clear)
+        appearance.backgroundColor = .clear
+        appearance.shadowColor = .clear
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
+        #endif
+    }
     var body: some Scene {
         WindowGroup {
             ContentView().environmentObject(store).environmentObject(router)
@@ -1118,10 +1137,58 @@ struct LogView: View {
 struct AboutView: View {
     @ObservedObject private var updates = UpdateChecker.shared
     @EnvironmentObject var store: Store
+    // Display-only overrides for the info rows below. Empty means
+    // the original value. The real version (and update detection,
+    // which reads the bundle) is never affected by these.
+    @AppStorage("poth0le.about.versionDisplay") private var versionDisplay = ""
+    @AppStorage("poth0le.about.licenseDisplay") private var licenseDisplay = ""
+    @AppStorage("poth0le.about.supportDisplay") private var supportDisplay = ""
+    @State private var editingField: AboutField?
+    @State private var draft = ""
+
+    private enum AboutField: String, Identifiable {
+        case version, license, support
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .version: return L("バージョン")
+            case .license: return L("ライセンス")
+            case .support: return L("対応")
+            }
+        }
+    }
+
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
         let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
         return "\(v) (\(b))"
+    }
+    private func shown(_ custom: String, default fallback: String) -> String {
+        let trimmed = custom.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? fallback : trimmed
+    }
+    private func beginEditing(_ field: AboutField) {
+        switch field {
+        case .version: draft = versionDisplay
+        case .license: draft = licenseDisplay
+        case .support: draft = supportDisplay
+        }
+        editingField = field
+    }
+    private func saveEditing() {
+        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch editingField {
+        case .version: versionDisplay = value
+        case .license: licenseDisplay = value
+        case .support: supportDisplay = value
+        case nil: break
+        }
+        editingField = nil
+    }
+    private var versionDetail: String? {
+        let custom = versionDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !custom.isEmpty, custom != version else { return nil }
+        return L("実際のバージョン") + " " + version
     }
     var body: some View {
         List {
@@ -1174,10 +1241,25 @@ struct AboutView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                SettingsValueRow(title: L("バージョン"), symbol: "info.circle.fill", color: .gray, value: version)
-                SettingsValueRow(title: L("ライセンス"), symbol: "doc.text.fill", color: .gray, value: "GNU GPL v3")
-                SettingsValueRow(title: L("対応"), symbol: "iphone", color: .gray,
-                                 value: AppVariant.thisBuild.supportedRangeText)
+                Button { beginEditing(.version) } label: {
+                    SettingsValueRow(title: L("バージョン"), detail: versionDetail,
+                                     symbol: "info.circle.fill", color: .gray,
+                                     value: shown(versionDisplay, default: version))
+                }
+                .buttonStyle(.plain)
+                Button { beginEditing(.license) } label: {
+                    SettingsValueRow(title: L("ライセンス"), symbol: "doc.text.fill", color: .gray,
+                                     value: shown(licenseDisplay, default: "GNU GPL v3"))
+                }
+                .buttonStyle(.plain)
+                Button { beginEditing(.support) } label: {
+                    SettingsValueRow(title: L("対応"), symbol: "iphone", color: .gray,
+                                     value: shown(supportDisplay,
+                                                  default: AppVariant.thisBuild.supportedRangeText))
+                }
+                .buttonStyle(.plain)
+                SettingsValueRow(title: L("製作者"), symbol: "person.fill", color: .gray,
+                                 value: L("プラネット・マンティス"))
                 SettingsValueRow(title: L("このIPA"), symbol: "shippingbox.fill", color: .gray,
                                  value: AppVariant.thisBuild.label)
             } footer: {
@@ -1187,5 +1269,15 @@ struct AboutView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("情報"))
         .tabRootSettingsButton()
+        .alert(editingField?.title ?? "", isPresented: Binding(
+            get: { editingField != nil },
+            set: { if !$0 { editingField = nil } }
+        )) {
+            TextField(editingField?.title ?? "", text: $draft)
+            Button(L("保存")) { saveEditing() }
+            Button(L("キャンセル"), role: .cancel) { editingField = nil }
+        } message: {
+            Text(L("空欄にすると元の表示に戻ります。"))
+        }
     }
 }
