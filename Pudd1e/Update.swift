@@ -81,16 +81,34 @@ final class UpdateChecker: ObservableObject {
         return false
     }
 
+    /// Is `info` newer than the installed build? A same-version
+    /// re-release counts when its build number is higher.
+    func isNewerThanInstalled(_ info: UpdateInfo) -> Bool {
+        Self.isNewer(info.version, than: currentVersion)
+            || (info.version == currentVersion && (info.build ?? 0) > currentBuild)
+    }
+
     func checkOnLaunch() async {
+        if available != nil { return }
         let last = UserDefaults.standard.double(forKey: "poth0le.updateLastCheck")
-        if Date().timeIntervalSince1970 - last < 6 * 3600, available == nil {
+        if Date().timeIntervalSince1970 - last < 6 * 3600 {
             // Still surface a previously found update.
             if let data = UserDefaults.standard.data(forKey: "poth0le.updateCached"),
-               let cached = try? JSONDecoder().decode(UpdateInfo.self, from: data),
-               cached.variant == AppVariant.thisBuild.rawValue,
-               Self.isNewer(cached.version, than: currentVersion) {
-                available = cached
-                notifyIfNeeded(cached)
+               let cached = try? JSONDecoder().decode(UpdateInfo.self, from: data) {
+                if cached.variant == AppVariant.thisBuild.rawValue,
+                   isNewerThanInstalled(cached) {
+                    available = cached
+                    notifyIfNeeded(cached)
+                    return
+                }
+                // Cached for the other variant (for example after
+                // an OS upgrade) or no longer newer: drop it.
+                // A variant mismatch also bypasses the throttle,
+                // so this build checks for its own IPA right away
+                // instead of waiting out the six hours.
+                let mismatched = cached.variant != AppVariant.thisBuild.rawValue
+                UserDefaults.standard.removeObject(forKey: "poth0le.updateCached")
+                if mismatched { await check() }
             }
             return
         }
@@ -110,12 +128,13 @@ final class UpdateChecker: ObservableObject {
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
                 throw URLError(.badServerResponse)
             }
-            let info = try Self.parse(data)
+            let parsed = try Self.parse(data)
             lastChecked = Date()
             UserDefaults.standard.set(Date().timeIntervalSince1970,
                                       forKey: "poth0le.updateLastCheck")
-            if Self.isNewer(info.version, than: currentVersion)
-                || (info.version == currentVersion && (info.build ?? 0) > currentBuild) {
+            // nil means the manifest carries no IPA for this
+            // variant: that is "no update here", not an error.
+            if let info = parsed, isNewerThanInstalled(info) {
                 available = info
                 notifyIfNeeded(info)
                 if let encoded = try? JSONEncoder().encode(info) {
@@ -130,11 +149,26 @@ final class UpdateChecker: ObservableObject {
         }
     }
 
+    /// Does this URL name this variant's IPA? The legacy file
+    /// name always carries "-legacy", the current one never
+    /// does, so a swapped URL in the manifest is caught here
+    /// instead of downloading the wrong IPA.
+    static func urlMatchesVariant(_ urlString: String,
+                                  variant: AppVariant) -> Bool {
+        guard let url = URL(string: urlString),
+              url.scheme == "https" || url.scheme == "http" else { return false }
+        let name = url.lastPathComponent
+        return name.hasSuffix(".ipa")
+            && (name.contains("-legacy") == (variant == .legacy))
+    }
+
     /// Accepts our manifest, or a GitHub Releases latest-API payload.
-    /// Only this build's variant is accepted; a manifest that
-    /// only carries the other variant is treated as no update
-    /// for this build rather than downloading the wrong IPA.
-    static func parse(_ data: Data) throws -> UpdateInfo {
+    /// Only this build's variant is accepted. Returns nil when
+    /// the manifest carries no usable IPA for this variant
+    /// (other variant only, wrong file name, or a minimum OS
+    /// above this device): that is "no update here", not an
+    /// error, and never a reason to take the other IPA.
+    static func parse(_ data: Data) throws -> UpdateInfo? {
         struct VariantEntry: Decodable {
             var ipaURL: String
             var minimumOS: String?
@@ -142,7 +176,7 @@ final class UpdateChecker: ObservableObject {
         struct Manifest: Decodable {
             var version: String
             var build: Int?
-            var notes: String
+            var notes: String?
             var ipaURL: String?
             var variants: [String: VariantEntry]?
             var releasedAt: String?
@@ -150,20 +184,31 @@ final class UpdateChecker: ObservableObject {
         if let manifest = try? JSONDecoder().decode(Manifest.self, from: data) {
             let variant = AppVariant.thisBuild
             if let entry = manifest.variants?[variant.rawValue] {
+                if let minimum = entry.minimumOS {
+                    let parts = minimum.split(separator: ".").map { Int($0) ?? 0 }
+                    let floor = OSVersion(parts.first ?? 0,
+                                          parts.count > 1 ? parts[1] : 0,
+                                          parts.count > 2 ? parts[2] : 0)
+                    guard OSVersion.current >= floor else { return nil }
+                }
+                guard urlMatchesVariant(entry.ipaURL, variant: variant) else {
+                    return nil
+                }
                 return UpdateInfo(version: manifest.version,
                                   build: manifest.build,
-                                  notes: manifest.notes,
+                                  notes: manifest.notes ?? "",
                                   ipaURL: entry.ipaURL,
                                   releasedAt: manifest.releasedAt,
                                   variant: variant.rawValue)
             }
             // Pre-legacy manifests only carry the current IPA.
-            guard variant == .current, let ipaURL = manifest.ipaURL else {
-                throw URLError(.cannotParseResponse)
+            guard variant == .current, let ipaURL = manifest.ipaURL,
+                  urlMatchesVariant(ipaURL, variant: variant) else {
+                return nil
             }
             return UpdateInfo(version: manifest.version,
                               build: manifest.build,
-                              notes: manifest.notes,
+                              notes: manifest.notes ?? "",
                               ipaURL: ipaURL,
                               releasedAt: manifest.releasedAt,
                               variant: variant.rawValue)
@@ -182,10 +227,12 @@ final class UpdateChecker: ObservableObject {
         let asset = release.assets.first { $0.name == wanted }
             ?? release.assets.first {
                 $0.name.hasSuffix(".ipa")
+                    && $0.name.contains(version)
                     && ($0.name.contains("-legacy") == (variant == .legacy))
             }
-        guard let ipa = asset else {
-            throw URLError(.cannotParseResponse)
+        guard let ipa = asset,
+              urlMatchesVariant(ipa.browser_download_url, variant: variant) else {
+            return nil
         }
         return UpdateInfo(version: version, build: nil,
                           notes: release.body ?? "",
@@ -205,8 +252,11 @@ final class UpdateChecker: ObservableObject {
     private func notifyIfNeeded(_ info: UpdateInfo) {
         guard notificationsEnabled else { return }
         let key = "poth0le.updateNotifiedVersion"
-        guard UserDefaults.standard.string(forKey: key) != info.version else { return }
-        UserDefaults.standard.set(info.version, forKey: key)
+        // Once per version and build, so a same-version
+        // re-release with a higher build still notifies.
+        let notifiedID = info.build.map { "\(info.version) (\($0))" } ?? info.version
+        guard UserDefaults.standard.string(forKey: key) != notifiedID else { return }
+        UserDefaults.standard.set(notifiedID, forKey: key)
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
             guard granted else { return }
@@ -226,11 +276,19 @@ final class UpdateChecker: ObservableObject {
     /// not let an app install an IPA by itself.
     func download() async {
         guard let info = available, let url = URL(string: info.ipaURL),
+              info.variant == AppVariant.thisBuild.rawValue,
+              Self.urlMatchesVariant(info.ipaURL, variant: .thisBuild),
               downloadProgress == nil else { return }
         downloadProgress = 0
         downloadedFile = nil
         do {
             let (bytes, response) = try await URLSession.shared.bytes(from: url)
+            // Never save an error page as an IPA: if the file
+            // is not published yet, say so instead.
+            guard let http = response as? HTTPURLResponse,
+                  http.statusCode == 200 else {
+                throw URLError(.badServerResponse)
+            }
             let total = Double(response.expectedContentLength)
             var data = Data()
             data.reserveCapacity(total > 0 ? Int(total) : 8_000_000)
@@ -242,6 +300,7 @@ final class UpdateChecker: ObservableObject {
                     downloadProgress = min(1, Double(received) / total)
                 }
             }
+            guard !data.isEmpty else { throw URLError(.zeroByteResource) }
             let name = url.lastPathComponent.isEmpty
                 ? AppVariant.thisBuild.ipaFileName(version: info.version)
                 : url.lastPathComponent
@@ -415,7 +474,10 @@ struct SoftwareUpdateView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("ソフトウェアアップデート"))
         .navigationBarTitleDisplayMode(.inline)
-        .task { await checker.checkOnLaunch() }
+        // Opening this screen always checks, like Settings:
+        // the six-hour throttle only applies to launch checks,
+        // so a version published minutes ago is found here.
+        .task { await checker.check() }
         .refreshable { await checker.check() }
     }
 }

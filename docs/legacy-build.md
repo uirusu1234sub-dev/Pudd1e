@@ -61,17 +61,47 @@ instead of silently substituting another route.
 next to the legacy top-level `ipaURL` (current build, for old
 app versions). Each build only downloads its own variant;
 manifests without `variants` are accepted only by the current
-build. GitHub Releases assets are matched by exact file name
-(`Pudd1e-<version>.ipa` vs `Pudd1e-<version>-legacy.ipa`).
-Cached updates record their variant and are dropped if it
-does not match the running build.
+build. A manifest with no usable IPA for the running build
+(other variant only, swapped file name, minimum OS above the
+device) reads as "no update here", never as an error and
+never as the other IPA. GitHub Releases assets are matched
+by exact file name (`Pudd1e-<version>.ipa` vs
+`Pudd1e-<version>-legacy.ipa`). Cached updates record their
+variant; a mismatch is dropped and rechecked immediately
+instead of waiting out the launch throttle. Opening the
+Software Update screen always checks; only launch checks are
+throttled to once per six hours. A found update shows the
+Info tab badge, the Home notice and one local notification
+per version and build. Downloads refuse non-200 responses,
+so an unpublished file is never saved as an IPA.
 
-## Release checklist (next update)
+## Release checklist (next update: 2.13.0, 2027-01-01)
 
-1. Build both targets (workflow does this and verifies Bundle
-   IDs and MinimumOSVersion 26.0 / 16.0).
-2. Publish both IPAs in Pudd1e-releases, latest version only.
-3. Update `update.json` with both variant URLs.
-4. Verify on device: legacy launch, tab order, settings
-   button placement, greyed items, route switching, update
-   download picking the legacy IPA.
+Template: `update.example.json` in the source repository is
+already the 2.13.0 manifest to publish (version, build,
+notes, both variant URLs, releasedAt). Publish in this
+order so no installed app can detect a version whose IPA is
+not downloadable yet:
+
+1. Push the source, then build both targets (workflow does
+   this and verifies Bundle IDs and MinimumOSVersion 26.0 /
+   16.0). Rebuild rather than reusing earlier confirmation
+   IPAs if the code changed after they were built. Confirm
+   both IPAs are the same version and build.
+2. Publish both IPAs in Pudd1e-releases, latest version only:
+   `Pudd1e-2.13.0.ipa` and `Pudd1e-2.13.0-legacy.ipa`, plus
+   the matching GitHub Release with both assets. Delete the
+   previous version's IPAs, Release and tag.
+3. Open both raw IPA URLs from `update.example.json` and
+   confirm they answer 200 with the expected file sizes.
+4. Only then copy `update.example.json` to `update.json` in
+   Pudd1e-releases. Keep the top-level `ipaURL` pointing at
+   the current IPA (installed 2.12.0 and older read only
+   that), keep both `variants` entries, and set
+   `releasedAt` to the actual publish date if it moved.
+5. Fetch the published `update.json` without authentication
+   and confirm version/build and both URLs.
+6. Verify on device: from 2.12.0, Software Update detects
+   2.13.0 and downloads the current IPA; legacy launch, tab
+   order, settings button placement, greyed items, route
+   switching, update download picking the legacy IPA.
