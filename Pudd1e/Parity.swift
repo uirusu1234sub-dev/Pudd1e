@@ -310,7 +310,6 @@ struct DaemonPlanView: View {
         ("com.apple.passbook", "PassBook / Wallet", L("Wallet関連。止めるとApple Payに影響することがあります。"), true),
         ("com.apple.atwakeup", "ATWAKEUP", L("定期的な起動処理。"), true),
         ("com.apple.vpn", "VPN", L("VPN関連の常駐処理。"), true),
-        ("thermalmonitord", "thermalmonitord", L("発熱監視と保護。止める手段はPC経由のGoldenNugget等に限られ、このアプリでは止められません。過熱保護を切ると端末を傷めるおそれがあります。"), false),
     ]
     @State private var selected: Set<String> = []
     @State private var exportURL: URL?
@@ -329,22 +328,20 @@ struct DaemonPlanView: View {
                             Text(daemon.2)
                                 .font(.footnote).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text(daemon.3 ? L("他ツールで無効化可") : L("無効化不可"))
+                            Text(L("他ツールで無効化可"))
                                 .font(.footnote)
-                                .foregroundStyle(daemon.3 ? Color.secondary : Color.red)
+                                .foregroundStyle(Color.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .layoutPriority(1)
-                        if daemon.3 {
-                            Toggle(daemon.1, isOn: Binding(
-                                get: { selected.contains(daemon.0) },
-                                set: { on in
-                                    if on { selected.insert(daemon.0) }
-                                    else { selected.remove(daemon.0) }
-                                }))
-                                .labelsHidden().fixedSize()
-                                .accessibilityLabel(daemon.1)
-                        }
+                        Toggle(daemon.1, isOn: Binding(
+                            get: { selected.contains(daemon.0) },
+                            set: { on in
+                                if on { selected.insert(daemon.0) }
+                                else { selected.remove(daemon.0) }
+                            }))
+                            .labelsHidden().fixedSize()
+                            .accessibilityLabel(daemon.1)
                     }
                 }
             } header: {
