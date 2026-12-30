@@ -286,7 +286,14 @@ struct ContentView: View {
                 Label(L("ホーム"), systemImage: "house.fill")
             }
             Tab(value: 1) {
-                NavigationStack { PresetsView() }
+                NavigationStack(path: $router.presetsPath) {
+                    PresetsView()
+                        .navigationDestination(for: PresetRoute.self) { route in
+                            switch route {
+                            case .keys: FieldsView()
+                            }
+                        }
+                }
             } label: {
                 Label(L("プリセット"), systemImage: "slider.horizontal.3")
             }
@@ -323,11 +330,11 @@ struct ApplyBar: View {
     @EnvironmentObject var store: Store
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     @State private var confirming = false
-    @State private var showingDiff = false
+    @State private var showingChanges = false
     private var inline: Bool { placement == .inline }
     var body: some View {
         HStack(spacing: DS.rowSpacing) {
-            Button { showingDiff = true } label: {
+            Button { showingChanges = true } label: {
                 HStack(spacing: 4) {
                     Text(inline ? L("\(store.staged.count) 件") : L("変更 \(store.staged.count) 件"))
                         .font(.subheadline.weight(.semibold))
@@ -360,12 +367,12 @@ struct ApplyBar: View {
             .disabled(store.busy || !store.loaded)
         }
         .padding(.horizontal, 6)
-        .sheet(isPresented: $showingDiff) {
+        .sheet(isPresented: $showingChanges) {
             NavigationStack {
-                DiffView()
+                StagedChangesView()
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button(L("閉じる")) { showingDiff = false }
+                            Button(L("閉じる")) { showingChanges = false }
                         }
                     }
             }
@@ -511,15 +518,8 @@ struct HomeView: View {
                 SettingsActionRow(title: L("最新のバックアップから復元"),
                                   symbol: "clock.arrow.circlepath", color: .green,
                                   role: .destructive) { confirmingRestore = true }
-                    .disabled(store.backups.isEmpty)
+                    .disabled(!store.backups.contains { $0.kind == .mobileGestalt })
                 RespringActionRow()
-                if !store.staged.isEmpty {
-                    NavigationLink(destination: DiffView()) {
-                        RowLabel(title: L("変更の差分"),
-                                 detail: L("\(store.staged.count) 件を予約中"),
-                                 symbol: "arrow.left.arrow.right", color: .teal)
-                    }
-                }
             } header: {
                 Text(L("状態"))
             }
@@ -562,7 +562,26 @@ struct PresetsView: View {
              || $0.detail.localizedCaseInsensitiveContains(query))
         }
     }
-    private var anyShown: Bool { Presets.categories.contains { !shown($0).isEmpty } }
+    private var anyShown: Bool {
+        Presets.categories.contains { !shown($0).isEmpty } || islandShown
+    }
+
+    /// The always-render Dynamic Island setting lives with the
+    /// Dynamic Island presets, in the display section.
+    private var islandShown: Bool {
+        query.isEmpty
+            || L("Dynamic Islandを常に描画").localizedCaseInsensitiveContains(query)
+            || L("何も表示されていないときもDynamic Islandを描画").localizedCaseInsensitiveContains(query)
+    }
+
+    private var islandRow: some View {
+        NavigationLink(destination: IslandView()) {
+            RowLabel(title: L("Dynamic Islandを常に描画"),
+                     detail: L("何も表示されていないときもDynamic Islandを描画"),
+                     symbol: "capsule.fill", color: .cyan)
+        }
+        .accessibilityHint(L("何も表示されていないときもDynamic Islandを描画"))
+    }
 
     private func choiceGroups(in category: String) -> [String] {
         var seen: [String] = []
@@ -616,10 +635,18 @@ struct PresetsView: View {
                 }
             }
             ForEach(Presets.categories.filter { $0 != L("パック") }, id: \.self) { category in
-                if !shown(category).isEmpty {
+                if !shown(category).isEmpty
+                    || (category == L("ディスプレイ") && islandShown) {
                     Section(category) {
                         ForEach(shown(category).filter { $0.group == nil }) { preset in
                             PresetRow(preset: preset)
+                            if preset.id == "dynamicIsland" && islandShown {
+                                islandRow
+                            }
+                        }
+                        if category == L("ディスプレイ") && islandShown
+                            && !shown(category).contains(where: { $0.id == "dynamicIsland" }) {
+                            islandRow
                         }
                         ForEach(choiceGroups(in: category), id: \.self) { group in
                             choiceRow(group: group, category: category)
@@ -628,10 +655,10 @@ struct PresetsView: View {
                 }
             }
             Section {
-                NavigationLink(destination: IndividualSettingsView()) {
-                    RowLabel(title: L("個別設定"),
-                             detail: L("Gestaltの全項目を1つずつ切り替えます"),
-                             symbol: "list.bullet.rectangle.fill", color: .indigo)
+                NavigationLink(value: PresetRoute.keys) {
+                    RowLabel(title: L("キー編集"),
+                             detail: L("全キーの編集"),
+                             symbol: "key.fill", color: .yellow)
                 }
             }
         }
@@ -642,8 +669,11 @@ struct PresetsView: View {
         .searchable(text: $router.presetQuery, prompt: L("プリセットを検索"))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(L("すべて解除"), role: .destructive) { confirmingClear = true }
-                    .disabled(!store.loaded)
+                HStack(spacing: 12) {
+                    RespringToolbarButton()
+                    Button(L("すべて解除"), role: .destructive) { confirmingClear = true }
+                        .disabled(!store.loaded)
+                }
             }
         }
         .confirmationDialog(L("全てのプリセットを外しますか？"),
@@ -701,7 +731,7 @@ struct PresetRow: View {
 
 // MARK: - Individual settings
 
-/// Every Gestalt item below the presets. Only boolean values
+/// Every Gestalt item, from Tools > Management. Only boolean values
 /// get a toggle; strings and numbers are edited by typing, with
 /// the current value shown first. Each row reflects the value
 /// read from the current Gestalt when the screen opens.
@@ -785,10 +815,16 @@ struct IndividualSettingsView: View {
                isPresented: Binding(get: { editingKey != nil },
                                     set: { if !$0 { editingKey = nil } })) {
             TextField(L("値を入力"), text: $editText)
-                .keyboardType(editingKey.map { store.valueKind(for: $0) } == .number
-                              ? .numbersAndPunctuation : .default)
+                .keyboardType(editingIsNumber ? .numberPad : .default)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+                .onChange(of: editText) { newValue in
+                    // Numeric items accept digits only: strip
+                    // anything else, including pasted text.
+                    guard editingIsNumber else { return }
+                    let digits = Self.digitsOnly(newValue)
+                    if digits != newValue { editText = digits }
+                }
             Button(L("保存")) {
                 if let key = editingKey,
                    store.stageEditedValue(key: key, text: editText) {
@@ -805,12 +841,25 @@ struct IndividualSettingsView: View {
         }
     }
 
+    private var editingIsNumber: Bool {
+        editingKey.map { store.valueKind(for: $0) } == .number
+    }
+
+    /// Keeps only ASCII digits, so a numeric field can never
+    /// hold letters, signs, or punctuation.
+    static func digitsOnly(_ text: String) -> String {
+        String(text.filter { $0.isASCII && $0.isNumber })
+    }
+
     private func beginEditing(_ key: String) {
         editError = false
         if let value = store.effectiveValue(for: key) {
             editText = (value as? String) ?? Store.describe(value)
         } else {
             editText = ""
+        }
+        if store.valueKind(for: key) == .number {
+            editText = Self.digitsOnly(editText)
         }
         editingKey = key
     }
@@ -886,6 +935,8 @@ struct FieldsView: View {
     private var query: String { router.fieldQuery }
     @State private var editingKey: String?
     @State private var editText = ""
+    @State private var editKind: Store.ValueKind = .string
+    @State private var editBool = false
     @State private var adding = false
     @State private var newKey = ""
     @State private var newValue = ""
@@ -933,8 +984,7 @@ struct FieldsView: View {
                 ForEach(keys, id: \.self) { key in
                     HStack(spacing: 8) {
                         Button {
-                            editingKey = key
-                            editText = Store.describe(store.extra[key])
+                            beginEditing(key)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 if let known = KnownKeys.names[key] {
@@ -1045,15 +1095,56 @@ struct FieldsView: View {
                     if let known = KnownKeys.names[key] {
                         LabeledContent(L("名前"), value: known)
                     }
-                    LabeledContent(L("現在の値"), value: Store.describe(store.extra[key]))
+                    LabeledContent(L("現在の値"), value: Store.describeWithKind(store.extra[key]))
                 } footer: {
                     if Store.identityKeys.contains(key) {
                         Text(L("端末を識別するキーです。変えると不具合の原因になります。"))
                     }
                 }
-                Section(L("新しい値")) {
-                    TextField(L("新しい値"), text: $editText).autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
+                Section(L("値の種類")) {
+                    Picker(L("値の種類"),
+                           selection: Binding(get: { editKind },
+                                              set: { convertKind(to: $0) })) {
+                        Text(Store.ValueKind.string.label).tag(Store.ValueKind.string)
+                        Text(Store.ValueKind.number.label).tag(Store.ValueKind.number)
+                        Text(Store.ValueKind.boolean.label).tag(Store.ValueKind.boolean)
+                        if Store.valueKind(of: store.extra[key]) == .other {
+                            Text(Store.ValueKind.other.label).tag(Store.ValueKind.other)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .accessibilityLabel(L("値の種類"))
+                }
+                Section {
+                    switch editKind {
+                    case .boolean:
+                        Toggle(L("新しい値"), isOn: $editBool)
+                    case .number:
+                        TextField(L("新しい値"), text: $editText)
+                            .keyboardType(.numberPad)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .onChange(of: editText) { newValue in
+                                // Numeric values accept digits only:
+                                // strip anything else, including
+                                // pasted text.
+                                let digits = IndividualSettingsView.digitsOnly(newValue)
+                                if digits != newValue { editText = digits }
+                            }
+                    case .string:
+                        TextField(L("新しい値"), text: $editText).autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                    case .other:
+                        LabeledContent(L("新しい値"),
+                                       value: Store.describeWithKind(store.extra[key]))
+                    }
+                } header: {
+                    Text(L("新しい値"))
+                } footer: {
+                    if editKind == .other {
+                        Text(L("この種類の値はそのまま保持されます。文字列・数値・ブール値に変更できます。"))
+                    }
                 }
                 Section {
                     Button(L("削除を予約"), role: .destructive) { confirmingDelete = true }
@@ -1067,11 +1158,12 @@ struct FieldsView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("予約する")) {
-                        store.stage(key: key, value: .set(parse(editText)))
+                        if let value = editedValue(key) {
+                            store.stage(key: key, value: .set(value))
+                        }
                         editingKey = nil
                     }
-                    .disabled(editText.trimmingCharacters(in: .whitespaces).isEmpty
-                              || editText == Store.describe(store.extra[key]))
+                    .disabled(!canReserve(key))
                 }
             }
             .confirmationDialog(L("このキーの削除を予約しますか？"),
@@ -1086,9 +1178,95 @@ struct FieldsView: View {
         .presentationDragIndicator(.visible)
     }
 
+    /// Opens the editor on the value currently in effect (the
+    /// staged value when one is reserved), keeping its kind.
+    private func beginEditing(_ key: String) {
+        let base = store.effectiveValue(for: key) ?? store.extra[key]
+        editKind = Store.valueKind(of: base)
+        switch editKind {
+        case .boolean:
+            editBool = (base as? NSNumber)?.boolValue ?? false
+            editText = editBool ? "true" : "false"
+        case .number:
+            editText = IndividualSettingsView.digitsOnly(Store.describe(base))
+            editBool = editText != "0" && !editText.isEmpty
+        case .string:
+            editText = (base as? String) ?? Store.describe(base)
+            editBool = Self.truthy(editText)
+        case .other:
+            editText = ""
+            editBool = true
+        }
+        editingKey = key
+    }
+
+    /// Changes the kind being edited, carrying the current
+    /// value over as far as it can be represented.
+    private func convertKind(to newKind: Store.ValueKind) {
+        guard newKind != editKind else { return }
+        switch (editKind, newKind) {
+        case (.boolean, .string):
+            editText = editBool ? "true" : "false"
+        case (.boolean, .number):
+            editText = editBool ? "1" : "0"
+        case (.string, .boolean), (.number, .boolean):
+            editBool = Self.truthy(editText)
+        case (.string, .number):
+            editText = IndividualSettingsView.digitsOnly(editText)
+        case (.other, .string), (.other, .number):
+            editText = ""
+        case (.other, .boolean):
+            editBool = true
+        default:
+            break   // number to string keeps the digits;
+                    // back to other keeps the original value
+        }
+        editKind = newKind
+    }
+
+    private static func truthy(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if t.isEmpty || t == "false" || t == "0" { return false }
+        if let number = Int64(t) { return number != 0 }
+        return true
+    }
+
+    /// The value as edited, in the selected kind. Nil when the
+    /// input is not usable yet (empty, or a number too large).
+    private func editedValue(_ key: String) -> Any? {
+        switch editKind {
+        case .boolean:
+            return NSNumber(value: editBool)
+        case .number:
+            guard !editText.isEmpty,
+                  editText.allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let number = Int64(editText) else { return nil }
+            return NSNumber(value: number)
+        case .string:
+            let trimmed = editText.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        case .other:
+            return store.extra[key]
+        }
+    }
+
+    /// Reserving is possible when the edited value differs —
+    /// in value or in kind — from what is already in effect.
+    private func canReserve(_ key: String) -> Bool {
+        guard let value = editedValue(key) else { return false }
+        switch store.staged[key] {
+        case .set(let staged):
+            return !Store.sameValueAndKind(value, staged)
+        case .remove:
+            return true
+        case nil:
+            return !Store.sameValueAndKind(value, store.extra[key])
+        }
+    }
+
     private func stagedDescription(_ key: String) -> String {
         switch store.staged[key] {
-        case .set(let value): return L("予約中 → ") + Store.describe(value)
+        case .set(let value): return L("予約中 → ") + Store.describeWithKind(value)
         case .remove: return L("予約中 → 削除")
         case nil: return Store.describe(store.extra[key])
         }
@@ -1196,7 +1374,7 @@ struct AboutView: View {
             Section {
                 VStack(alignment: .leading, spacing: DS.textSpacing) {
                     Text(L("ご利用いただける機能"))
-                    Text(L("プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、リスプリング、ファイルの閲覧、キャッシュの削除、バッテリーと温度の確認、画面更新の測定などをご利用いただけます。すべてiPhone上で完結します。"))
+                    Text(L("プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、リスプリング、ファイルの閲覧、キャッシュの削除などをご利用いただけます。すべてiPhone上で完結します。"))
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Pudd1e — tools hub: profiles, history, backups, device, battery,
+// Pudd1e — tools hub: profiles, history, backups, device,
 // daemons catalog, diagnostics. Settings-style grouped lists on the
 // system background; Liquid Glass comes from the system bars and the
 // in-list buttons use bordered styles.
@@ -26,24 +26,19 @@ struct ToolsView: View {
     private let items: [Item] = [
         Item(route: .presetCode, section: L("管理"), title: L("設定コード"), symbol: "circle.dotted", color: .teal, detail: L("設定をコードで共有・復元")),
         Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue, detail: L("匿名で送信できます")),
-        Item(route: .keys, section: L("管理"), title: L("キー編集"), symbol: "key.fill", color: .yellow, detail: L("全キーの編集")),
+        Item(route: .individualSettings, section: L("管理"), title: L("個別設定"), symbol: "list.bullet.rectangle.fill", color: .indigo, detail: L("Gestaltの全項目を1つずつ切り替えます")),
         Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue, detail: L("読み取り専用")),
         Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
         Item(route: .profiles, section: L("管理"), title: L("プロファイル"), symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: L("保存と共有")),
         Item(route: .history, section: L("管理"), title: L("変更履歴"), symbol: "list.bullet.clipboard.fill", color: .orange, detail: L("適用と復元の記録")),
-        Item(route: .diff, section: L("管理"), title: L("変更の差分"), symbol: "arrow.left.arrow.right", color: .teal, detail: L("適用前の確認")),
-        Item(route: .battery, section: L("端末"), title: L("バッテリーと温度"), symbol: "battery.75percent", color: .green, detail: L("残量と温度")),
-        Item(route: .fps, section: L("端末"), title: L("画面更新の測定"), symbol: "gauge.with.dots.needle.67percent", color: .blue, detail: L("描画フレームレートの実測")),
         Item(route: .wallpaper, section: L("作成"), title: L("壁紙とPosterBoard"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認、作成、保管、引き渡し")),
         Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断")),
         Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー")),
         Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
         Item(route: .daemonPlan, section: L("管理"), title: L("デーモン無効化"), symbol: "gearshape.2.fill", color: .gray, detail: L("選択を書き出し")),
-        Item(route: .refresh, section: L("端末"), title: L("リフレッシュレート"), symbol: "gauge.with.dots.needle.33percent", color: .teal, detail: L("画面の上限と描画制限")),
-        Item(route: .island, section: L("端末"), title: L("Dynamic Islandを常に描画"), symbol: "capsule.fill", color: .cyan, detail: L("何も出ていないときも島を描画")),
         Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名")),
     ]
-    private let sections = [L("閲覧"), L("管理"), L("端末"), L("作成"), L("その他")]
+    private let sections = [L("閲覧"), L("管理"), L("作成"), L("その他")]
     private func shown(_ section: String) -> [Item] {
         items.filter {
             $0.section == section &&
@@ -91,23 +86,18 @@ struct ToolsView: View {
                 switch route {
                 case .presetCode: PresetCodeView()
                 case .feedback: FeedbackView()
-                case .keys: FieldsView()
+                case .individualSettings: IndividualSettingsView()
                 case .files: FileBrowserView()
                 case .apps: AppsView()
                 case .profiles: ProfilesView()
                 case .backups: BackupsView(showsSettingsButton: false)
                 case .history: HistoryView()
-                case .diff: DiffView()
-                case .battery: BatteryView()
-                case .fps: FPSView()
                 case .wallpaper: WallpaperHubView()
                 case .diagnostics: DiagnosticsView()
                 case .appearance: AppearanceView()
                 case .log: LogView()
                 case .daemonPlan: DaemonPlanView()
-                case .refresh: RefreshRateView()
                 case .spoof: SpoofView()
-                case .island: IslandView()
                 }
             }
         }
@@ -235,25 +225,34 @@ struct BackupsView: View {
                     Label(L("一覧を更新"), systemImage: "arrow.clockwise")
                 }
             } footer: {
-                Text(L("変更を適用する際にも、適用前の状態が自動で保存されます。バックアップには端末の識別子が含まれるため、外部に共有しないでください。書き出す場合は、ご自身の保管用として「ファイル」などに保存してください。"))
+                Text(L("設定を変更する際には、変更前の状態が自動で保存されます。バックアップには端末の識別子が含まれるため、外部に共有しないでください。書き出す場合は、ご自身の保管用として「ファイル」などに保存してください。"))
+            }
+            Section {
+                NavigationLink(destination: PresetCodeView()) {
+                    RowLabel(title: L("設定コード"),
+                             detail: L("設定をコードで共有・復元"),
+                             symbol: "circle.dotted", color: .teal)
+                }
             }
             Section {
                 if store.backups.isEmpty {
                     ContentUnavailableView(L("バックアップはありません"),
                                            systemImage: "clock.arrow.circlepath",
-                                           description: Text(L("「今すぐバックアップを作成」をタップすると、現在のMobileGestaltが保存されます。変更を適用する際にも、適用前の状態が自動で保存されます。")))
+                                           description: Text(L("「今すぐバックアップを作成」をタップすると、現在のMobileGestaltが保存されます。設定を変更する際にも、変更前の状態が自動で保存されます。")))
                         .listRowBackground(Color.clear)
                 }
                 ForEach(store.backups) { backup in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(backup.date.formatted(date: .abbreviated, time: .shortened))
+                        Text(backup.kind.label)
+                            .font(.footnote).foregroundStyle(.secondary)
                         Text(ByteCountFormatter.string(fromByteCount: backup.size, countStyle: .file))
                             .font(.footnote).foregroundStyle(.secondary)
                         HStack(spacing: DS.rowSpacing) {
                             Button(L("この状態に復元")) { restoring = backup }
                                 .primaryAction()
                                 .disabled(store.busy)
-                            ShareLink(item: store.backupURL(named: backup.name)) {
+                            ShareLink(item: store.backupURL(for: backup)) {
                                 Label(L("書き出す"), systemImage: "square.and.arrow.up")
                             }
                             .secondaryAction()
@@ -279,19 +278,19 @@ struct BackupsView: View {
                                                  set: { if !$0 { restoring = nil } }),
                             titleVisibility: .visible) {
             Button(L("復元"), role: .destructive) {
-                if let restoring { store.restoreBackup(named: restoring.name) }
+                if let restoring { store.restoreBackup(restoring) }
                 restoring = nil
             }
             Button(L("キャンセル"), role: .cancel) { restoring = nil }
         } message: {
-            Text(L("現在の状態は上書きされます。復元後はリスプリングしてください。反映されない場合は端末を再起動してください。"))
+            Text(L("復元する前の状態も自動で保存されます。復元後はリスプリングしてください。反映されない場合は端末を再起動してください。"))
         }
         .confirmationDialog(L("バックアップを削除しますか？"),
                             isPresented: Binding(get: { deleting != nil },
                                                  set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible) {
             Button(L("削除"), role: .destructive) {
-                if let deleting { store.deleteBackup(named: deleting.name) }
+                if let deleting { store.deleteBackup(deleting) }
                 deleting = nil
             }
             Button(L("キャンセル"), role: .cancel) { deleting = nil }
@@ -338,7 +337,7 @@ struct HistoryView: View {
     }
 }
 
-// MARK: - Device / Battery
+// MARK: - Device
 
 struct DeviceInfoView: View {
     @EnvironmentObject var store: Store
@@ -411,114 +410,6 @@ struct DeviceInfoView: View {
     static func duration(_ seconds: TimeInterval) -> String {
         let h = Int(seconds) / 3600, m = (Int(seconds) % 3600) / 60
         return L("\(h)時間\(m)分")
-    }
-}
-
-struct BatteryView: View {
-    @State private var level: Float = -1
-    @State private var state: UIDevice.BatteryState = .unknown
-    @State private var thermal: ProcessInfo.ThermalState = .nominal
-    @State private var lowPower = false
-    @State private var samples: [(Date, Float)] = []
-    private let timer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
-
-    var body: some View {
-        List {
-            Section {
-                VStack(spacing: 6) {
-                    Image(systemName: batterySymbol)
-                        .font(.system(size: 44))
-                        .foregroundStyle(level < 0.2 && state != .charging ? Color.red : Color.green)
-                    Text(level >= 0 ? "\(Int(level * 100))%" : "—")
-                        .font(.system(size: 44, weight: .bold, design: .rounded))
-                    Text(stateText).foregroundStyle(.secondary)
-                        .accessibilityLabel(level >= 0 ? L("電池残量 \(Int(level * 100))パーセント、\(stateText)") : stateText)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .listRowBackground(Color.clear)
-            }
-
-            Section {
-                LabeledContent(L("発熱状態"), value: thermalText)
-                LabeledContent(L("省電力モード"), value: lowPower ? L("オン") : L("オフ"))
-                LabeledContent(L("画面の最大Hz"), value: "\(UIScreen.main.maximumFramesPerSecond)Hz")
-            } footer: {
-                Text(L("最大容量は取得できません。"))
-            }
-
-            if samples.count > 1 {
-                Section(L("この画面での推移")) {
-                    GeometryReader { geo in
-                        HStack(alignment: .bottom, spacing: 3) {
-                            ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(Color.accentColor.opacity(0.85))
-                                    .frame(width: max(2, (geo.size.width - CGFloat(samples.count - 1) * 3) / CGFloat(max(samples.count, 1))),
-                                           height: max(4, CGFloat(sample.1) * 80))
-                            }
-                        }
-                        .frame(width: geo.size.width, height: 84, alignment: .bottomLeading)
-                    }
-                    .frame(height: 84)
-                    .accessibilityLabel(L("電池残量の推移"))
-                    HStack {
-                        Text(L("古い")).font(.caption2).foregroundStyle(.secondary)
-                        Spacer()
-                        Text("100%").font(.caption2).foregroundStyle(.secondary)
-                        Spacer()
-                        Text(L("新しい")).font(.caption2).foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 6)
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(L("バッテリーと温度"))
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { UIDevice.current.isBatteryMonitoringEnabled = true; refresh() }
-        .onReceive(timer) { _ in refresh() }
-    }
-
-    private func refresh() {
-        level = UIDevice.current.batteryLevel
-        state = UIDevice.current.batteryState
-        thermal = ProcessInfo.processInfo.thermalState
-        lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        // Only record real changes; appending every 5s made a flat,
-        // misleading graph of identical bars.
-        if level >= 0, samples.last?.1 != level {
-            samples.append((Date(), level))
-            if samples.count > 48 { samples.removeFirst(samples.count - 48) }
-        }
-    }
-
-    private var batterySymbol: String {
-        if state == .charging || state == .full { return "battery.100percent.bolt" }
-        switch level {
-        case ..<0.15: return "battery.0percent"
-        case ..<0.4: return "battery.25percent"
-        case ..<0.65: return "battery.50percent"
-        case ..<0.9: return "battery.75percent"
-        default: return "battery.100percent"
-        }
-    }
-    private var stateText: String {
-        switch state {
-        case .charging: return L("充電中")
-        case .full: return L("満充電")
-        case .unplugged: return L("バッテリー駆動")
-        default: return L("状態不明")
-        }
-    }
-    private var thermalText: String {
-        switch thermal {
-        case .nominal: return L("通常")
-        case .fair: return L("少し熱い")
-        case .serious: return L("熱い（性能制限あり）")
-        case .critical: return L("かなり熱い（強い性能制限）")
-        @unknown default: return L("不明")
-        }
     }
 }
 
@@ -712,12 +603,14 @@ struct FeedbackView: View {
 }
 
 /// Share/restore the whole preset setup as one short code, or as a
-/// photo of blue particles: the arrangement of the particles itself
-/// carries the settings (no QR code), like Apple's Quick Start
-/// pattern. The photo can be saved to Photos or as a file, loaded
-/// back from either, or captured with the camera.
+/// photo of blue particles: the arrangement and the size of the
+/// particles themselves carry the settings (no QR code), like
+/// Apple's Quick Start pattern. The photo can be saved to Photos
+/// or as a file, loaded back from either, or captured with the
+/// camera.
 struct PresetCodeView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var colorScheme
     @State private var importText = ""
     @State private var resultText = ""
     @State private var photoItem: PhotosPickerItem?
@@ -744,7 +637,8 @@ struct PresetCodeView: View {
             .filter { store.isPresetOn($0.element) }.map { $0.offset })
         return ParticleCode.render(onIndices: on,
                                    count: Presets.all.count,
-                                   listHash: ParticleCode.listHash(Presets.all.map(\.id)))
+                                   listHash: ParticleCode.listHash(Presets.all.map(\.id)),
+                                   dark: colorScheme == .dark)
     }
 
     var body: some View {
@@ -928,19 +822,35 @@ struct PresetCodeView: View {
 
 /// The blue particle code.
 ///
-/// The settings live in the arrangement of the blue particles
-/// themselves, in the spirit of Apple's Quick Start pattern: there
-/// is no QR code. Particles sit on spiral rings; a large saturated
-/// particle means 1 and no particle means 0. The innermost and
-/// outermost rings are a known sync pattern used to find the disc
-/// (centre, size, rotation, squash and perspective) in a photo, so
-/// the pattern can also be captured with the camera. The payload
-/// (magic, version, preset count, a hash of the preset list, the
-/// on/off bitmask and a CRC) is repeated three times, interleaved
-/// across the rings, and decoded by soft majority vote; the CRC
-/// must match before anything is restored.
+/// The settings live in the arrangement and the size of the blue
+/// particles themselves, in the spirit of Apple's Quick Start
+/// pattern: there is no QR code. Particles are shaded spheres on
+/// spiral rings; each data cell carries two bits in its size —
+/// no particle, a small sphere, a medium sphere or a large sphere
+/// (Gray-coded, so a size read one step off flips only one bit).
+/// The innermost and outermost rings are a known sync pattern of
+/// large spheres used to find the disc (centre, size, rotation,
+/// squash and perspective) in a photo, so the pattern can also be
+/// captured with the camera. The payload (magic, version, preset
+/// count, a hash of the preset list, the on/off bitmask and a
+/// CRC) is repeated across the rings, interleaved, and decoded by
+/// soft majority vote over the measured sphere sizes; if the CRC
+/// does not match, the least certain bits are flipped in turn and
+/// rechecked. The CRC must match before anything is restored.
+/// Photos saved by the earlier flat-particle format (presence
+/// only, version 1) are still read as a fallback.
 enum ParticleCode {
     static let dataRadii: [Double] = [0.36, 0.44, 0.52, 0.60, 0.68, 0.76, 0.84]
+    /// Sphere radius per size level: absent, small, medium, large.
+    static let levelRadii: [Double] = [0, 0.014, 0.023, 0.033]
+    /// Radii at which a cell is sampled to measure its sphere:
+    /// inside the small sphere, between small and medium, and
+    /// between medium and large.
+    static let bandRadii: [Double] = [0.007, 0.0185, 0.028]
+    /// Expected summed band score per size level, calibrated
+    /// against the sphere shading (the outer bands of a sphere
+    /// are darker, so the sums fall short of the level number).
+    static let levelCentres: [Double] = [0, 1.0, 1.75, 2.6]
     static var dataSectors: [Int] {
         dataRadii.map { Int((2 * Double.pi * $0 / 0.08).rounded()) }
     }
@@ -994,13 +904,13 @@ enum ParticleCode {
     }
 
     private static func frameBits(onIndices: Set<Int>, count: Int,
-                                  listHash: UInt8) -> [Bool] {
+                                  listHash: UInt8, version: UInt8) -> [Bool] {
         var mask = [UInt8](repeating: 0, count: (count + 7) / 8)
         for index in onIndices where index >= 0 && index < count {
             mask[index / 8] |= UInt8(1 << (index % 8))
         }
-        var body: [UInt8] = [0x50, 0x44, 1, UInt8(truncatingIfNeeded: count),
-                             listHash]
+        var body: [UInt8] = [0x50, 0x44, version,
+                             UInt8(truncatingIfNeeded: count), listHash]
         body.append(contentsOf: mask)
         let crc = crc16(body)
         let frame = body + [UInt8(crc >> 8), UInt8(crc & 0xFF)]
@@ -1013,19 +923,36 @@ enum ParticleCode {
         return bits
     }
 
-    private static func cellBits(onIndices: Set<Int>, count: Int,
-                                 listHash: UInt8) -> [Bool] {
+    /// Size level (0...3) per data cell. The version 2 frame is
+    /// repeated as many times as fits at two bits per cell,
+    /// interleaved across the rings; the pair of bits in a cell
+    /// is Gray-coded into its size level. Cells past the last
+    /// full repetition carry a fixed filler pattern.
+    private static func cellSymbols(onIndices: Set<Int>, count: Int,
+                                    listHash: UInt8) -> [Int] {
         let frame = frameBits(onIndices: onIndices, count: count,
-                              listHash: listHash)
-        let repetitions = max(1, capacity / frame.count)
-        var cells = [Bool](repeating: false, count: capacity)
+                              listHash: listHash, version: 2)
+        let repetitions = max(1, capacity * 2 / frame.count)
+        var cells = [Int](repeating: 0, count: capacity)
+        var filled = [Bool](repeating: false, count: capacity)
         let order = (0..<capacity).sorted { ($0 * 137) % capacity < ($1 * 137) % capacity }
-        for (position, index) in order.enumerated() {
-            if position < repetitions * frame.count {
-                cells[index] = frame[position % frame.count]
-            } else {
-                cells[index] = hashBit(seed: 77, position)
+        for position in 0..<(repetitions * frame.count) {
+            let index = order[position / 2]
+            if position % 2 == 0 {
+                cells[index] = frame[position % frame.count] ? 2 : 0
+            } else if frame[position % frame.count] {
+                cells[index] += 1
             }
+            filled[index] = true
+        }
+        // The pair above is (high bit, low bit); map it to a size
+        // level through the Gray code 00, 01, 11, 10.
+        for index in 0..<capacity where filled[index] {
+            cells[index] = [0, 1, 3, 2][cells[index]]
+        }
+        for (position, index) in order.enumerated() where !filled[index] {
+            cells[index] = (hashBit(seed: 77, position) ? 2 : 0)
+                + (hashBit(seed: 78, position) ? 1 : 0)
         }
         return cells
     }
@@ -1033,7 +960,7 @@ enum ParticleCode {
     // MARK: Rendering
 
     static func render(onIndices: Set<Int>, count: Int,
-                       listHash: UInt8) -> UIImage? {
+                       listHash: UInt8, dark: Bool = false) -> UIImage? {
         let size: CGFloat = 1600
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -1047,8 +974,19 @@ enum ParticleCode {
             UIColor(red: 0.02, green: 0.22, blue: 0.78, alpha: 1),
             UIColor(red: 0.08, green: 0.39, blue: 0.92, alpha: 1),
         ]
+        // The background follows the system appearance, so the
+        // pattern sits naturally on the grouped list in both
+        // light and dark mode, and a saved photo carries the
+        // appearance it was saved in. The decoder measures how
+        // much bluer than red/green each point is, which a white
+        // or near-black background does not affect, so both
+        // appearances read back the same.
+        let traits = UITraitCollection(
+            userInterfaceStyle: dark ? .dark : .light)
+        let background = UIColor.secondarySystemGroupedBackground
+            .resolvedColor(with: traits)
         return renderer.image { ctx in
-            UIColor.white.setFill()
+            background.setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
             let center = size / 2
             let radius = size * 0.44
@@ -1057,79 +995,138 @@ enum ParticleCode {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 return Double((seed >> 33) % 100000) / 100000
             }
-            func dot(x: Double, y: Double, r: Double,
-                     color: UIColor, alpha: Double) {
-                color.withAlphaComponent(alpha).setFill()
-                ctx.cgContext.fillEllipse(in: CGRect(
-                    x: center + CGFloat(x * Double(radius) - r * Double(radius)),
-                    y: center + CGFloat(y * Double(radius) - r * Double(radius)),
-                    width: CGFloat(2 * r * Double(radius)),
-                    height: CGFloat(2 * r * Double(radius))))
+            func mixed(_ color: UIColor, toward other: UIColor,
+                       _ amount: CGFloat, alpha: Double) -> UIColor {
+                var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+                var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+                color.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+                other.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+                return UIColor(red: r1 + (r2 - r1) * amount,
+                               green: g1 + (g2 - g1) * amount,
+                               blue: b1 + (b2 - b1) * amount,
+                               alpha: CGFloat(alpha))
             }
-            // Pale decorative particles between the data cells, in the
-            // middle and around the outside, so the whole disc reads
-            // as one swirling cloud. They never sit on a data centre.
+            // A shaded sphere, like the Quick Start pattern: a
+            // bright highlight toward the upper left, the base
+            // blue through the middle, and a darker rim. The
+            // highlight is small and off-centre, so measuring the
+            // sphere by sampling rings around its centre still
+            // reads its size.
+            func sphere(x: Double, y: Double, r: Double,
+                        color: UIColor, alpha: Double) {
+                let cx = center + CGFloat(x * Double(radius))
+                let cy = center + CGFloat(y * Double(radius))
+                let rp = CGFloat(r * Double(radius))
+                let rect = CGRect(x: cx - rp, y: cy - rp,
+                                  width: 2 * rp, height: 2 * rp)
+                let cg = ctx.cgContext
+                cg.saveGState()
+                if alpha >= 1 {
+                    cg.setShadow(offset: CGSize(width: 0, height: rp * 0.18),
+                                 blur: rp * 0.35,
+                                 color: UIColor.black
+                                     .withAlphaComponent(dark ? 0.45 : 0.22)
+                                     .cgColor)
+                    color.setFill()
+                    cg.fillEllipse(in: rect)
+                    cg.setShadow(offset: .zero, blur: 0, color: nil)
+                }
+                cg.addEllipse(in: rect)
+                cg.clip()
+                let stops: [(CGFloat, UIColor)] = [
+                    (0, mixed(color, toward: .white, 0.92, alpha: alpha)),
+                    (0.16, mixed(color, toward: .white, 0.55, alpha: alpha)),
+                    (0.36, mixed(color, toward: color, 0, alpha: alpha)),
+                    (0.72, mixed(color, toward: .black, 0.25, alpha: alpha)),
+                    (1, mixed(color, toward: .black, 0.55, alpha: alpha)),
+                ]
+                if let gradient = CGGradient(
+                    colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                    colors: stops.map { $0.1.cgColor } as CFArray,
+                    locations: stops.map { $0.0 }) {
+                    cg.drawRadialGradient(
+                        gradient,
+                        startCenter: CGPoint(x: cx - rp * 0.38,
+                                             y: cy - rp * 0.38),
+                        startRadius: 0,
+                        endCenter: CGPoint(x: cx - rp * 0.38,
+                                           y: cy - rp * 0.38),
+                        endRadius: rp * 1.9,
+                        options: [.drawsAfterEndLocation])
+                }
+                cg.restoreGState()
+                mixed(color, toward: .black, 0.45, alpha: alpha * 0.35)
+                    .setStroke()
+                cg.setLineWidth(max(1, rp * 0.06))
+                cg.strokeEllipse(in: rect.insetBy(dx: rp * 0.03,
+                                                  dy: rp * 0.03))
+            }
+            // Pale decorative spheres between the data cells, in
+            // the middle and around the outside, so the whole
+            // disc reads as one swirling cloud. They never sit
+            // on a data centre.
             for (ring, ringRadius) in dataRadii.enumerated() {
                 let sectors = dataSectors[ring]
                 for sector in 0..<sectors {
                     let angle = 2 * Double.pi * Double(sector) / Double(sectors)
                         + twist(ringRadius) + 0.03
                     let rr = ringRadius - 0.04
-                    dot(x: rr * cos(angle), y: rr * sin(angle),
-                        r: 0.009 * (0.7 + rand() * 0.7),
-                        color: blues[Int(rand() * Double(blues.count)) % blues.count],
-                        alpha: 0.43)
+                    sphere(x: rr * cos(angle), y: rr * sin(angle),
+                           r: 0.009 * (0.7 + rand() * 0.7),
+                           color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                           alpha: 0.43)
                     let outerAngle = angle + Double.pi / Double(sectors)
                     let outerRR = ringRadius + 0.04
-                    dot(x: outerRR * cos(outerAngle),
-                        y: outerRR * sin(outerAngle),
-                        r: 0.008 * (0.7 + rand() * 0.7),
-                        color: blues[Int(rand() * Double(blues.count)) % blues.count],
-                        alpha: 0.38)
+                    sphere(x: outerRR * cos(outerAngle),
+                           y: outerRR * sin(outerAngle),
+                           r: 0.008 * (0.7 + rand() * 0.7),
+                           color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                           alpha: 0.38)
                 }
             }
             for _ in 0..<260 {
                 let angle = rand() * 2 * Double.pi
                 let rr = 0.22 * sqrt(rand())
-                dot(x: rr * cos(angle), y: rr * sin(angle),
-                    r: 0.005 + rand() * 0.008,
-                    color: blues[Int(rand() * Double(blues.count)) % blues.count],
-                    alpha: 0.25 + rand() * 0.35)
+                sphere(x: rr * cos(angle), y: rr * sin(angle),
+                       r: 0.005 + rand() * 0.008,
+                       color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                       alpha: 0.25 + rand() * 0.35)
             }
             for _ in 0..<220 {
                 let angle = rand() * 2 * Double.pi
                 let rr = 0.985 + rand() * 0.045
-                dot(x: rr * cos(angle), y: rr * sin(angle),
-                    r: 0.005 + rand() * 0.008,
-                    color: blues[Int(rand() * Double(blues.count)) % blues.count],
-                    alpha: 0.27 + rand() * 0.35)
+                sphere(x: rr * cos(angle), y: rr * sin(angle),
+                       r: 0.005 + rand() * 0.008,
+                       color: blues[Int(rand() * Double(blues.count)) % blues.count],
+                       alpha: 0.27 + rand() * 0.35)
             }
-            // Data particles: present means 1, absent means 0.
-            let cells = cellBits(onIndices: onIndices, count: count,
-                                 listHash: listHash)
+            // Data spheres: the size level carries two bits.
+            let cells = cellSymbols(onIndices: onIndices, count: count,
+                                    listHash: listHash)
             var index = 0
             for (ring, ringRadius) in dataRadii.enumerated() {
                 let sectors = dataSectors[ring]
                 for sector in 0..<sectors {
-                    if cells[index] {
+                    let level = cells[index]
+                    if level > 0 {
                         let (x, y) = cellPosition(radius: ringRadius,
                                                   sectors: sectors,
                                                   index: sector)
-                        let r = 0.026 * (0.92 + 0.16 * Double((index * 37) % 10) / 10)
-                        dot(x: x, y: y, r: r,
-                            color: blues[index % blues.count], alpha: 1)
+                        sphere(x: x, y: y, r: levelRadii[level],
+                               color: blues[index % blues.count], alpha: 1)
                     }
                     index += 1
                 }
             }
-            // Sync rings.
+            // Sync rings: known large spheres.
             for (ringRadius, sectors, syncSeed) in syncRings {
                 for sector in 0..<sectors where hashBit(seed: syncSeed, sector) {
                     let (x, y) = cellPosition(radius: ringRadius,
                                               sectors: sectors, index: sector)
-                    dot(x: x, y: y, r: 0.027,
-                        color: UIColor(red: 0.02, green: 0.24, blue: 0.84, alpha: 1),
-                        alpha: 1)
+                    sphere(x: x, y: y, r: levelRadii[3],
+                           color: UIColor(red: 0.02, green: 0.24,
+                                          blue: 0.84, alpha: 1),
+                           alpha: 1)
                 }
             }
         }
@@ -1271,22 +1268,134 @@ enum ParticleCode {
         return (geometry, best)
     }
 
+    /// Median blue score on a ring of the given radius around a
+    /// cell centre. Sampling a ring, rather than the centre
+    /// point, measures how large the sphere in the cell is and
+    /// is not thrown off by its off-centre highlight. Each
+    /// sample point goes through the same geometry transform as
+    /// the centre, so rotation, squash and perspective in a
+    /// camera photo are accounted for.
+    private static func bandScore(_ sampler: Sampler,
+                                  _ geometry: Geometry,
+                                  _ point: (Double, Double),
+                                  _ bandRadius: Double) -> Double {
+        var values: [Double] = []
+        for step in 0..<8 {
+            let angle = Double(step) * Double.pi / 4
+            let (x, y) = transform(
+                (point.0 + bandRadius * cos(angle),
+                 point.1 + bandRadius * sin(angle)), geometry)
+            values.append(sampler.raw(x, y))
+        }
+        values.sort()
+        return (values[3] + values[4]) / 2
+    }
+
+    /// Votes to frame bytes, checking the magic, version, count
+    /// and CRC. If the CRC fails, the least certain bits are
+    /// flipped — singly, then in pairs among the weakest — and
+    /// rechecked, which recovers a frame that blur, shrinking
+    /// or JPEG compression left one or two bits short.
+    private static func frameFromVotes(_ votes: [Double],
+                                       version: UInt8,
+                                       count: Int) -> Decoded? {
+        let frameBytes = votes.count / 8
+        func valid(_ bytes: [UInt8]) -> Bool {
+            bytes[0] == 0x50 && bytes[1] == 0x44
+                && bytes[2] == version && Int(bytes[3]) == count
+                && crc16(Array(bytes.dropLast(2)))
+                    == UInt16(bytes[frameBytes - 2]) << 8
+                        | UInt16(bytes[frameBytes - 1])
+        }
+        var bytes = [UInt8](repeating: 0, count: frameBytes)
+        for i in 0..<votes.count where votes[i] > 0 {
+            bytes[i / 8] |= UInt8(1 << (7 - i % 8))
+        }
+        if !valid(bytes) {
+            // Only search flips when the header already reads
+            // correctly, so a frame of a different length or
+            // version is never flipped into a false match.
+            guard bytes[0] == 0x50, bytes[1] == 0x44,
+                  bytes[2] == version,
+                  Int(bytes[3]) == count else { return nil }
+            let weakest = votes.indices
+                .sorted { abs(votes[$0]) < abs(votes[$1]) }
+            var candidates: [[Int]] = weakest.prefix(16).map { [$0] }
+            let pairPool = Array(weakest.prefix(10))
+            for i in 0..<pairPool.count {
+                for j in (i + 1)..<pairPool.count {
+                    candidates.append([pairPool[i], pairPool[j]])
+                }
+            }
+            var recovered: [UInt8]?
+            for flips in candidates {
+                var candidate = bytes
+                for i in flips {
+                    candidate[i / 8] ^= UInt8(1 << (7 - i % 8))
+                }
+                if valid(candidate) {
+                    recovered = candidate
+                    break
+                }
+            }
+            guard let recovered else { return nil }
+            bytes = recovered
+        }
+        let indices = (0..<count).filter {
+            bytes[5 + $0 / 8] >> UInt8($0 % 8) & 1 == 1
+        }
+        return Decoded(indices: indices, count: count,
+                       listHash: bytes[4])
+    }
+
     private static func tryDecode(_ sampler: Sampler,
                                   _ geometry: Geometry) -> Decoded? {
         let d = max(1.5, geometry.radius * 0.012)
-        var ones: [Double] = []
-        var zeros: [Double] = []
+        // Sync statistics per sampling band, from the known
+        // large spheres and the known empty sync cells. These
+        // calibrate each band against the sphere shading and
+        // the photo's exposure and background.
+        var bandOnes: [[Double]] = bandRadii.map { _ in [] }
+        var bandZeros: [[Double]] = bandRadii.map { _ in [] }
+        var centreOnes: [Double] = []
+        var centreZeros: [Double] = []
         for (point, bit) in syncCells {
+            for (band, bandRadius) in bandRadii.enumerated() {
+                let value = bandScore(sampler, geometry, point,
+                                      bandRadius)
+                if bit { bandOnes[band].append(value) }
+                else { bandZeros[band].append(value) }
+            }
             let (x, y) = transform(point, geometry)
-            let value = sampler.sample(x, y, d)
-            if bit { ones.append(value) } else { zeros.append(value) }
+            let centre = sampler.sample(x, y, d)
+            if bit { centreOnes.append(centre) }
+            else { centreZeros.append(centre) }
         }
-        guard !ones.isEmpty, !zeros.isEmpty else { return nil }
-        let mean1 = ones.reduce(0, +) / Double(ones.count)
-        let mean0 = zeros.reduce(0, +) / Double(zeros.count)
-        guard mean1 - mean0 >= 0.08 else { return nil }
-        let threshold = (mean1 + mean0) / 2
-        let scores = dataCells.map { point -> Double in
+        guard !centreOnes.isEmpty, !centreZeros.isEmpty else { return nil }
+        func mean(_ values: [Double]) -> Double {
+            values.reduce(0, +) / Double(values.count)
+        }
+        let bandMean1 = bandOnes.map(mean)
+        let bandMean0 = bandZeros.map(mean)
+        let centreMean1 = mean(centreOnes)
+        let centreMean0 = mean(centreZeros)
+        guard bandMean1[0] - bandMean0[0] >= 0.08
+                || centreMean1 - centreMean0 >= 0.08 else { return nil }
+
+        // Measured size of the sphere in each data cell, as the
+        // summed calibrated band scores.
+        let sizes: [Double] = dataCells.map { point in
+            var total = 0.0
+            for (band, bandRadius) in bandRadii.enumerated() {
+                let span = bandMean1[band] - bandMean0[band]
+                guard span > 0.01 else { continue }
+                total += (bandScore(sampler, geometry, point,
+                                    bandRadius) - bandMean0[band]) / span
+            }
+            return total
+        }
+        // Centre scores, for photos in the earlier flat format.
+        let centreScores: [Double] = dataCells.map { point in
             let (x, y) = transform(point, geometry)
             return sampler.sample(x, y, d)
         }
@@ -1296,27 +1405,52 @@ enum ParticleCode {
         for count in 1...96 {
             let frameBytes = 5 + (count + 7) / 8 + 2
             let frameBitCount = frameBytes * 8
-            let repetitions = capacity / frameBitCount
-            guard repetitions >= 1 else { continue }
-            var votes = [Double](repeating: 0, count: frameBitCount)
-            for position in 0..<(repetitions * frameBitCount) {
-                votes[position % frameBitCount]
-                    += (scores[order[position]] - threshold) / (mean1 - mean0)
+
+            // Version 2: two bits per cell in the sphere size,
+            // Gray-coded as 00, 01, 11, 10 for absent, small,
+            // medium and large.
+            let repetitions2 = capacity * 2 / frameBitCount
+            if repetitions2 >= 1 {
+                var votes = [Double](repeating: 0, count: frameBitCount)
+                for position in 0..<(repetitions2 * frameBitCount) {
+                    let size = sizes[order[position / 2]]
+                    let evidence: Double
+                    if position % 2 == 0 {
+                        // High bit: medium and large are 1.
+                        evidence = min(abs(size - levelCentres[0]),
+                                       abs(size - levelCentres[1]))
+                            - min(abs(size - levelCentres[2]),
+                                  abs(size - levelCentres[3]))
+                    } else {
+                        // Low bit: small and medium are 1.
+                        evidence = min(abs(size - levelCentres[0]),
+                                       abs(size - levelCentres[3]))
+                            - min(abs(size - levelCentres[1]),
+                                  abs(size - levelCentres[2]))
+                    }
+                    votes[position % frameBitCount] += evidence
+                }
+                if let decoded = frameFromVotes(votes, version: 2,
+                                                count: count) {
+                    return decoded
+                }
             }
-            var bytes = [UInt8](repeating: 0, count: frameBytes)
-            for i in 0..<frameBitCount where votes[i] > 0 {
-                bytes[i / 8] |= UInt8(1 << (7 - i % 8))
+
+            // Version 1 fallback: flat particles, presence only.
+            let repetitions1 = capacity / frameBitCount
+            if repetitions1 >= 1, centreMean1 - centreMean0 >= 0.08 {
+                let threshold = (centreMean1 + centreMean0) / 2
+                var votes = [Double](repeating: 0, count: frameBitCount)
+                for position in 0..<(repetitions1 * frameBitCount) {
+                    votes[position % frameBitCount]
+                        += (centreScores[order[position]] - threshold)
+                            / (centreMean1 - centreMean0)
+                }
+                if let decoded = frameFromVotes(votes, version: 1,
+                                                count: count) {
+                    return decoded
+                }
             }
-            guard bytes[0] == 0x50, bytes[1] == 0x44, bytes[2] == 1,
-                  Int(bytes[3]) == count else { continue }
-            let crc = crc16(Array(bytes.dropLast(2)))
-            guard crc == UInt16(bytes[frameBytes - 2]) << 8
-                    | UInt16(bytes[frameBytes - 1]) else { continue }
-            let indices = (0..<count).filter {
-                bytes[5 + $0 / 8] >> UInt8($0 % 8) & 1 == 1
-            }
-            return Decoded(indices: indices, count: count,
-                           listHash: bytes[4])
         }
         return nil
     }

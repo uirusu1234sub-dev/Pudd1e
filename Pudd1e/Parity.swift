@@ -13,7 +13,7 @@
 // that can be done on-device without that stack: IPA/source
 // library and inspection, hand-off to installers, App ID tracking,
 // profile/pairing inspection, daemon selection export, PosterBoard
-// pack inspection, display-rate information, device spoofing
+// pack inspection, device spoofing
 // presets, and re-sign reminders.
 import SwiftUI
 import UIKit
@@ -449,72 +449,6 @@ struct PosterPackView: View {
             let count = (try? Data(contentsOf: url)).map { ZipReader.entries(in: $0).count } ?? 0
             return (url.lastPathComponent, url, count)
         }.sorted { $0.0 < $1.0 }
-    }
-}
-
-// MARK: - Display refresh information
-
-/// Applies the chosen frame-rate cap to Pudd1e's own rendering
-/// via a CADisplayLink with a preferred frame-rate range. A cap
-/// that applies to every app is not possible without a jailbreak.
-final class FrameLimiter {
-    static let shared = FrameLimiter()
-    private var link: CADisplayLink?
-    private let target = FrameLimiterTarget()
-
-    func apply(_ limit: Int) {
-        link?.invalidate()
-        link = nil
-        guard limit > 0 else { return }
-        let displayLink = CADisplayLink(target: target,
-                                        selector: #selector(FrameLimiterTarget.tick))
-        displayLink.preferredFrameRateRange = CAFrameRateRange(
-            minimum: Float(limit), maximum: Float(limit),
-            preferred: Float(limit))
-        displayLink.add(to: .main, forMode: .common)
-        link = displayLink
-    }
-}
-
-final class FrameLimiterTarget: NSObject {
-    @objc func tick() {}
-}
-
-struct RefreshRateView: View {
-    @State private var limit = UserDefaults.standard.integer(forKey: "poth0le.frameLimit")
-
-    var body: some View {
-        List {
-            Section(L("この画面")) {
-                LabeledContent(L("最大フレームレート"),
-                               value: "\(UIScreen.main.maximumFramesPerSecond) fps")
-                LabeledContent(L("画面サイズ"),
-                               value: "\(Int(UIScreen.main.bounds.width)) × \(Int(UIScreen.main.bounds.height)) pt")
-                LabeledContent(L("倍率"), value: "\(UIScreen.main.scale)x")
-            }
-            Section {
-                Picker(L("Pudd1e内の描画上限"), selection: $limit) {
-                    Text(L("制限なし")).tag(0)
-                    Text("30 fps").tag(30)
-                    Text("60 fps").tag(60)
-                    Text("120 fps").tag(120)
-                }
-                Text(L("全てのアプリに共通するリフレッシュレートの制限は、非脱獄ではできません。この設定はPudd1e内の描画上限です。パネル自体のリフレッシュレートはハードウェアで決まっており、ソフトウェアでは変更できません。"))
-                    .font(.footnote).foregroundStyle(.secondary)
-            } header: {
-                Text(L("描画の制限"))
-            } footer: {
-                Text(L("常時表示の描画更新を減らすには「プリセット」のAOD低更新モードをお使いください。"))
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(L("リフレッシュレート"))
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { FrameLimiter.shared.apply(limit) }
-        .onChange(of: limit) { value in
-            FrameLimiter.shared.apply(value)
-            UserDefaults.standard.set(value, forKey: "poth0le.frameLimit")
-        }
     }
 }
 

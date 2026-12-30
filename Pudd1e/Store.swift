@@ -260,20 +260,39 @@ final class Store: ObservableObject {
         }
         appendLog(L("個別設定を切り替える予約：") + (KnownKeys.names[key] ?? key))
     }
-    /// How an individual setting is edited: only true boolean
-    /// values get a toggle. Strings and numbers are typed in,
-    /// everything else stays in the key editor.
-    enum ValueKind { case boolean, string, number, other }
+    /// How a value is edited: only true boolean values get a
+    /// toggle. Strings and numbers are typed in. In the key
+    /// editor the kind itself can also be changed between
+    /// string, number, and boolean; other kinds (dictionaries,
+    /// arrays, data) are kept as they are unless converted.
+    enum ValueKind: Hashable {
+        case boolean, string, number, other
 
-    func valueKind(for key: String) -> ValueKind {
-        let value = effectiveValue(for: key) ?? extra[key]
-            ?? Presets.all.first { $0.values[key] != nil }?.values[key]
+        /// Formal name of the kind, shown in the key editor and
+        /// in the staged-changes list.
+        var label: String {
+            switch self {
+            case .boolean: return L("ブール値")
+            case .string: return L("文字列")
+            case .number: return L("数値")
+            case .other: return L("その他")
+            }
+        }
+    }
+
+    nonisolated static func valueKind(of value: Any?) -> ValueKind {
         guard let value else { return .boolean }
         if let number = value as? NSNumber {
             return CFGetTypeID(number) == CFBooleanGetTypeID() ? .boolean : .number
         }
         if value is String { return .string }
         return .other
+    }
+
+    func valueKind(for key: String) -> ValueKind {
+        let value = effectiveValue(for: key) ?? extra[key]
+            ?? Presets.all.first { $0.values[key] != nil }?.values[key]
+        return Self.valueKind(of: value)
     }
 
     /// Stages a typed-in string / number value. Returns false
@@ -288,13 +307,13 @@ final class Store: ObservableObject {
         case .string:
             staged[key] = .set(trimmed)
         case .number:
-            if let int = Int64(trimmed) {
-                staged[key] = .set(NSNumber(value: int))
-            } else if let double = Double(trimmed) {
-                staged[key] = .set(NSNumber(value: double))
-            } else {
+            // Digits only, matching the numeric input field:
+            // no signs, decimal points, or other characters.
+            guard trimmed.allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let int = Int64(trimmed) else {
                 return false
             }
+            staged[key] = .set(NSNumber(value: int))
         case .boolean, .other:
             return false
         }
@@ -351,12 +370,12 @@ final class Store: ObservableObject {
                 throw NSError(domain: "Pudd1e", code: -2, userInfo: [
                     NSLocalizedDescriptionKey: L("現在のMobileGestaltが読み取れなかったため、何も変更していません。")])
             }
-            // Backup first, inside this app's container. Never shared outside.
-            let dir = Self.backupsDirectory
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-            let name = "backup-" + stamp + ".plist"
-            try originalData.write(to: dir.appendingPathComponent(name))
+            // Backup first, inside this app's container. Never shared
+            // outside. If the backup cannot be verified, nothing is
+            // changed.
+            let name = try Self.writePreChangeBackup(
+                data: originalData, prefix: "backup-",
+                directory: Self.backupsDirectory)
 
             for (key, change) in changes {
                 switch change {
@@ -412,7 +431,15 @@ final class Store: ObservableObject {
                         NSLocalizedDescriptionKey: L("バックアップがまだありません。")])
                 }
                 let data = try Data(contentsOf: latest)
-                try self.withAccess { try data.write(to: URL(fileURLWithPath: Self.devicePath)) }
+                try self.withAccess {
+                    // Restoring is itself a change: keep the state
+                    // from before the restore as its own backup.
+                    let current = try Data(contentsOf: URL(fileURLWithPath: Self.devicePath))
+                    _ = try Self.writePreChangeBackup(
+                        data: current, prefix: "backup-",
+                        directory: Self.backupsDirectory)
+                    try data.write(to: URL(fileURLWithPath: Self.devicePath))
+                }
                 let root = try self.readRoot()
                 await MainActor.run {
                     self.root = root
@@ -421,6 +448,7 @@ final class Store: ObservableObject {
                     self.busy = false
                     self.offerRespring(L("戻しました"), L("リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。"))
                     self.recordHistory(title: L("復元"), detail: latest.lastPathComponent)
+                    self.refreshBackups()
                 }
             } catch {
                 await MainActor.run {
@@ -434,6 +462,38 @@ final class Store: ObservableObject {
     nonisolated static var backupsDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("poth0le/Backups", isDirectory: true)
+    }
+
+    /// Backups of .GlobalPreferences.plist (Dynamic Island
+    /// always-rendering), kept apart from MobileGestalt backups
+    /// so each kind restores to its own file.
+    nonisolated static var globalPreferencesBackupsDirectory: URL {
+        backupsDirectory.appendingPathComponent("GlobalPreferences", isDirectory: true)
+    }
+
+    /// Writes a pre-change backup with a unique name (two changes
+    /// in the same second must not overwrite each other), then
+    /// verifies it by reading it back. Throws before any change
+    /// is made when the backup cannot be kept.
+    nonisolated static func writePreChangeBackup(
+        data: Data, prefix: String, directory: URL) throws -> String {
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true)
+            let stamp = ISO8601DateFormatter().string(from: Date())
+                .replacingOccurrences(of: ":", with: "-")
+            let name = prefix + stamp + "-"
+                + String(UUID().uuidString.prefix(8)) + ".plist"
+            let url = directory.appendingPathComponent(name)
+            try data.write(to: url, options: .atomic)
+            guard try Data(contentsOf: url) == data else {
+                throw NSError(domain: "Pudd1e", code: -12, userInfo: [:])
+            }
+            return name
+        } catch {
+            throw NSError(domain: "Pudd1e", code: -12, userInfo: [
+                NSLocalizedDescriptionKey: L("変更前のバックアップを作成できなかったため、何も変更していません。")])
+        }
     }
 
     nonisolated static var supportDirectory: URL {
@@ -471,5 +531,21 @@ final class Store: ObservableObject {
         if let a = value as? [Any] { return L("配列 \(a.count) 件") }
         if let d = value as? [String: Any] { return L("辞書 \(d.count) 件") }
         return "\(value)"
+    }
+
+    /// Value together with its kind, so a change of kind alone
+    /// (for example the number 1 becoming the boolean true, or
+    /// the string "1") is visible in the staged-changes list.
+    nonisolated static func describeWithKind(_ value: Any?) -> String {
+        guard let value else { return describe(nil) }
+        return describe(value) + " · " + valueKind(of: value).label
+    }
+
+    /// Equality that also requires the same kind. Unlike
+    /// `valuesEqual`, the boolean true, the number 1, and the
+    /// string "1" are all different here.
+    nonisolated static func sameValueAndKind(_ a: Any?, _ b: Any?) -> Bool {
+        guard let a, let b else { return a == nil && b == nil }
+        return valueKind(of: a) == valueKind(of: b) && valuesEqual(a, b)
     }
 }

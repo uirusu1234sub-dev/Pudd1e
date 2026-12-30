@@ -15,11 +15,31 @@ struct HistoryEntry: Codable, Identifiable {
     var detail: String
 }
 
+enum BackupKind {
+    case mobileGestalt
+    case globalPreferences
+    var label: String {
+        switch self {
+        case .mobileGestalt: return L("MobileGestalt")
+        case .globalPreferences:
+            return L("Dynamic Islandを常に描画の設定")
+        }
+    }
+    var directory: URL {
+        switch self {
+        case .mobileGestalt: return Store.backupsDirectory
+        case .globalPreferences:
+            return Store.globalPreferencesBackupsDirectory
+        }
+    }
+}
+
 struct BackupInfo: Identifiable {
-    var id: String { name }
+    var id: String { "\(kind)-\(name)" }
     let name: String
     let date: Date
     let size: Int64
+    let kind: BackupKind
 }
 
 enum ProfileValue: Codable {
@@ -196,25 +216,46 @@ extension Store {
 
     // Backups
     func refreshBackups() {
-        let dir = Self.backupsDirectory
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
-        backups = files.filter { $0.pathExtension == "plist" }.map { url in
-            let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-            return BackupInfo(name: url.lastPathComponent,
-                              date: v?.contentModificationDate ?? .distantPast,
-                              size: Int64(v?.fileSize ?? 0))
-        }.sorted { $0.date > $1.date }
+        var found: [BackupInfo] = []
+        for kind in [BackupKind.mobileGestalt, .globalPreferences] {
+            let files = (try? FileManager.default.contentsOfDirectory(
+                at: kind.directory,
+                includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
+            found += files.filter { $0.pathExtension == "plist" }.map { url in
+                let v = try? url.resourceValues(
+                    forKeys: [.contentModificationDateKey, .fileSizeKey])
+                return BackupInfo(name: url.lastPathComponent,
+                                  date: v?.contentModificationDate ?? .distantPast,
+                                  size: Int64(v?.fileSize ?? 0),
+                                  kind: kind)
+            }
+        }
+        backups = found.sorted { $0.date > $1.date }
     }
 
-    func restoreBackup(named name: String) {
+    func restoreBackup(_ backup: BackupInfo) {
         guard !busy else { return }
         busy = true; message = nil
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             do {
-                let data = try Data(contentsOf: Self.backupsDirectory.appendingPathComponent(name))
-                try self.withAccess { try data.write(to: URL(fileURLWithPath: Self.devicePath)) }
+                let data = try Data(contentsOf:
+                    backup.kind.directory.appendingPathComponent(backup.name))
+                switch backup.kind {
+                case .mobileGestalt:
+                    try self.withAccess {
+                        // Restoring is itself a change: keep the
+                        // state from before the restore.
+                        let current = try Data(contentsOf:
+                            URL(fileURLWithPath: Self.devicePath))
+                        _ = try Self.writePreChangeBackup(
+                            data: current, prefix: "backup-",
+                            directory: Self.backupsDirectory)
+                        try data.write(to: URL(fileURLWithPath: Self.devicePath))
+                    }
+                case .globalPreferences:
+                    try IslandRender.restore(data: data, store: self)
+                }
                 let root = try self.readRootPublic()
                 await MainActor.run {
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
@@ -222,7 +263,8 @@ extension Store {
                     self.staged.removeAll()
                     self.busy = false
                     self.offerRespring(L("戻しました"), L("リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。"))
-                    self.recordHistory(title: L("復元"), detail: name)
+                    self.recordHistory(title: L("復元"), detail: backup.name)
+                    self.refreshBackups()
                 }
             } catch {
                 await MainActor.run {
@@ -251,13 +293,9 @@ extension Store {
                         throw NSError(domain: "Pudd1e", code: -9, userInfo: [
                             NSLocalizedDescriptionKey: L("現在のMobileGestaltが読み取れなかったため、バックアップを作成していません。")])
                     }
-                    let dir = Self.backupsDirectory
-                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                    let stamp = ISO8601DateFormatter().string(from: Date())
-                        .replacingOccurrences(of: ":", with: "-")
-                    let name = "manual-backup-" + stamp + ".plist"
-                    try data.write(to: dir.appendingPathComponent(name))
-                    return name
+                    return try Self.writePreChangeBackup(
+                        data: data, prefix: "manual-backup-",
+                        directory: Self.backupsDirectory)
                 }
                 await MainActor.run {
                     self.busy = false
@@ -275,14 +313,14 @@ extension Store {
         }
     }
 
-    func backupURL(named name: String) -> URL {
-        Self.backupsDirectory.appendingPathComponent(name)
+    func backupURL(for backup: BackupInfo) -> URL {
+        backup.kind.directory.appendingPathComponent(backup.name)
     }
 
-    func deleteBackup(named name: String) {
-        try? FileManager.default.removeItem(at: Self.backupsDirectory.appendingPathComponent(name))
+    func deleteBackup(_ backup: BackupInfo) {
+        try? FileManager.default.removeItem(at: backupURL(for: backup))
         refreshBackups()
-        recordHistory(title: L("バックアップ削除"), detail: name)
+        recordHistory(title: L("バックアップ削除"), detail: backup.name)
     }
 
     nonisolated func readRootPublic() throws -> [String: Any] {

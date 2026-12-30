@@ -7,8 +7,8 @@
 // pill of the Dynamic Island itself — keeps being drawn even
 // when nothing is being shown in it. Turning it off removes
 // the key again. A respring is needed for SpringBoard to
-// re-read it. The island still only exists where the Dynamic
-// Island capability and a suitable artwork subtype make iOS
+// re-read it. Dynamic Island still only exists where the
+// Dynamic Island capability and a suitable artwork subtype make iOS
 // draw one; this switch does not create the hardware cutout.
 import Darwin
 import Foundation
@@ -58,6 +58,16 @@ enum IslandRender {
     static func set(_ on: Bool, store: Store) throws {
         try store.withAccessPath(directory) {
             flush()
+            // Keep the state from before this change as its own
+            // backup, restorable from the Backups tab. If the
+            // backup cannot be kept, nothing is changed.
+            let originalData = FileManager.default.contents(atPath: path)
+                ?? (try PropertyListSerialization.data(
+                    fromPropertyList: [String: Any](),
+                    format: .binary, options: 0))
+            _ = try Store.writePreChangeBackup(
+                data: originalData, prefix: "backup-",
+                directory: Store.globalPreferencesBackupsDirectory)
             var dict = readDictionary()
             if on {
                 dict[key] = NSNumber(value: true)
@@ -78,6 +88,27 @@ enum IslandRender {
                 throw NSError(domain: "Pudd1e", code: -11, userInfo: [
                     NSLocalizedDescriptionKey: L("書き込み後の確認ができませんでした。")])
             }
+        }
+    }
+    /// Restores a backed-up .GlobalPreferences.plist, keeping
+    /// the current state as a new backup first.
+    static func restore(data: Data, store: Store) throws {
+        try store.withAccessPath(directory) {
+            flush()
+            let currentData = FileManager.default.contents(atPath: path)
+                ?? (try PropertyListSerialization.data(
+                    fromPropertyList: [String: Any](),
+                    format: .binary, options: 0))
+            _ = try Store.writePreChangeBackup(
+                data: currentData, prefix: "backup-",
+                directory: Store.globalPreferencesBackupsDirectory)
+            guard (try? PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil)) is [String: Any] else {
+                throw NSError(domain: "Pudd1e", code: -13, userInfo: [
+                    NSLocalizedDescriptionKey: L("バックアップが読み取れなかったため、何も変更していません。")])
+            }
+            try data.write(to: URL(fileURLWithPath: path))
+            flush()
         }
     }
 }
@@ -128,7 +159,7 @@ struct IslandView: View {
             } header: {
                 Text(L("反映"))
             } footer: {
-                Text(L("島そのものは、Dynamic Island機能とサブタイプの設定で描画される範囲に限られます。機能が無効な場合は、プリセットで有効にして適用してから、この設定をオンにしてください。形が四角い、または消えてしまう場合は、サブタイプの設定もご確認ください。"))
+                Text(L("Dynamic Islandは、Dynamic Island機能とサブタイプの設定で描画される範囲に限られます。機能が無効な場合は、プリセットで有効にして適用してから、この設定をオンにしてください。形が四角い、または消えてしまう場合は、サブタイプの設定もご確認ください。"))
             }
         }
         .listStyle(.insetGrouped)
@@ -175,6 +206,7 @@ struct IslandView: View {
                     store.recordHistory(
                         title: L("Dynamic Islandを常に描画"),
                         detail: on ? L("オン") : L("オフ"))
+                    store.refreshBackups()
                 }
             } catch {
                 await MainActor.run {

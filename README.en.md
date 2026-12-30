@@ -14,16 +14,16 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 
 | Category | Details |
 | --- | --- |
-| Presets | Low-update Always-On Display, Dynamic Island, home bar, Liquid Glass low power, charge limit, Apple Intelligence feature flags, device spoofing, and purpose-built packs grouped one level down |
-| Individual settings | Switch every Gestalt item one by one. Boolean values use toggles; string and number values are edited by typing. Exclusive items such as the region code use a picker |
-| Key editor | Search (with Japanese names), edit, add, and remove every CacheExtra key. Favorites and profiles with JSON export/import are supported |
+| Presets | Low-update Always-On Display, Dynamic Island, always-render Dynamic Island, home bar, Liquid Glass low power, charge limit, Apple Intelligence feature flags, device spoofing, and purpose-built packs grouped one level down |
+| Key editor | Opened from the bottom of Presets. Search (with Japanese names), edit, add, and remove every CacheExtra key. The value type can be changed between string, number, and boolean. Favorites and profiles with JSON export/import are supported |
+| Individual settings | Opened from Tools > Management. Switch every Gestalt item one by one. Boolean values use toggles; string and number values are edited by typing. Exclusive items such as the region code use a picker |
 | Change review | Before applying, see a list of what changes from what to what. Each change can be cancelled individually |
-| Backups | Automatic backup before applying, plus manual backup creation, export, and restore. Writes are verified and change history is recorded |
+| Backups | A backup is created automatically before any setting is changed. Manual backup creation, export, and restore are also available. Writes are verified and change history is recorded |
 | Respring | Restart SpringBoard from within the app. A prompt appears after applying or restoring, and it is also available from Home and Tools |
-| Tools | Read-only file browser, app list and cache cleaning, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper and PosterBoard (inspection, creation, storage, and hand-off), daemon disable-selection export, settings codes carried by the arrangement of blue particles (save, load, and camera capture), always-render Dynamic Island, feedback, diagnostics, and logs |
+| Tools | Read-only file browser, app list and cache cleaning, wallpaper and PosterBoard (inspection, creation, storage, and hand-off), daemon disable-selection export, settings codes carried by the arrangement and size of blue particles (save, load, and camera capture), feedback, diagnostics, and logs |
 | Info | Shows the version, license, supported OS, and creator (Planet Mantis) |
 
-The always-render Dynamic Island setting keeps the island itself drawn even when nothing is shown in it. A respring is needed for it to take effect.
+The always-render Dynamic Island setting keeps Dynamic Island itself drawn even when nothing is shown. A respring is needed for it to take effect.
 
 ## Requirements
 
@@ -47,9 +47,9 @@ No app extension is included, so one App ID is enough. Changing the bundle ID in
 
 ## Usage
 
-1. Choose items in Presets, Individual Settings, or Key Editor. Changes are staged first, not written immediately
+1. Choose items in Presets, in the Key Editor at the bottom of Presets, or in Individual Settings under Tools > Management. Changes are staged first, not written immediately
 2. Tap the count at the bottom to review the before-and-after list
-3. Apply from the bar at the bottom. A backup is created automatically before applying
+3. Apply from the bar at the bottom. A backup is created automatically before the change
 4. Respring from the prompt after applying. If nothing changes, restart the device
 5. To revert, turn the preset off and apply, or restore from the Backups tab
 
@@ -70,11 +70,10 @@ Feedback can be sent anonymously from within the app: type it and send, without 
 ## Notes
 
 - Switching a feature flag does not make hardware-dependent features work. Device spoofing can affect Face ID, cameras, and more
-- On LCD models without LTPO, the panel refresh rate itself cannot be lowered. The low-update Always-On mode only reduces lock-screen drawing updates; the backlight stays on, so it can use more battery than screen-off
+- On LCD models without LTPO, the panel update rate itself cannot be lowered. The low-update Always-On mode only reduces lock-screen drawing updates; the backlight stays on, so it can use more battery than screen-off
 - Pudd1e itself cannot sign with an Apple ID, pair with the device, install directly, or re-sign. Signing and installation require a dedicated tool such as AltLoad, SideStore, Feather, or LiveContainer
 - Daemons cannot be disabled directly, and PosterBoard packs cannot be applied directly. Selections and packs are handed off to tools that use pairing and a dedicated transport
 - There is no guest-app container runtime
-- Battery maximum capacity and cycle count are unavailable without a jailbreak
 - MobileGestalt plists, pairing files, and certificates contain device identifiers and secrets. Do not share them externally
 - Use only on devices you own, at your own risk
 

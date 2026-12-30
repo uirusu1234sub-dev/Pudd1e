@@ -3,10 +3,16 @@
 import SwiftUI
 
 enum ToolRoute: String, Hashable, CaseIterable {
-    case presetCode, feedback, keys, files, apps, profiles, backups, history, diff
-    case battery, fps, wallpaper
+    case presetCode, feedback, individualSettings, files, apps, profiles, backups, history
+    case wallpaper
     case diagnostics, appearance, log
-    case daemonPlan, refresh, spoof, island
+    case daemonPlan, spoof
+}
+
+/// Destinations below the presets tab. The key editor lives at
+/// the bottom of Presets; individual settings live in Tools.
+enum PresetRoute: String, Hashable, CaseIterable {
+    case keys
 }
 
 @MainActor
@@ -15,6 +21,7 @@ final class Router: ObservableObject {
     @Published var presetQuery = ""
     @Published var fieldQuery = ""
     @Published var toolsPath: [ToolRoute] = []
+    @Published var presetsPath: [PresetRoute] = []
 
     func openPreset(_ preset: Preset) {
         presetQuery = preset.title
@@ -22,8 +29,8 @@ final class Router: ObservableObject {
     }
     func openKey(_ key: String) {
         fieldQuery = key
-        toolsPath = [.keys]
-        tab = 2
+        presetsPath = [.keys]
+        tab = 1
     }
     func openTool(_ route: ToolRoute) {
         toolsPath = [route]

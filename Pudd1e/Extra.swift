@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Pudd1e — extra tools: FPS meter, staged diff, health check, appearance.
+// Pudd1e — extra tools: staged changes list, appearance.
 // Settings-style grouped lists; Liquid Glass from the system bars and
 // the .glass / .glassProminent button styles.
 import SwiftUI
 import UIKit
-import QuartzCore
 
 // MARK: - Accent color
 
@@ -68,113 +67,20 @@ struct AppearanceView: View {
     }
 }
 
-// MARK: - FPS meter (real CADisplayLink measurement)
+// MARK: - Staged changes
 
-@MainActor
-final class FPSMeter: ObservableObject {
-    @Published var fps: Double = 0
-    @Published var frameMS: Double = 0
-    @Published var history: [Double] = []
-    private var link: CADisplayLink?
-    private var last: CFTimeInterval = 0
-    private var frames = 0
-    private var windowStart: CFTimeInterval = 0
-
-    func start() {
-        guard link == nil else { return }
-        let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        l.add(to: .main, forMode: .common)
-        link = l
-    }
-    func stop() { link?.invalidate(); link = nil; last = 0; frames = 0 }
-
-    @objc private func tick(_ link: CADisplayLink) {
-        if last == 0 { last = link.timestamp; windowStart = link.timestamp; return }
-        frameMS = (link.timestamp - last) * 1000
-        last = link.timestamp
-        frames += 1
-        let elapsed = link.timestamp - windowStart
-        if elapsed >= 0.5 {
-            fps = Double(frames) / elapsed
-            history.append(fps)
-            if history.count > 40 { history.removeFirst(history.count - 40) }
-            frames = 0; windowStart = link.timestamp
-        }
-    }
-}
-
-
-struct FPSView: View {
-    @StateObject private var meter = FPSMeter()
-    var body: some View {
-        List {
-            Section {
-                VStack(spacing: 4) {
-                    Text(String(format: "%.1f", meter.fps))
-                        .font(.system(size: 64, weight: .bold, design: .rounded))
-                        .minimumScaleFactor(0.6).lineLimit(1)
-                        .monospacedDigit()
-                    Text(L("fps（実測）")).foregroundStyle(.secondary)
-                        .accessibilityLabel(L("描画fps \(String(format: "%.1f", meter.fps))"))
-                    Text(String(format: L("1フレーム %.2f ms · 画面の最大 %dHz"),
-                                meter.frameMS, UIScreen.main.maximumFramesPerSecond))
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .listRowBackground(Color.clear)
-            } footer: {
-                Text(L("描画フレームレートの実測です。"))
-            }
-
-            if meter.history.count > 1 {
-                Section(L("推移")) {
-                    GeometryReader { geo in
-                        HStack(alignment: .bottom, spacing: 3) {
-                            ForEach(Array(meter.history.enumerated()), id: \.offset) { _, v in
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(Color.accentColor.opacity(0.85))
-                                    .frame(width: max(2, (geo.size.width - CGFloat(meter.history.count - 1) * 3) / CGFloat(max(meter.history.count, 1))),
-                                           height: max(4, CGFloat(v) / 120 * 90))
-                            }
-                        }
-                        .frame(width: geo.size.width, height: 94, alignment: .bottomLeading)
-                    }
-                    .frame(height: 94)
-                    .accessibilityLabel(L("fpsの推移"))
-                    HStack {
-                        Text(L("古い")).font(.caption2).foregroundStyle(.secondary)
-                        Spacer()
-                        Text("120fps").font(.caption2).foregroundStyle(.secondary)
-                        Spacer()
-                        Text(L("新しい")).font(.caption2).foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 6)
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(L("画面更新の測定"))
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { meter.start() }
-        .onDisappear { meter.stop() }
-    }
-}
-
-// MARK: - Staged diff
-
-struct DiffView: View {
+struct StagedChangesView: View {
     @EnvironmentObject var store: Store
     private var keys: [String] { store.staged.keys.sorted() }
     private var shareText: String {
-        // Identity keys never leave the device, even in a diff share.
+        // Identity keys never leave the device, even in a shared list.
         keys.filter { !Store.identityKeys.contains($0) }.map { key in
             let name = KnownKeys.names[key].map { "\($0) " } ?? ""
             switch store.staged[key] {
             case .set(let v):
-                return "\(name)[\(key)] \(Store.describe(store.extra[key])) → \(Store.describe(v))"
+                return "\(name)[\(key)] \(Store.describeWithKind(store.extra[key])) → \(Store.describeWithKind(v))"
             case .remove:
-                return L("\(name)[\(key)] \(Store.describe(store.extra[key])) → 削除")
+                return L("\(name)[\(key)] \(Store.describeWithKind(store.extra[key])) → 削除")
             case nil:
                 return key
             }
@@ -209,7 +115,7 @@ struct DiffView: View {
                             Text(key).font(.system(.caption, design: .monospaced))
                                 .foregroundStyle(.secondary).lineLimit(1)
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(Store.describe(store.extra[key]))
+                                Text(Store.describeWithKind(store.extra[key]))
                                     .font(.footnote).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                                 Image(systemName: "arrow.right").font(.caption)
@@ -240,12 +146,12 @@ struct DiffView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L("変更の差分"))
+        .navigationTitle(L("変更の一覧"))
         .navigationBarTitleDisplayMode(.inline)
     }
     private func newDescription(_ key: String) -> String {
         switch store.staged[key] {
-        case .set(let v): return Store.describe(v)
+        case .set(let v): return Store.describeWithKind(v)
         case .remove: return L("削除")
         case nil: return "—"
         }

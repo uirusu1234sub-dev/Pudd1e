@@ -188,6 +188,31 @@ private struct NeoSpringWebView: UIViewRepresentable {
 /// Manual respring row used on Home and in Tools. Confirms first,
 /// because SpringBoard restarting briefly returns to the Lock
 /// Screen and closes the current app session.
+/// Icon-only respring button for toolbars, beside other actions.
+/// Same confirmation and NeoSpring flow as RespringActionRow.
+struct RespringToolbarButton: View {
+    @State private var confirming = false
+    @State private var showing = false
+
+    var body: some View {
+        Button { confirming = true } label: {
+            Image(systemName: "arrow.triangle.2.circlepath")
+        }
+        .accessibilityLabel(L("リスプリング"))
+        .confirmationDialog(L("リスプリングしますか？"),
+                            isPresented: $confirming,
+                            titleVisibility: .visible) {
+            Button(L("リスプリング")) { showing = true }
+            Button(L("キャンセル"), role: .cancel) {}
+        } message: {
+            Text(L("SpringBoardを再起動します。一時的にロック画面へ戻る場合があります。変更が反映されない場合は、端末を再起動してください。"))
+        }
+        .fullScreenCover(isPresented: $showing) {
+            NeoSpringView()
+        }
+    }
+}
+
 struct RespringActionRow: View {
     @State private var confirming = false
     @State private var showing = false
