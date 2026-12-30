@@ -995,12 +995,6 @@ struct AboutView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                VStack(alignment: .leading, spacing: DS.textSpacing) {
-                    Text(L("ご利用いただけない機能"))
-                    Text(L("パネル自体のリフレッシュレートはハードウェアで決まっており、ソフトウェアでは変更できません。デーモンの無効化と、PosterBoardへの壁紙の直接インストールには対応していません。バッテリーの最大容量とサイクル数も取得できません。"))
-                        .font(.footnote).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
 
             Section {
