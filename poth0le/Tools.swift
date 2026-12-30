@@ -35,14 +35,13 @@ struct ToolsView: View {
         Item(route: .health, section: L("端末"), title: L("状態の確認"), symbol: "heart.text.square.fill", color: .pink, detail: L("読み取り専用")),
         Item(route: .wallpaper, section: L("作成"), title: L("壁紙"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認と壁紙の作成")),
         Item(route: .ai, section: L("その他"), title: L("AIに相談"), symbol: "sparkles", color: .purple, detail: L("ご希望を入力してください")),
-        Item(route: .daemons, section: L("その他"), title: L("デーモン一覧"), symbol: "gearshape.2.fill", color: .gray, detail: L("解説を表示")),
         Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断")),
         Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー")),
         Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
         Item(route: .ipa, section: L("導入"), title: L("IPA導入"), symbol: "shippingbox.fill", color: .blue, detail: L("保管、確認、引き渡し")),
         Item(route: .sources, section: L("導入"), title: L("ソース"), symbol: "list.bullet.rectangle.fill", color: .indigo, detail: "AltStore / SideStore"),
         Item(route: .appid, section: L("導入"), title: L("App IDと署名"), symbol: "person.text.rectangle.fill", color: .purple, detail: L("記録、期限、ペアリング")),
-        Item(route: .daemonPlan, section: L("管理"), title: L("デーモン無効化の準備"), symbol: "gearshape.2.fill", color: .gray, detail: L("選択を書き出し")),
+        Item(route: .daemonPlan, section: L("管理"), title: L("デーモン無効化"), symbol: "gearshape.2.fill", color: .gray, detail: L("選択を書き出し")),
         Item(route: .poster, section: L("作成"), title: "PosterBoard", symbol: "photo.stack.fill", color: .pink, detail: L("保管、確認、引き渡し")),
         Item(route: .refresh, section: L("端末"), title: L("リフレッシュレート"), symbol: "gauge.with.dots.needle.33percent", color: .teal, detail: L("画面の上限と描画制限")),
         Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名")),
@@ -104,7 +103,6 @@ struct ToolsView: View {
                 case .fps: FPSView()
                 case .health: HealthCheckView()
                 case .wallpaper: WallpaperView()
-                case .daemons: DaemonsView()
                 case .diagnostics: DiagnosticsView()
                 case .appearance: AppearanceView()
                 case .log: LogView()
@@ -525,55 +523,6 @@ struct BatteryView: View {
         case .critical: return L("かなり熱い（強い性能制限）")
         @unknown default: return L("不明")
         }
-    }
-}
-
-// MARK: - Daemons catalog (honest: no fake toggles)
-
-struct DaemonsView: View {
-    @State private var query = ""
-    private let daemons: [(String, String, Bool)] = [
-        ("OTAd", L("iOSアップデートの確認・ダウンロード。止めるとアップデート通知が来なくなります。"), true),
-        ("Tipsd", L("「ヒント」アプリの通知。止めても実害はほぼありません。"), true),
-        ("Game Center", L("Game Centerの常駐処理。使わない人には不要です。"), true),
-        (L("スクリーンタイム"), L("スクリーンタイムの集計・制限。"), true),
-        ("Spotlight", L("検索インデックス作成。止めると検索が古くなります。"), true),
-        ("UsageTrackingAgent", L("利用状況の追跡。"), true),
-        (L("クラッシュレポート"), L("ログ・ダンプ・クラッシュレポートの収集。"), true),
-        ("HealthKit", L("ヘルスケアデータの常駐処理。"), true),
-        ("AirPrint", L("AirPrint関連。"), true),
-        ("VPN", L("VPN関連の常駐処理。"), true),
-        ("PassBook / Wallet", L("Wallet関連。止めるとApple Payに影響することがあります。"), true),
-        ("thermalmonitord", L("発熱監視と保護。止める手段はPC経由のGoldenNugget等に限られ、このアプリでは止められません。過熱保護を切ると端末を傷めるおそれがあります。"), false),
-    ]
-    var body: some View {
-        List {
-            Section {
-                ForEach(daemons.filter {
-                    query.isEmpty || $0.0.localizedCaseInsensitiveContains(query)
-                    || $0.1.localizedCaseInsensitiveContains(query)
-                }, id: \.0) { daemon in
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(daemon.0).lineLimit(1)
-                            Text(daemon.2 ? L("他ツールで無効化可") : L("無効化不可"))
-                                .font(.footnote)
-                                .foregroundStyle(daemon.2 ? Color.secondary : Color.red)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .layoutPriority(1)
-                        InfoButton(title: daemon.0, message: daemon.1,
-                                   caution: !daemon.2)
-                    }
-                }
-            } footer: {
-                Text(L("このアプリでは無効化できません。解説を表示です。"))
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(L("デーモン一覧"))
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, prompt: L("デーモンを検索"))
     }
 }
 

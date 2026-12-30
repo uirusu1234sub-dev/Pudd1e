@@ -364,6 +364,7 @@ struct HomeView: View {
     @ObservedObject private var updates = UpdateChecker.shared
     @EnvironmentObject var store: Store
     @State private var confirmingRestore = false
+    @State private var showingSettings = false
 
     var body: some View {
         List {
@@ -433,6 +434,32 @@ struct HomeView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Pudd1e")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showingSettings = true } label: {
+                    Image(systemName: "gearshape.fill")
+                        .frame(width: 36, height: 36)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("設定"))
+            }
+        }
+        .sheet(isPresented: $showingSettings) {
+            NavigationStack {
+                List { LanguagePickerSection() }
+                    .listStyle(.insetGrouped)
+                    .navigationTitle(L("設定"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(L("完了")) { showingSettings = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .refreshable { await store.loadAndWait() }
         .confirmationDialog(L("最新のバックアップから復元しますか？"),
                             isPresented: $confirmingRestore, titleVisibility: .visible) {

@@ -36,7 +36,6 @@ struct AppearanceView: View {
     @AppStorage("poth0le.accent") private var accentRaw = AccentChoice.cyan.rawValue
     var body: some View {
         List {
-            LanguagePickerSection()
             Section {
                 ForEach(AccentChoice.allCases, id: \.rawValue) { choice in
                     Button { accentRaw = choice.rawValue } label: {

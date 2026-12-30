@@ -880,33 +880,56 @@ struct AppIDView: View {
 // MARK: - Daemon selection export
 
 struct DaemonPlanView: View {
-    private let daemons: [(String, String)] = [
-        ("com.apple.otad", L("OTAd（iOSアップデート確認）")),
-        ("com.apple.tipsd", L("Tipsd（ヒント）")),
-        ("com.apple.gamecenter", "Game Center"),
-        ("com.apple.ScreenTimeAgent", L("スクリーンタイム")),
-        ("com.apple.spotlight", "Spotlight"),
-        ("com.apple.UsageTrackingAgent", L("利用状況の追跡")),
-        ("com.apple.crashreport", L("クラッシュレポート")),
-        ("com.apple.healthd", "HealthKit"),
-        ("com.apple.airprint", "AirPrint"),
-        ("com.apple.passbook", "PassBook / Wallet"),
-        ("com.apple.atwakeup", "ATWAKEUP"),
-        ("com.apple.vpn", L("VPN関連")),
+    // One combined screen: catalog explanations + selection export.
+    private let daemons: [(String, String, String, Bool)] = [
+        ("com.apple.otad", "OTAd", L("iOSアップデートの確認・ダウンロード。止めるとアップデート通知が来なくなります。"), true),
+        ("com.apple.tipsd", "Tipsd", L("「ヒント」アプリの通知。止めても実害はほぼありません。"), true),
+        ("com.apple.gamecenter", "Game Center", L("Game Centerの常駐処理。使わない人には不要です。"), true),
+        ("com.apple.ScreenTimeAgent", L("スクリーンタイム"), L("スクリーンタイムの集計・制限。"), true),
+        ("com.apple.spotlight", "Spotlight", L("検索インデックス作成。止めると検索が古くなります。"), true),
+        ("com.apple.UsageTrackingAgent", "UsageTrackingAgent", L("利用状況の追跡。"), true),
+        ("com.apple.crashreport", L("クラッシュレポート"), L("ログ・ダンプ・クラッシュレポートの収集。"), true),
+        ("com.apple.healthd", "HealthKit", L("ヘルスケアデータの常駐処理。"), true),
+        ("com.apple.airprint", "AirPrint", L("AirPrint関連。"), true),
+        ("com.apple.passbook", "PassBook / Wallet", L("Wallet関連。止めるとApple Payに影響することがあります。"), true),
+        ("com.apple.atwakeup", "ATWAKEUP", L("定期的な起動処理。"), true),
+        ("com.apple.vpn", "VPN", L("VPN関連の常駐処理。"), true),
+        ("thermalmonitord", "thermalmonitord", L("発熱監視と保護。止める手段はPC経由のGoldenNugget等に限られ、このアプリでは止められません。過熱保護を切ると端末を傷めるおそれがあります。"), false),
     ]
     @State private var selected: Set<String> = []
     @State private var exportURL: URL?
+    @State private var query = ""
 
     var body: some View {
         List {
             Section {
-                ForEach(daemons, id: \.0) { daemon in
-                    Toggle(daemon.1, isOn: Binding(
-                        get: { selected.contains(daemon.0) },
-                        set: { on in
-                            if on { selected.insert(daemon.0) }
-                            else { selected.remove(daemon.0) }
-                        }))
+                ForEach(daemons.filter {
+                    query.isEmpty || $0.1.localizedCaseInsensitiveContains(query)
+                    || $0.2.localizedCaseInsensitiveContains(query)
+                }, id: \.0) { daemon in
+                    HStack(spacing: DS.rowSpacing) {
+                        VStack(alignment: .leading, spacing: DS.textSpacing) {
+                            Text(daemon.1).lineLimit(1)
+                            Text(daemon.2)
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(daemon.3 ? L("他ツールで無効化可") : L("無効化不可"))
+                                .font(.footnote)
+                                .foregroundStyle(daemon.3 ? Color.secondary : Color.red)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(1)
+                        if daemon.3 {
+                            Toggle(daemon.1, isOn: Binding(
+                                get: { selected.contains(daemon.0) },
+                                set: { on in
+                                    if on { selected.insert(daemon.0) }
+                                    else { selected.remove(daemon.0) }
+                                }))
+                                .labelsHidden().fixedSize()
+                                .accessibilityLabel(daemon.1)
+                        }
+                    }
                 }
             } header: {
                 Text(L("無効化したいデーモン"))
@@ -926,8 +949,9 @@ struct DaemonPlanView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L("デーモン無効化の準備"))
+        .navigationTitle(L("デーモン無効化"))
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, prompt: L("デーモンを検索"))
     }
 
     private func export() {
