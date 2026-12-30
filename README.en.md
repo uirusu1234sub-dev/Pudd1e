@@ -26,7 +26,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 | `Pudd1e-<version>-legacy.ipa` (legacy) | iOS / iPadOS 16.0-25.x | Same tabs and item order; the apply bar sits at the bottom of the screen |
 
 - Both IPAs share the bundle ID `com.poth0le.app`. Moving to the current build after an OS upgrade reuses the same App ID and app data when signed with the same Apple ID
-- Items that cannot work here stay visible, greyed out with the reason. For example, Liquid Glass low power needs iOS 26 or later, Apple Intelligence items need iOS 18.1 or later, and Dynamic Island always-on needs iOS 16.1 or later. If the selected access route cannot run on this OS, the related items grey out as well (switch back to Auto in Diagnostics or Settings)
+- Items that cannot work here stay visible, greyed out with the reason. For example, Liquid Glass low power needs iOS 26 or later, Apple Intelligence items need iOS 18.1 or later, and Dynamic Island always-on needs iOS 16.2 or later. If the selected access route cannot run on this OS, the related items grey out as well (switch back to Auto in Diagnostics or Settings)
 - Selectable access routes are Auto / hotd0g / worse_query. bad_query, SparseRestore, BookRestore, MacDirtyCow, and KFD are listed greyed out with their documented OS ranges, but this app cannot use them. If a selected route is unavailable, the app never silently substitutes another route
 - MobileGestalt read/write supports the iOS 27.3+ route. Available features depend on the device and OS
 - Signing requires at least one usable App Group
@@ -34,7 +34,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 
 ## Installation
 
-The latest version is 2.13.0 (build 15). The IPAs are published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
+The IPAs are published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
 
 1. Download the IPA for your OS (current for iOS 26 and later, the `-legacy` build for iOS 16-25)
 2. Sign and install it with SideStore, AltStore, Feather, LiveContainer, or similar. No computer is needed
