@@ -200,6 +200,7 @@ final class UpdateChecker: ObservableObject {
     }
 }
 
+
 /// Settings > General > Software Update, faithfully: gear emblem,
 /// "Pudd1e X.Y.Z" headline, notes, one prominent download button,
 /// and the up-to-date state when there is nothing new.
