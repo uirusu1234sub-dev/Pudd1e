@@ -30,7 +30,7 @@ final class UpdateChecker: ObservableObject {
     /// Public release manifest. No token needed; update.json and
     /// the IPA are published in this public repository.
     static let defaultSource =
-        "https://raw.githubusercontent.com/uirusu1234sub-dev/poth0le-releases/main/update.json"
+        "https://raw.githubusercontent.com/uirusu1234sub-dev/PotHo1e-releases/main/update.json"
 
     @Published var available: UpdateInfo?
     @Published var checking = false

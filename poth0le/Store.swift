@@ -75,7 +75,7 @@ final class Store: ObservableObject {
         guard handle >= 0 else {
             if handle == GXMGTokenError.protectedGroup.rawValue {
                 throw NSError(domain: "poth0le", code: Int(handle), userInfo: [
-                    NSLocalizedDescriptionKey: L("LiveContainerの証明書とApp Groupデータを守るため、iOS 27.3以降では止めています。LiveContainerに未使用のApp Groupを追加して署名するか、poth0leを単体でインストールしてください。")])
+                    NSLocalizedDescriptionKey: L("LiveContainerの証明書とApp Groupデータを守るため、iOS 27.3以降では止めています。LiveContainerに未使用のApp Groupを追加して署名するか、PotHo1eを単体でインストールしてください。")])
             }
             throw NSError(domain: "poth0le", code: Int(handle), userInfo: [
                 NSLocalizedDescriptionKey: L("MobileGestaltへのアクセスが拒否されました。OSのバージョン、App Group付きで署名されているか、ログを確認してください。")])

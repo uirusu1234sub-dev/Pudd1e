@@ -50,10 +50,10 @@ jobs:
           codesign --verify --strict "$app"
           codesign -d --entitlements - --xml "$app" | grep -A2 application-groups
           version=$(grep -o 'MARKETING_VERSION: "[^"]*"' project.yml | head -1 | cut -d'"' -f2)
-          (cd "$stage" && zip -qry "$GITHUB_WORKSPACE/poth0le-$version.ipa" Payload)
-          ls -lh "$GITHUB_WORKSPACE/poth0le-$version.ipa"
+          (cd "$stage" && zip -qry "$GITHUB_WORKSPACE/PotHo1e-$version.ipa" Payload)
+          ls -lh "$GITHUB_WORKSPACE/PotHo1e-$version.ipa"
       - uses: actions/upload-artifact@v4
         with:
-          name: poth0le-IPA-${{ matrix.os }}
+          name: PotHo1e-IPA-${{ matrix.os }}
           path: "*.ipa"
           if-no-files-found: error

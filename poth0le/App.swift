@@ -370,7 +370,7 @@ struct HomeView: View {
             if let update = updates.available {
                 Section {
                     NavigationLink(destination: SoftwareUpdateView()) {
-                        RowLabel(title: L("poth0le \(update.version) が利用可能です"),
+                        RowLabel(title: L("PotHo1e \(update.version) が利用可能です"),
                                  detail: L("ソフトウェアアップデート"),
                                  symbol: "gearshape.fill", color: .red)
                     }
@@ -432,7 +432,7 @@ struct HomeView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("poth0le")
+        .navigationTitle("PotHo1e")
         .refreshable { await store.loadAndWait() }
         .confirmationDialog(L("最新のバックアップから復元しますか？"),
                             isPresented: $confirmingRestore, titleVisibility: .visible) {
@@ -912,7 +912,7 @@ struct AboutView: View {
                         .frame(width: DS.emblem, height: DS.emblem)
                         .background(Color.accentColor.opacity(0.12), in: .circle)
                         .accessibilityHidden(true)
-                    Text("poth0le").font(.title3.bold())
+                    Text("PotHo1e").font(.title3.bold())
                     Text(L("iPhoneのためのカスタマイズアプリです。"))
                         .font(.footnote).foregroundStyle(.secondary)
                     Text(L("バージョン \(version)"))

@@ -124,7 +124,7 @@ struct AIAnswer {
 enum AIEngine {
 
     private static var instructions: String {
-        L("あなたは「poth0le専用アシスタント」です。iPhoneカスタマイズアプリ「poth0le」の案内だけを担当する、独立した人格として振る舞ってください。")
+        L("あなたは「PotHo1e専用アシスタント」です。iPhoneカスタマイズアプリ「PotHo1e」の案内だけを担当する、独立した人格として振る舞ってください。")
             + L("ご利用の方が、ご希望を自然な言葉で入力します。")
             + L("messageは、Appleの案内のような丁寧で簡潔な言葉遣いに統一してください。")
             + L("下のカタログから、目的に合う項目を最大5件、合う順に選んでください。")

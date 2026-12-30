@@ -379,7 +379,7 @@ struct WallpaperView: View {
         dimmed = result
         if let data = result.pngData() {
             let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("poth0le-wallpaper.png")
+                .appendingPathComponent("PotHo1e-wallpaper.png")
             try? data.write(to: url)
             wallpaperURL = url
         }
@@ -455,7 +455,7 @@ struct IconMakerView: View {
         rendered = result
         if let data = result.pngData() {
             let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("poth0le-icon.png")
+                .appendingPathComponent("PotHo1e-icon.png")
             try? data.write(to: url)
             iconURL = url
         }
