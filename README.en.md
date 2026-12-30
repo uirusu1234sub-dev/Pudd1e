@@ -55,6 +55,10 @@ No app extension is included, so one App ID is enough. Changing the bundle ID in
 
 Individual settings cannot be edited until "Enable dangerous Gestalt key editing" is turned on in Settings.
 
+## Version numbering
+
+The first public release is 27. After that, versions follow the release date as `27.<month>.<release number within that month>`. For example, the third release in February 2027 is `27.2.3`. Test builds add `Beta 1`, `Beta 2`, and so on after that (for example `27 Beta 2` and `27.2.3 Beta 4`).
+
 ## Updates
 
 The app checks for new versions at launch (at most every 6 hours) and in Info > Software Update, and notifies you with a tab badge and a Home notice. Download the IPA from the update screen and pass it to your signing tool via the share sheet. iOS does not allow an app to install an IPA directly.
