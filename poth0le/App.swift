@@ -362,11 +362,6 @@ struct HomeView: View {
     @ObservedObject private var updates = UpdateChecker.shared
     @EnvironmentObject var store: Store
     @State private var confirmingRestore = false
-    // The recommended preset is AOD low-update — not Presets.all[0]
-    // (that is the power-save pack; the footer talked about AOD).
-    private var hero: Preset {
-        Presets.all.first { $0.id == "aodLowUpdate" } ?? Presets.all[0]
-    }
 
     var body: some View {
         List {
@@ -386,17 +381,6 @@ struct HomeView: View {
                              detail: L("ご希望を入力してください"),
                              symbol: "sparkles", color: .purple)
                 }
-            }
-
-            Section {
-                PresetToggleRow(preset: hero,
-                                isOn: Binding(get: { store.isPresetOn(hero) },
-                                              set: { _ in store.togglePreset(hero) }),
-                                disabled: !store.loaded)
-            } header: {
-                Text(L("おすすめの設定"))
-            } footer: {
-                Text(L("液晶パネルは60Hzに固定されています。低減できるのは、描画の更新のみです。"))
             }
 
             Section {

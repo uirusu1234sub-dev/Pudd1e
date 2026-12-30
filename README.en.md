@@ -14,7 +14,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 | Key editor | Search (with Japanese names), edit, add, and remove every CacheExtra key. Favorites, change diffs, and profiles with JSON export/import are supported |
 | Backups | Automatic backup before applying, plus manual backup creation, export, and restore. Writes are verified and change history is recorded |
 | Respring | Restart SpringBoard from within the app. A prompt appears after applying or restoring, and it is also available from Home and Tools |
-| AI guide | Describe what you want in natural language and get guided to the matching preset, key, or screen. Uses Apple Foundation Models on device, with an optional OpenAI-compatible remote AI |
+| AI guide | Describe what you want in natural language and get guided to the matching preset, key, or screen. Guides you as a dedicated poth0le assistant. Apple Foundation Models on device by default, with an optional OpenAI-compatible remote endpoint you configure yourself. It never connects to a personal account |
 | IPA library | Store IPAs from files or URLs and inspect bundle ID, version, extensions, and signing profile. AltStore/SideStore sources can be loaded. Installation is handed off to a dedicated tool via the share sheet or URL scheme |
 | App IDs and signing | Record consumed App IDs and when the next one frees up, see this app's signing expiry with a re-sign reminder, inspect provisioning profiles, and store a pairing file |
 | Tools | Read-only file browser, app list and cache cleaning, device info, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper and icon makers, PosterBoard pack storage and inspection, daemon list and disable-selection export, diagnostics and logs |

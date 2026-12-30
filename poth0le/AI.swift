@@ -6,8 +6,10 @@
 //  1. Apple Foundation Models — the on-device LLM behind Apple
 //     Intelligence (iOS 26+), fully offline, no key, no account.
 //  2. Optional user-configured remote endpoint (OpenAI-compatible
-//     chat completions). The user enters their own URL / model / key;
-//     the key lives in the Keychain and is never embedded in the app.
+//     chat completions). Each user sets their own endpoint / model /
+//     key; the key lives in the Keychain and is never embedded in
+//     the app. The guide never connects to anyone's personal
+//     account — it speaks as poth0le's own dedicated assistant.
 // If neither model is available, a plain keyword search is used and
 // clearly labelled as such (not presented as AI).
 import SwiftUI
@@ -143,7 +145,7 @@ enum AIEngine {
     }
 
     private static var instructions: String {
-        L("あなたはiPhoneカスタマイズアプリ「poth0le」の案内担当です。")
+        L("あなたは「poth0le専用アシスタント」です。iPhoneカスタマイズアプリ「poth0le」の案内だけを担当する、独立した人格として振る舞ってください。")
             + L("ご利用の方が、ご希望を自然な言葉で入力します。")
             + L("messageは、Appleの案内のような丁寧で簡潔な言葉遣いに統一してください。")
             + L("下のカタログから、目的に合う項目を最大5件、合う順に選んでください。")
@@ -155,7 +157,8 @@ enum AIEngine {
 
     static func ask(_ question: String, mode: AIMode) async -> AIAnswer {
         let catalog = AICatalog.all
-        // 1. Remote model, if the user configured one and chose it.
+        // 1. Remote model, if the user configured one and chose it,
+        //    or in auto mode when on-device AI is unavailable.
         if mode == .remote || (mode == .auto && !foundationAvailable && RemoteAI.isConfigured) {
             if let answer = try? await RemoteAI.ask(question, instructions: instructions,
                                                     catalog: AICatalog.promptCatalog()) {
