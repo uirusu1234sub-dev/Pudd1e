@@ -75,10 +75,10 @@ Info tab badge, the Home notice and one local notification
 per version and build. Downloads refuse non-200 responses,
 so an unpublished file is never saved as an IPA.
 
-## Release checklist (next update: 2.13.0, 2027-01-01)
+## Release checklist (next update: version 27, 2027-01-01)
 
 Template: `update.example.json` in the source repository is
-already the 2.13.0 manifest to publish (version, build,
+already the version 27 manifest to publish (version, build,
 notes, both variant URLs, releasedAt). Publish in this
 order so no installed app can detect a version whose IPA is
 not downloadable yet:
@@ -87,9 +87,14 @@ not downloadable yet:
    this and verifies Bundle IDs and MinimumOSVersion 26.0 /
    16.0). Rebuild rather than reusing earlier confirmation
    IPAs if the code changed after they were built. Confirm
-   both IPAs are the same version and build.
+   both IPAs are the same version and build. The test IPA
+   handed out before release is version 27 build 15, so the
+   published build must be 16 or higher (update.example.json
+   already says 16) for Software Update to detect it; bump
+   CURRENT_PROJECT_VERSION in project.yml accordingly and
+   keep MARKETING_VERSION exactly "27" in both.
 2. Publish both IPAs in Pudd1e-releases, latest version only:
-   `Pudd1e-2.13.0.ipa` and `Pudd1e-2.13.0-legacy.ipa`, plus
+   `Pudd1e-27.ipa` and `Pudd1e-27-legacy.ipa`, plus
    the matching GitHub Release with both assets. Delete the
    previous version's IPAs, Release and tag.
 3. Open both raw IPA URLs from `update.example.json` and
@@ -102,6 +107,6 @@ not downloadable yet:
 5. Fetch the published `update.json` without authentication
    and confirm version/build and both URLs.
 6. Verify on device: from 2.12.0, Software Update detects
-   2.13.0 and downloads the current IPA; legacy launch, tab
+   version 27 and downloads the current IPA; legacy launch, tab
    order, settings button placement, greyed items, route
    switching, update download picking the legacy IPA.
