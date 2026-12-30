@@ -39,9 +39,21 @@ struct ToolsView: View {
         Item(route: .profilesAndCode, section: L("管理"), title: L("プロファイルと設定コード"), symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: L("保存と共有"),
              keywords: CL("設定コード 青い粒子 JSON 共有 復元 プリセット", "settings code blue particles JSON share restore presets", "设置代码 蓝色粒子 JSON 分享 恢复 预设", "código de ajustes partículas azules JSON compartir restaurar preajustes")),
         Item(route: .history, section: L("管理"), title: L("変更履歴"), symbol: "list.bullet.clipboard.fill", color: .orange, detail: L("適用と復元の記録")),
-        Item(route: .daemonPlan, section: L("管理"), title: L("デーモン無効化"), symbol: "gearshape.2.fill", color: .gray, detail: L("選択を書き出し")),
+        Item(route: .daemonPlan, section: L("管理"), title: L("デーモン無効化"), symbol: "gearshape.2.fill", color: .gray, detail: CL("選んで下のボタンで適用", "Choose, then apply below", "选择后点按下方应用", "Elige y aplica abajo")),
         Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名"),
              keywords: CL("ProductType 機種名 サブタイプ ArtworkDeviceSubtype", "ProductType model name subtype ArtworkDeviceSubtype", "ProductType 机型名称 子类型 ArtworkDeviceSubtype", "ProductType nombre del modelo subtipo ArtworkDeviceSubtype")),
+        Item(route: .splashAds, section: L("管理"),
+             title: MoreFeature.splashAds.title,
+             symbol: MoreFeature.splashAds.symbol,
+             color: MoreFeature.splashAds.color,
+             detail: MoreFeature.splashAds.detail,
+             keywords: CL("広告 起動画面 キャッシュ 封鎖", "ads splash cache block", "广告 启动 缓存 封锁", "anuncios inicio caché bloquear")),
+        Item(route: .ringtones, section: L("管理"),
+             title: MoreFeature.ringtones.title,
+             symbol: MoreFeature.ringtones.symbol,
+             color: MoreFeature.ringtones.color,
+             detail: MoreFeature.ringtones.detail,
+             keywords: CL("着信音 音声 登録", "ringtone audio register", "铃声 音频 注册", "tono audio registrar")),
         Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue, detail: L("読み取り専用"),
              keywords: CL("Library Media Containers フォルダ", "Library Media Containers folders", "Library Media Containers 文件夹", "Library Media Containers carpetas")),
         Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
@@ -51,27 +63,25 @@ struct ToolsView: View {
              title: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              symbol: "paintpalette.fill", color: .pink,
              detail: CL("ステータスバー、バッジ、テーマなど", "Status bar, badges, themes and more", "状态栏、角标、主题等", "Barra de estado, insignias, temas y más"),
-             keywords: CL("ステータスバー編集 アプリのバッジ編集 Walletカードの絵柄変更 パスコード・ダイヤル画面のテーマ アイコンテーマとホーム画面レイアウト 隠し設定のトグル集 AirDrop「すべての人」を常時有効に CarPlay壁紙の差し替え 今の壁紙の取り出し アプリの起動画面・効果音の差し替え 構成プロファイル項目とOTAアップデート停止 ショートカットのバナー消し・隠しシステムアプリ 他社アプリのLiquid Glass有効化", "Status Bar App Badges Wallet Card Artwork Passcode and Dialer Themes Icon Themes and Home Screen Layout Hidden Settings AirDrop Everyone, Always CarPlay Wallpaper Installed Wallpaper App Launch Images and Sounds Configuration Profiles and OTA Updates Shortcuts and Hidden System Apps Liquid Glass in Other Apps", "状态栏编辑 应用角标编辑 Wallet 卡片图案 密码与拨号键盘主题 图标主题与主屏幕布局 隐藏设置开关 AirDrop 始终允许所有人 CarPlay 壁纸 导出当前壁纸 应用启动图与音效 配置描述文件与 OTA 更新 快捷指令横幅与隐藏系统应用 其他应用的 Liquid Glass", "Barra de estado Insignias de apps Diseño de tarjetas de Wallet Temas de código y marcador Temas de iconos y pantalla de inicio Ajustes ocultos AirDrop para todos, siempre Fondo de CarPlay Fondo instalado Imágenes de inicio y sonidos Perfiles de configuración y OTA Atajos y apps del sistema ocultas Liquid Glass en otras apps")),
+             keywords: CL("ステータスバー編集 アプリのバッジ編集 Walletカードの絵柄変更 パスコード・ダイヤル画面のテーマ アイコンテーマとホーム画面レイアウト 隠し設定のトグル集 AirDrop「すべての人」を常時有効に CarPlay壁紙 今の壁紙の取り出し アプリの起動画面・効果音の差し替え 構成プロファイル項目とOTAアップデート停止 ショートカットのバナー消し・隠しシステムアプリ Liquid Glassの調整", "Status Bar App Badges Wallet Card Artwork Passcode and Dialer Themes Icon Themes and Home Screen Layout Hidden Settings AirDrop Everyone, Always CarPlay Wallpaper Installed Wallpaper App Launch Images and Sounds Configuration Profiles and OTA Updates Shortcuts and Hidden System Apps Liquid Glass Settings", "状态栏编辑 应用角标编辑 Wallet 卡片图案 密码与拨号键盘主题 图标主题与主屏幕布局 隐藏设置开关 AirDrop 始终允许所有人 CarPlay 壁纸 导出当前壁纸 应用启动图与音效 配置描述文件与 OTA 更新 快捷指令横幅与隐藏系统应用 Liquid Glass 调整", "Barra de estado Insignias de apps Diseño de tarjetas de Wallet Temas de código y marcador Temas de iconos y pantalla de inicio Ajustes ocultos AirDrop para todos, siempre Fondo de CarPlay Fondo instalado Imágenes de inicio y sonidos Perfiles de configuración y OTA Atajos y apps del sistema ocultas Ajustes de Liquid Glass")),
         Item(route: .moreFeatures, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              title: CL("その他のツール", "More Tools", "更多工具", "Más herramientas"),
              symbol: "wrench.and.screwdriver.fill", color: .orange,
              detail: CL("アプリデータ、ファイル編集、共有、診断など", "App data, file editing, sharing, diagnostics and more", "应用数据、文件编辑、共享、诊断等", "Datos de apps, edición, uso compartido, diagnóstico y más"),
-             keywords: CL("アプリデータのバックアップ・移行 証明書が切れる前のアプリデータ退避 起動時広告のキャッシュ封鎖 Liquid Glassの細かい調整 ファイル編集 Wi-Fiファイル共有 ストレージ分析と重複ファイル探し クラッシュログの確認 システム着信音の取り込み ボイスメモとSafariブックマークの書き出し ネットワーク診断 ショートカット連携", "App Data Backup and Transfer Evacuate App Data Before Signing Expires Block Splash Ad Caches Liquid Glass Fine-Tuning File Editor Wi-Fi File Sharing Storage Analysis and Duplicates Crash Logs Import System Ringtones Export Voice Memos and Safari Bookmarks Network Diagnostics Shortcuts", "应用数据备份与迁移 签名到期前暂存应用数据 封锁启动广告缓存 Liquid Glass 细节调整 文件编辑 Wi-Fi 文件共享 存储分析与重复文件 崩溃日志 导入系统铃声 导出语音备忘录与 Safari 书签 网络诊断 快捷指令", "Copia y transferencia de datos de apps Resguardar datos antes de que caduque la firma Bloquear cachés de anuncios de inicio Ajuste fino de Liquid Glass Editor de archivos Compartir archivos por Wi-Fi Análisis de almacenamiento y duplicados Registros de fallos Importar tonos del sistema Exportar notas de voz y marcadores de Safari Diagnóstico de red Atajos")),
+             keywords: CL("アプリデータのバックアップ・移行 証明書が切れる前のアプリデータ退避 ファイル編集 Wi-Fiファイル共有 ストレージ分析と重複ファイル探し クラッシュログの確認 ボイスメモとSafariブックマークの書き出し ネットワーク診断 ショートカット連携", "App Data Backup and Transfer Evacuate App Data Before Signing Expires File Editor Wi-Fi File Sharing Storage Analysis and Duplicates Crash Logs Export Voice Memos and Safari Bookmarks Network Diagnostics Shortcuts", "应用数据备份与迁移 签名到期前暂存应用数据 文件编辑 Wi-Fi 文件共享 存储分析与重复文件 崩溃日志 导出语音备忘录与 Safari 书签 网络诊断 快捷指令", "Copia y transferencia de datos de apps Resguardar datos antes de que caduque la firma Editor de archivos Compartir archivos por Wi-Fi Análisis de almacenamiento y duplicados Registros de fallos Exportar notas de voz y marcadores de Safari Diagnóstico de red Atajos")),
         Item(route: .workshops, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              title: CL("工房と監査", "Workshops and Audit", "工坊与审计", "Talleres y auditoría"),
              symbol: "hammer.fill", color: .indigo,
-             detail: CL("IPA検査、書き出し、スキャン、センサーなど", "IPA inspection, exports, scanning, sensors and more", "IPA 检查、导出、扫描、传感器等", "Inspección de IPA, exportaciones, escaneo, sensores y más"),
-             keywords: CL("IPA事前スキャンと検査 平文シークレット露出監査 アプリごとの部分リセット アプリごとの強制言語・地域設定 アプリ内Webデータの監査と削除 構成プロファイル工房 受信箱と「ファイル」アプリ公開 Pudd1e自身の代替アイコン ロック画面フットノート文字 ロック画面の挙動調整 ホーム画面と通知まわりの小物 メッセージのアーカイブと書き出し 写真ライブラリの原本監査と書き出し 留守番電話と通話履歴の書き出し Podcastとミュージックの統計と書き出し アカウントと構成プロファイルの棚卸し 連絡相手とのやり取り履歴 アプリのスナップショット点検と削除 スキャン工房 画像とPDFの工房 センサー工房 テキストとクリップボード工房 連絡先とカレンダーの書き出し", "IPA Pre-Scan and Inspection Plaintext Secret Audit Per-App Partial Reset Per-App Language and Region In-App Web Data Audit and Removal Configuration Profile Workshop Inbox and Files App Sharing Alternate Pudd1e Icon Lock Screen Footnote Lock Screen Behavior Home Screen and Notification Extras Messages Archive and Export Photo Library Originals Audit and Export Voicemail and Call History Export Podcast and Music Statistics and Export Accounts and Profiles Inventory Contact Interaction History App Snapshot Inspection and Removal Scan Workshop Image and PDF Workshop Sensor Workshop Text and Clipboard Workshop Contacts and Calendar Export", "IPA 预扫描与检查 明文秘密泄露审计 按应用部分重置 按应用强制语言与地区 应用内 Web 数据审计与删除 配置描述文件工坊 收件箱与“文件”应用共享 Pudd1e 自身的备用图标 锁定屏幕脚注文字 锁定屏幕行为调整 主屏幕与通知小调整 信息存档与导出 照片图库原图审计与导出 语音信箱与通话记录导出 播客与音乐统计与导出 账户与配置描述文件清点 联系人往来记录 应用快照检查与删除 扫描工坊 图片与 PDF 工坊 传感器工坊 文本与剪贴板工坊 通讯录与日历导出", "Escaneo e inspección de IPA Auditoría de secretos en texto plano Restablecimiento parcial por app Idioma y región por app Auditoría y borrado de datos web Taller de perfiles de configuración Bandeja de entrada y app Archivos Icono alternativo de Pudd1e Texto al pie de la pantalla bloqueada Comportamiento de la pantalla bloqueada Extras de inicio y notificaciones Archivo y exportación de mensajes Auditoría y exportación de originales Exportar buzón de voz y llamadas Estadísticas y exportación de podcasts y música Inventario de cuentas y perfiles Historial de interacciones Inspección y borrado de instantáneas Taller de escaneo Taller de imágenes y PDF Taller de sensores Taller de texto y portapapeles Exportar contactos y calendario")),
-        Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue, detail: L("匿名で送信できます")),
+             detail: CL("部分リセット、書き出し、ロック画面、センサーなど", "Partial reset, exports, lock screen, sensors and more", "部分重置、导出、锁定屏幕、传感器等", "Restablecimiento parcial, exportaciones, pantalla bloqueada, sensores y más"),
+             keywords: CL("アプリごとの部分リセット アプリごとの強制言語・地域設定 アプリ内Webデータの監査と削除 構成プロファイル工房 Pudd1e自身の代替アイコン ロック画面フットノート文字 ロック画面の挙動調整 ホーム画面と通知まわりの小物 メッセージのアーカイブと書き出し 写真ライブラリの原本監査と書き出し 留守番電話と通話履歴の書き出し Podcastとミュージックの統計と書き出し センサー工房", "Per-App Partial Reset Per-App Language and Region In-App Web Data Audit and Removal Configuration Profile Workshop Alternate Pudd1e Icon Lock Screen Footnote Lock Screen Behavior Home Screen and Notification Extras Messages Archive and Export Photo Library Originals Audit and Export Voicemail and Call History Export Podcast and Music Statistics and Export Sensor Workshop", "按应用部分重置 按应用强制语言与地区 应用内 Web 数据审计与删除 配置描述文件工坊 Pudd1e 自身的备用图标 锁定屏幕脚注文字 锁定屏幕行为调整 主屏幕与通知小调整 信息存档与导出 照片图库原图审计与导出 语音信箱与通话记录导出 播客与音乐统计与导出 传感器工坊", "Restablecimiento parcial por app Idioma y región por app Auditoría y borrado de datos web Taller de perfiles de configuración Icono alternativo de Pudd1e Texto al pie de la pantalla bloqueada Comportamiento de la pantalla bloqueada Extras de inicio y notificaciones Archivo y exportación de mensajes Auditoría y exportación de originales Exportar buzón de voz y llamadas Estadísticas y exportación de podcasts y música Taller de sensores")),
+        Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue,
+             detail: CL("匿名で送信、機能テスト", "Send anonymously, feature tests", "匿名发送、功能测试", "Envío anónimo, prueba de funciones"),
+             keywords: CL("機能テスト 結果 送信 Gmail メール", "feature tests results send email", "功能测试 结果 发送 邮件", "prueba de funciones resultados enviar correo")),
         Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断"),
              keywords: CL("アクセス経路 hotd0g 接続診断 デバイス情報", "access route hotd0g connection diagnostics device information", "访问路径 hotd0g 连接诊断 设备信息", "ruta de acceso hotd0g diagnóstico de conexión información del dispositivo")),
         Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー"),
              keywords: CL("アクセントカラー 言語 テーマ", "accent color language theme", "强调色 语言 主题", "color de acento idioma tema")),
         Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
-        Item(route: .featureTests, section: L("その他"),
-             title: CL("機能テスト", "Feature Tests", "功能测试", "Prueba de funciones"),
-             symbol: "checklist", color: .green,
-             detail: CL("全ての機能を開いて結果を付けられます", "Open every feature and record results", "打开全部功能并记录结果", "Abrir cada función y anotar resultados")),
     ]
     private let sections = [L("管理"), L("閲覧"), L("作成"),
                             CL("カスタマイズ", "Customization", "自定义", "Personalización"),
@@ -175,7 +185,8 @@ struct ToolsView: View {
                 case .candidates: CandidatesView()
                 case .moreFeatures: MoreFeaturesView()
                 case .workshops: WorkshopsView()
-                case .featureTests: FeatureTestsView()
+                case .splashAds: MoreDetailView(feature: .splashAds)
+                case .ringtones: MoreDetailView(feature: .ringtones)
                 }
             }
         }
@@ -1050,26 +1061,63 @@ struct DiagnosticsView: View {
 }
 
 
-/// Anonymous in-app feedback. Delivery goes through a form relay
-/// (Web3Forms) so no email address appears in the app or in the
-/// public source: only the relay's public access key is used, and
-/// the relay forwards submissions to the developer's mailbox.
-/// The public access key is embedded below, so feedback is
-/// completed inside the app without opening a web page. It can
-/// also be overridden through feedback.json in the releases
-/// repository.
-struct FeedbackView: View {
+/// Anonymous in-app delivery through a form relay (Web3Forms),
+/// shared by feedback and feature-test results so both reach
+/// the developer's mailbox the same way. No email address
+/// appears in the app or in the public source: only the relay's
+/// public access key is used, and the relay forwards
+/// submissions to the mailbox. The key can also be overridden
+/// through feedback.json in the releases repository, so
+/// enabling delivery does not need an app update.
+enum FeedbackRelay {
     /// Web3Forms relay access key. The key is a public form
-    /// identifier, not the destination address: submissions are
-    /// forwarded to the developer's mailbox by the relay, and
-    /// no email address appears in the app or the public source.
-    /// It can also be supplied later through feedback.json in
-    /// the releases repository, so enabling delivery does not
-    /// need an app update.
-    private static let embeddedRelayAccessKey = "1e824f72-cbc8-481d-9c65-765faa5f70a9"
-    private static let relayConfigURL = URL(
+    /// identifier, not the destination address.
+    private static let embeddedAccessKey = "1e824f72-cbc8-481d-9c65-765faa5f70a9"
+    private static let configURL = URL(
         string: "https://raw.githubusercontent.com/uirusu1234sub-dev/Pudd1e-releases/main/feedback.json")!
 
+    static func loadKey() async -> String {
+        if !embeddedAccessKey.isEmpty { return embeddedAccessKey }
+        var request = URLRequest(url: configURL)
+        request.timeoutInterval = 10
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let key = object["access_key"] as? String
+        else { return "" }
+        return key.trimmingCharacters(in: .whitespaces)
+    }
+
+    static func send(key: String, subject: String,
+                     name: String, message: String) async -> Bool {
+        guard !key.isEmpty,
+              !message.trimmingCharacters(
+                in: .whitespacesAndNewlines).isEmpty
+        else { return false }
+        var request = URLRequest(
+            url: URL(string: "https://api.web3forms.com/submit")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"]
+            as? String ?? ""
+        let body: [String: String] = [
+            "access_key": key,
+            "subject": subject,
+            "name": name.isEmpty ? "anonymous" : name,
+            "message": message,
+            "app_version": version,
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (data, response) = try? await URLSession.shared.data(for: request)
+        else { return false }
+        return (response as? HTTPURLResponse)?.statusCode == 200
+            && (try? JSONSerialization.jsonObject(with: data)
+                as? [String: Any])?["success"] as? Bool == true
+    }
+}
+
+struct FeedbackView: View {
     @Environment(\.openURL) private var openURL
     @State private var name = ""
     @State private var message = ""
@@ -1133,6 +1181,26 @@ struct FeedbackView: View {
                     Text(resultText).font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            Section {
+                NavigationLink(destination: FeatureTestsView()) {
+                    RowLabel(
+                        title: CL("機能テスト", "Feature Tests",
+                                  "功能测试", "Prueba de funciones"),
+                        detail: CL("全ての機能を開いて結果を付け、送信できます",
+                                   "Open every feature, record results and send them",
+                                   "打开全部功能，记录并发送结果",
+                                   "Abre cada función, anota resultados y envíalos"),
+                        symbol: "checklist", color: .green)
+                }
+            } header: {
+                Text(CL("機能テスト", "Feature Tests",
+                        "功能测试", "Prueba de funciones"))
+            } footer: {
+                Text(CL("付けた結果とメモは、内容を確認してから匿名で送信できます。",
+                        "Recorded results and memos can be reviewed, then sent anonymously.",
+                        "记录的结果与备注可先确认内容，再匿名发送。",
+                        "Los resultados y notas anotados se pueden revisar y luego enviar de forma anónima."))
+            }
         }
         .navigationTitle(L("フィードバック"))
         .navigationBarTitleDisplayMode(.inline)
@@ -1150,50 +1218,20 @@ struct FeedbackView: View {
     }
 
     private func loadRelayKey() async {
-        if !Self.embeddedRelayAccessKey.isEmpty {
-            relayKey = Self.embeddedRelayAccessKey
-            checkingRelay = false
-            return
-        }
-        defer { checkingRelay = false }
-        var request = URLRequest(url: Self.relayConfigURL)
-        request.timeoutInterval = 10
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let key = object["access_key"] as? String,
-              !key.trimmingCharacters(in: .whitespaces).isEmpty
-        else { return }
-        relayKey = key.trimmingCharacters(in: .whitespaces)
+        relayKey = await FeedbackRelay.loadKey()
+        checkingRelay = false
     }
 
     private func send() async {
         guard relayReady else { return }
         sending = true
         defer { sending = false }
-        var request = URLRequest(url: URL(string: "https://api.web3forms.com/submit")!)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        let body: [String: String] = [
-            "access_key": relayKey,
-            "subject": "Pudd1e feedback",
-            "name": name.isEmpty ? "anonymous" : name,
-            "message": trimmedMessage,
-            "app_version": version,
-        ]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let ok = (response as? HTTPURLResponse)?.statusCode == 200
-                && (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["success"] as? Bool == true
-            resultText = ok ? L("送信しました。ありがとうございます。")
-                            : L("送信できませんでした。通信環境をご確認の上、もう一度お試しください。")
-            if ok { message = "" }
-        } catch {
-            resultText = L("送信できませんでした。通信環境をご確認の上、もう一度お試しください。")
-        }
+        let ok = await FeedbackRelay.send(
+            key: relayKey, subject: "Pudd1e feedback",
+            name: name, message: trimmedMessage)
+        resultText = ok ? L("送信しました。ありがとうございます。")
+                        : L("送信できませんでした。通信環境をご確認の上、もう一度お試しください。")
+        if ok { message = "" }
     }
 }
 

@@ -14,6 +14,44 @@ import Darwin
 import Foundation
 import SwiftUI
 
+/// Preference plists under Library/Preferences are owned by
+/// cfprefsd, which keeps its own cache and rewrites the file
+/// from it. Editing such a file directly without flushing that
+/// cache looks successful for a moment, then cfprefsd writes
+/// the old values back and the switch silently returns to its
+/// previous state. Flushing before reading and after writing
+/// (the approach Samae's PlistStore uses) makes the on-disk
+/// edit the one that survives.
+enum PreferencesCache {
+    private typealias FlushFn = @convention(c) (CFString, CFString) -> Void
+    private static let flushFn: FlushFn? = {
+        guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2),
+                              "_CFPreferencesFlushCachesForIdentifier")
+        else { return nil }
+        return unsafeBitCast(sym, to: FlushFn.self)
+    }()
+
+    /// The preferences domain a file belongs to, or nil when
+    /// the file is not a cfprefsd-managed preference plist.
+    static func identifier(forPath path: String) -> CFString? {
+        guard path.hasSuffix(".plist"),
+              path.contains("/Library/Preferences/")
+                || path.hasPrefix("/private/var/preferences/")
+        else { return nil }
+        let name = ((path as NSString).lastPathComponent as NSString)
+            .deletingPathExtension
+        if name == ".GlobalPreferences" {
+            return kCFPreferencesAnyApplication
+        }
+        return name as CFString
+    }
+
+    static func flush(path: String) {
+        guard let identifier = identifier(forPath: path) else { return }
+        flushFn?(identifier, kCFPreferencesCurrentUser)
+    }
+}
+
 enum IslandRender {
     static let key = "SBAlwaysRenderSystemApertureFillOnGPU"
     /// Opposite switch from the same catalogue; removed when
@@ -22,18 +60,8 @@ enum IslandRender {
     static let directory = "/private/var/mobile/Library"
     static let path = "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist"
 
-    /// Forces cfprefsd to flush and reload the global domain so
-    /// the on-disk edit is not clobbered by its cache, the same
-    /// approach Samae's PlistStore uses.
-    private typealias FlushFn = @convention(c) (CFString, CFString) -> Void
-    private static let flushFn: FlushFn? = {
-        guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2),
-                              "_CFPreferencesFlushCachesForIdentifier")
-        else { return nil }
-        return unsafeBitCast(sym, to: FlushFn.self)
-    }()
     private static func flush() {
-        flushFn?(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser)
+        PreferencesCache.flush(path: path)
     }
 
     private static func readDictionary() -> [String: Any] {
@@ -124,19 +152,20 @@ enum IslandRender {
 /// The always-render Dynamic Island switch, shown directly as a
 /// row among the Dynamic Island presets: icon, title + one-line
 /// subtitle, info button and switch, in the same format and the
-/// same icon colour as the surrounding display rows. Only the
-/// switch itself lives here; turning it on writes the setting
-/// (keeping the previous state as a backup first) and turning it
-/// off removes it again. A respring applies it.
+/// same icon colour as the surrounding display rows. Like every
+/// other switch, flipping it only stages the change; nothing is
+/// written until the bottom apply bar's Apply is tapped, so the
+/// switch can never change the device (or silently return) on
+/// its own. A respring applies it.
 struct IslandToggleRow: View {
     @EnvironmentObject var store: Store
     @State private var enabled = false
     @State private var loaded = false
     @State private var busy = false
-    /// The value currently in the file. onChange only writes
-    /// when the switch differs from it, so setting `enabled`
-    /// from the file (or putting it back after a failed write)
-    /// is never mistaken for the user flipping the switch.
+    /// The value currently in the file. The switch stages a
+    /// change only while it differs from this, so setting
+    /// `enabled` from the file is never mistaken for the user
+    /// flipping the switch.
     @State private var applied: Bool? = nil
 
     var body: some View {
@@ -154,7 +183,10 @@ struct IslandToggleRow: View {
             .layoutPriority(1)
             InfoButton(
                 title: L("Dynamic Islandを常に描画"),
-                message: L("何も表示されていないときも、Dynamic Island自体を描画し続けます。タイマーなどを表示するものではありません。オンにすると設定が書き込まれ、オフにすると元に戻ります。反映にはリスプリングが必要です。"))
+                message: CL("何も表示されていないときも、Dynamic Island自体を描画し続けます。タイマーなどを表示するものではありません。トグルを選んで、下の「適用する」を押してください。適用する前に、変更前の状態が自動でバックアップされます。反映にはリスプリングが必要です。",
+                            "Keeps drawing the Dynamic Island itself even when nothing is shown in it. It does not display a timer or similar. Choose the switch, then tap Apply below. The previous state is backed up automatically before applying. A respring is needed for it to take effect.",
+                            "即使没有显示任何内容，也会持续绘制灵动岛本身。不会显示计时器等内容。请选择开关，然后点按下方的“应用”。应用前会自动备份更改前的状态。需要重新启动 SpringBoard 才能生效。",
+                            "Sigue dibujando Dynamic Island aunque no se muestre nada en ella. No muestra un temporizador ni similar. Elige el interruptor y toca Aplicar abajo. El estado anterior se copia automáticamente antes de aplicar. Se necesita un respring para que surta efecto."))
             Toggle(L("Dynamic Islandを常に描画"), isOn: $enabled)
                 .labelsHidden().fixedSize()
                 .accessibilityLabel(L("Dynamic Islandを常に描画"))
@@ -162,11 +194,18 @@ struct IslandToggleRow: View {
                 .disabled(!loaded || busy)
                 .sensoryFeedback(.selection, trigger: enabled)
                 .onChange(of: enabled) { value in
-                    guard loaded, !busy, applied != value else { return }
-                    apply(value)
+                    guard loaded, !busy, let applied else { return }
+                    // Stage only; the bottom apply bar writes.
+                    store.stagedIslandRender = value == applied ? nil : value
                 }
         }
         .onAppear { refresh() }
+        .onChange(of: store.stagedIslandRender) { staged in
+            // Cleared from the apply bar or the staged-changes
+            // list (or applied): re-read the file so the switch
+            // shows the value that is actually in effect.
+            if staged == nil, loaded { refresh() }
+        }
     }
 
     private func refresh() {
@@ -177,7 +216,9 @@ struct IslandToggleRow: View {
                 let on = try IslandRender.isOn(store: store)
                 await MainActor.run {
                     applied = on
-                    enabled = on
+                    // A staged choice survives leaving and
+                    // returning to this row.
+                    enabled = store.stagedIslandRender ?? on
                     loaded = true
                     busy = false
                 }
@@ -185,37 +226,6 @@ struct IslandToggleRow: View {
                 await MainActor.run {
                     loaded = false
                     busy = false
-                }
-            }
-        }
-    }
-
-    private func apply(_ on: Bool) {
-        busy = true
-        Task.detached(priority: .userInitiated) {
-            do {
-                try IslandRender.set(on, store: store)
-                await MainActor.run {
-                    applied = on
-                    busy = false
-                    store.appendLog(on
-                        ? L("Dynamic Islandを常に描画：オン")
-                        : L("Dynamic Islandを常に描画：オフ"))
-                    store.recordHistory(
-                        title: L("Dynamic Islandを常に描画"),
-                        detail: on ? L("オン") : L("オフ"))
-                    store.refreshBackups()
-                    store.show(
-                        L("Dynamic Islandを常に描画"),
-                        on ? L("オンにしました。リスプリングすると反映されます。")
-                           : L("オフにしました。リスプリングすると元に戻ります。"))
-                }
-            } catch {
-                await MainActor.run {
-                    busy = false
-                    enabled = !on
-                    store.show(L("Dynamic Islandを常に描画"),
-                               error.localizedDescription)
                 }
             }
         }

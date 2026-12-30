@@ -74,7 +74,14 @@ struct StagedChangesView: View {
     private var keys: [String] { store.staged.keys.sorted() }
     private var shareText: String {
         // Identity keys never leave the device, even in a shared list.
-        keys.filter { !Store.identityKeys.contains($0) }.map { key in
+        var lines: [String] = []
+        if let islandRender = store.stagedIslandRender {
+            lines.append(CL("Dynamic Islandを常に描画 → \(islandRender ? "オン" : "オフ")",
+                            "Always Render Dynamic Island → \(islandRender ? "On" : "Off")",
+                            "始终绘制灵动岛 → \(islandRender ? "开" : "关")",
+                            "Dibujar siempre Dynamic Island → \(islandRender ? "Activado" : "Desactivado")"))
+        }
+        lines += keys.filter { !Store.identityKeys.contains($0) }.map { key in
             let name = KnownKeys.names[key].map { "\($0) " } ?? ""
             switch store.staged[key] {
             case .set(let v):
@@ -84,11 +91,12 @@ struct StagedChangesView: View {
             case nil:
                 return key
             }
-        }.joined(separator: "\n")
+        }
+        return lines.joined(separator: "\n")
     }
     var body: some View {
         List {
-            if keys.isEmpty {
+            if keys.isEmpty && store.stagedIslandRender == nil {
                 Section {
                     ContentUnavailableView(L("予約中の変更はありません"),
                                            systemImage: "arrow.left.arrow.right",
@@ -104,9 +112,37 @@ struct StagedChangesView: View {
                         Label(L("予約をすべて取り消す"), systemImage: "arrow.uturn.backward")
                     }
                 } footer: {
-                    Text(L("\(keys.count) 件を予約中。共有に識別子は含まれません。"))
+                    Text(L("\(store.stagedCount) 件を予約中。共有に識別子は含まれません。"))
                 }
                 Section {
+                    if let islandRender = store.stagedIslandRender {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            VStack(alignment: .leading, spacing: DS.textSpacing) {
+                                Text(L("Dynamic Islandを常に描画"))
+                                Text(CL(islandRender ? "オンにします" : "オフにします",
+                                        islandRender ? "Turn On" : "Turn Off",
+                                        islandRender ? "开启" : "关闭",
+                                        islandRender ? "Activar" : "Desactivar"))
+                                    .font(.footnote.bold())
+                            }
+                            Spacer(minLength: 0)
+                            Button(role: .destructive) {
+                                store.stagedIslandRender = nil
+                            } label: {
+                                Image(systemName: "arrow.uturn.backward")
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L("この変更を取り消す"))
+                        }
+                        .padding(.vertical, 2)
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                store.stagedIslandRender = nil
+                            } label: {
+                                Label(L("取り消す"), systemImage: "arrow.uturn.backward")
+                            }
+                        }
+                    }
                     ForEach(keys, id: \.self) { key in
                         VStack(alignment: .leading, spacing: DS.textSpacing) {
                             if let name = KnownKeys.names[key] {

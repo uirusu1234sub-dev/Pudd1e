@@ -25,6 +25,18 @@ final class Store: ObservableObject {
     /// read-only rather than rewritten.
     @Published var rootItems: [String: Any] = [:]
     @Published var staged: [String: StagedValue] = [:]
+    /// Staged Dynamic Island always-render change, kept apart
+    /// from `staged` because it writes .GlobalPreferences.plist,
+    /// not MobileGestalt: folding it into the Gestalt dictionary
+    /// would leak it into profiles and shared setting codes.
+    /// It still applies from the same bottom apply bar, in the
+    /// same confirmation, as every other staged change.
+    @Published var stagedIslandRender: Bool? = nil
+    /// Everything waiting for the bottom apply bar.
+    var stagedCount: Int {
+        staged.count + (stagedIslandRender == nil ? 0 : 1)
+    }
+    var hasStaged: Bool { stagedCount > 0 }
     @Published var log: [String] = []
     @Published var message: String?
     /// Set after a successful apply / restore so the interface can
@@ -376,7 +388,10 @@ final class Store: ObservableObject {
         return true
     }
 
-    func clearStaged() { staged.removeAll() }
+    func clearStaged() {
+        staged.removeAll()
+        stagedIslandRender = nil
+    }
 
     /// Cancels one staged change, leaving the rest reserved.
     func unstage(_ key: String) {
@@ -385,25 +400,50 @@ final class Store: ObservableObject {
     }
 
     func apply() {
-        guard loaded, !staged.isEmpty, !busy else { return }
+        guard loaded, hasStaged, !busy else { return }
         busy = true; message = nil
         let changes = staged
+        let islandRender = stagedIslandRender
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             do {
-                let backupName = try self.performApply(changes)
+                // Each side keeps its own pre-change backup and
+                // verifies by re-reading. If the second side
+                // fails, the staged changes stay reserved so the
+                // same values can be applied again; re-applying
+                // values that already landed is harmless.
+                var backupName: String? = nil
+                if !changes.isEmpty {
+                    backupName = try self.performApply(changes)
+                }
+                if let islandRender {
+                    try IslandRender.set(islandRender, store: self)
+                }
                 let root = try self.readRoot()
+                let totalCount = changes.count + (islandRender == nil ? 0 : 1)
                 await MainActor.run {
                     self.root = root
                     self.rootItems = root
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
                     self.staged.removeAll()
-                    self.lastBackupName = backupName
+                    self.stagedIslandRender = nil
+                    if let backupName { self.lastBackupName = backupName }
                     self.busy = false
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                     self.offerRespring(L("適用しました"), L("リスプリングすると反映される場合があります。反映されない場合は、端末を再起動してください。"))
-                    self.appendLog(L("適用完了。バックアップ：") + backupName)
-                    self.recordHistory(title: L("適用"), detail: L("\(changes.count) 件のキーを変更。バックアップ：") + backupName)
+                    if let backupName {
+                        self.appendLog(L("適用完了。バックアップ：") + backupName)
+                        self.recordHistory(title: L("適用"), detail: L("\(totalCount) 件のキーを変更。バックアップ：") + backupName)
+                    } else {
+                        self.appendLog(CL("適用完了：Dynamic Islandを常に描画",
+                                          "Applied: Always Render Dynamic Island",
+                                          "已应用：始终绘制灵动岛",
+                                          "Aplicado: Dibujar siempre Dynamic Island"))
+                        self.recordHistory(title: L("適用"), detail: CL("Dynamic Islandを常に描画を\(islandRender == true ? "オン" : "オフ")にしました。",
+                                          "Always Render Dynamic Island turned \(islandRender == true ? "on" : "off").",
+                                          "已\(islandRender == true ? "开启" : "关闭")始终绘制灵动岛。",
+                                          "Dibujar siempre Dynamic Island se \(islandRender == true ? "activó" : "desactivó")."))
+                    }
                     self.refreshBackups()
                 }
             } catch {

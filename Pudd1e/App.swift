@@ -281,7 +281,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var contentWithApplyBar: some View {
-        if store.staged.isEmpty {
+        if !store.hasStaged {
             tabs
         } else {
             // Real iOS 26 placement: the apply bar lives in the
@@ -321,7 +321,7 @@ struct ContentView: View {
             } label: {
                 Label(L("プリセット"), systemImage: "slider.horizontal.3")
             }
-            .badge(store.staged.count)
+            .badge(store.stagedCount)
             Tab(value: 2) {
                 ToolsView()
             } label: {
@@ -361,7 +361,7 @@ struct ApplyBar: View {
         HStack(spacing: DS.rowSpacing) {
             Button { showingChanges = true } label: {
                 HStack(spacing: 4) {
-                    Text(inline ? L("\(store.staged.count) 件") : L("変更 \(store.staged.count) 件"))
+                    Text(inline ? L("\(store.stagedCount) 件") : L("変更 \(store.stagedCount) 件"))
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     Image(systemName: "chevron.up")
@@ -403,7 +403,7 @@ struct ApplyBar: View {
             }
             .environmentObject(store)
         }
-        .sensoryFeedback(.selection, trigger: store.staged.count)
+        .sensoryFeedback(.selection, trigger: store.stagedCount)
         .confirmationDialog(L("予約中の変更をすべて取り消しますか？"),
                             isPresented: $confirmingClear, titleVisibility: .visible) {
             Button(L("予約をすべて取り消す"), role: .destructive) { store.clearStaged() }
@@ -413,7 +413,7 @@ struct ApplyBar: View {
         }
         .confirmationDialog(L("変更を適用しますか？"),
                             isPresented: $confirming, titleVisibility: .visible) {
-            Button(L("\(store.staged.count) 件を適用する")) { store.apply() }
+            Button(L("\(store.stagedCount) 件を適用する")) { store.apply() }
             Button(L("キャンセル"), role: .cancel) {}
         } message: {
             Text(L("適用前に自動でバックアップします。適用後はリスプリングしてください。反映されない場合は端末を再起動してください。"))

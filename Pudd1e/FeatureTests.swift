@@ -2,9 +2,11 @@
 // Pudd1e — feature test checklist. One list covering every
 // feature, including the customization and more-tools catalogues,
 // so each can be opened and marked from a single place. It lives
-// under Tools > Other instead of taking a sixth tab: the five
-// system tabs stay as they are. Results and memos are kept only
-// in this app's defaults; nothing is sent anywhere.
+// inside Feedback instead of taking a sixth tab or a separate
+// Tools entry: the five system tabs stay as they are. Results
+// and memos are kept in this app's defaults, and are sent only
+// when the user reviews them and taps Send, through the same
+// anonymous relay as feedback.
 import SwiftUI
 
 enum FeatureTestResult: String, CaseIterable {
@@ -140,7 +142,7 @@ enum FeatureTestCatalogue {
                  L("内容の確認、作成、保管、引き渡し"),
                  "photo.on.rectangle.angled", .cyan, .wallpaper),
             item("daemons", toolsSection, L("デーモン無効化"),
-                 L("選択を書き出し"),
+                 CL("選んで下のボタンで適用", "Choose, then apply below", "选择后点按下方应用", "Elige y aplica abajo"),
                  "gearshape.2.fill", .gray, .daemons),
             item("spoof", toolsSection, L("機種偽装"),
                  L("ProductType、機種名"),
@@ -164,7 +166,7 @@ enum FeatureTestCatalogue {
                  L("アクセス層の記録"),
                  "terminal.fill", .gray, .log),
             item("feedback", toolsSection, L("フィードバック"),
-                 L("匿名で送信できます"),
+                 CL("匿名で送信、機能テスト", "Send anonymously, feature tests", "匿名发送、功能测试", "Envío anónimo, prueba de funciones"),
                  "paperplane.fill", .blue, .feedback),
             item("update", toolsSection, L("ソフトウェアアップデート"),
                  CL("新しいバージョンの確認と取得", "Check for and get new versions", "检查并获取新版本", "Buscar y obtener versiones nuevas"),
@@ -213,6 +215,9 @@ struct FeatureTestsView: View {
     @State private var query = ""
     @State private var filter: FeatureTestResult? = nil
     @State private var confirmingReset = false
+    @State private var showingSendReview = false
+    @State private var sendingResults = false
+    @State private var sendResultText = ""
 
     private var records: [String: FeatureTestRecord] {
         FeatureTestStore.load(rawRecords)
@@ -252,6 +257,16 @@ struct FeatureTestsView: View {
         }
         return lines.joined(separator: "\n")
     }
+    /// Anything worth sending: a recorded result or a memo.
+    /// With neither, sending stays disabled.
+    private var hasResults: Bool {
+        allItems.contains {
+            result(of: $0) != .untested
+                || !(records[$0.id]?.memo ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .isEmpty
+        }
+    }
 
     var body: some View {
         List {
@@ -278,15 +293,43 @@ struct FeatureTestsView: View {
                         symbol: "square.and.arrow.up.fill", color: .blue)
                 }
                 SettingsActionRow(
+                    title: CL("結果を送信", "Send Results",
+                              "发送结果", "Enviar resultados"),
+                    detail: hasResults
+                        ? CL("内容を確認してから匿名で送信します",
+                             "Review the contents, then send anonymously",
+                             "确认内容后匿名发送",
+                             "Revisa el contenido y envíalo de forma anónima")
+                        : CL("結果を付けると送信できます",
+                             "Record a result to send",
+                             "记录结果后即可发送",
+                             "Anota un resultado para poder enviarlo"),
+                    symbol: "paperplane.fill", color: .blue,
+                    showChevron: true) { showingSendReview = true }
+                    .disabled(!hasResults || sendingResults)
+                    .opacity(hasResults ? 1 : 0.45)
+                if sendingResults {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("送信しています…", "Sending…",
+                                "正在发送…", "Enviando…"))
+                            .foregroundStyle(.secondary)
+                    }
+                } else if !sendResultText.isEmpty {
+                    Text(sendResultText)
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                SettingsActionRow(
                     title: CL("結果をすべて消す", "Clear All Results",
                               "清除全部结果", "Borrar todos los resultados"),
                     symbol: "trash.fill", color: .red,
                     role: .destructive) { confirmingReset = true }
             } footer: {
-                Text(CL("各項目を開くと、その機能の画面へ進んで結果とメモを付けられます。結果はこのアプリの中だけに保存されます。",
-                        "Open an item to go to that feature and record a result and memo. Results stay inside this app.",
-                        "打开任一项目即可进入该功能并记录结果与备注。结果只保存在本应用内。",
-                        "Abre un elemento para ir a esa función y anotar el resultado y una nota. Los resultados se quedan en esta app."))
+                Text(CL("各項目を開くと、その機能の画面へ進んで結果とメモを付けられます。結果はこのアプリの中に保存され、「結果を送信」を押したときだけ送信されます。",
+                        "Open an item to go to that feature and record a result and memo. Results are saved in this app and sent only when you tap Send Results.",
+                        "打开任一项目即可进入该功能并记录结果与备注。结果保存在本应用内，仅在点按“发送结果”时发送。",
+                        "Abre un elemento para ir a esa función y anotar el resultado y una nota. Los resultados se guardan en esta app y solo se envían al tocar Enviar resultados."))
             }
             if FeatureTestCatalogue.sections.allSatisfy({ shown($0).isEmpty }) {
                 ContentUnavailableView.search(text: query)
@@ -325,6 +368,9 @@ struct FeatureTestsView: View {
         .searchable(text: $query,
                     prompt: CL("機能を検索", "Search features",
                                "搜索功能", "Buscar funciones"))
+        .sheet(isPresented: $showingSendReview) {
+            sendReviewSheet
+        }
         .confirmationDialog(
             CL("結果をすべて消しますか？", "Clear all results?",
                "要清除全部结果吗？", "¿Borrar todos los resultados?"),
@@ -333,6 +379,78 @@ struct FeatureTestsView: View {
                    role: .destructive) { rawRecords = "{}" }
             Button(L("キャンセル"), role: .cancel) {}
         }
+    }
+
+    /// Review-before-send sheet: the exact text that will be
+    /// sent, including progress, every result and every memo.
+    private var sendReviewSheet: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent(
+                        CL("進み具合", "Progress", "进度", "Progreso"),
+                        value: summary)
+                }
+                Section {
+                    Text(summaryText)
+                        .font(.footnote)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } header: {
+                    Text(CL("送信する内容", "Contents to Send",
+                            "要发送的内容", "Contenido a enviar"))
+                } footer: {
+                    Text(CL("匿名で送信されます。端末の識別子やMobileGestaltの内容は送信されません。メモも含まれます。",
+                            "Sent anonymously. Device identifiers and MobileGestalt contents are not sent. Memos are included.",
+                            "将匿名发送。不会发送设备标识符或 MobileGestalt 内容。备注也会包含在内。",
+                            "Se envía de forma anónima. No se envían identificadores del dispositivo ni contenido de MobileGestalt. Las notas están incluidas."))
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(CL("結果を送信", "Send Results",
+                                "发送结果", "Enviar resultados"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("キャンセル")) { showingSendReview = false }
+                        .disabled(sendingResults)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        Task { await sendResults() }
+                    } label: {
+                        if sendingResults { ProgressView() }
+                        else { Text(L("送信する")).bold() }
+                    }
+                    .disabled(!hasResults || sendingResults)
+                }
+            }
+            .interactiveDismissDisabled(sendingResults)
+        }
+        .presentationDetents([.large])
+    }
+
+    private func sendResults() async {
+        guard hasResults, !sendingResults else { return }
+        // Snapshot first, so what was reviewed is what is sent
+        // even if a record changes while sending.
+        let message = summaryText
+        sendingResults = true
+        defer { sendingResults = false }
+        let key = await FeedbackRelay.loadKey()
+        let ok = await FeedbackRelay.send(
+            key: key, subject: "Pudd1e feature test results",
+            name: "", message: message)
+        sendResultText = ok
+            ? CL("結果を送信しました。ありがとうございます。",
+                 "Results sent. Thank you.",
+                 "结果已发送。谢谢。",
+                 "Resultados enviados. Gracias.")
+            : CL("送信できませんでした。通信環境をご確認の上、もう一度お試しください。",
+                 "Could not send. Check your connection and try again.",
+                 "无法发送。请检查网络连接后重试。",
+                 "No se pudo enviar. Comprueba la conexión e inténtalo de nuevo.")
+        if ok { showingSendReview = false }
     }
 }
 

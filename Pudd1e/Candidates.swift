@@ -10,8 +10,7 @@
 // worse_query access layer. Every change first keeps the
 // previous file (or records that it did not exist) inside this
 // app's container, verifies the write by reading it back, and
-// can be restored from the same screen. Features that have not
-// been confirmed on iPhone SE 3 / iOS 27.3 say so in the app.
+// can be restored from the same screen.
 import Foundation
 import PhotosUI
 import SwiftUI
@@ -67,7 +66,7 @@ enum CandidateFeature: String, CaseIterable, Identifiable {
         case .airDrop:
             return CL("AirDrop「すべての人」を常時有効に", "AirDrop Everyone, Always", "AirDrop 始终允许所有人", "AirDrop para todos, siempre")
         case .carPlayWallpaper:
-            return CL("CarPlay壁紙の差し替え", "CarPlay Wallpaper", "CarPlay 壁纸", "Fondo de CarPlay")
+            return CL("CarPlay壁紙", "CarPlay Wallpaper", "CarPlay 壁纸", "Fondo de CarPlay")
         case .installedWallpaper:
             return CL("今の壁紙の取り出し", "Installed Wallpaper", "导出当前壁纸", "Fondo instalado")
         case .appArtwork:
@@ -77,7 +76,7 @@ enum CandidateFeature: String, CaseIterable, Identifiable {
         case .shortcuts:
             return CL("ショートカットのバナー消し・隠しシステムアプリ", "Shortcuts and Hidden System Apps", "快捷指令横幅与隐藏系统应用", "Atajos y apps del sistema ocultas")
         case .liquidGlassApps:
-            return CL("他社アプリのLiquid Glass有効化", "Liquid Glass in Other Apps", "其他应用的 Liquid Glass", "Liquid Glass en otras apps")
+            return CL("Liquid Glassの調整", "Liquid Glass Settings", "Liquid Glass 调整", "Ajustes de Liquid Glass")
         }
     }
 
@@ -98,7 +97,7 @@ enum CandidateFeature: String, CaseIterable, Identifiable {
         case .airDrop:
             return CL("10分で戻る制限を外します", "Remove the 10-minute timeout", "取消 10 分钟后自动恢复的限制", "Quitar el límite de 10 minutos")
         case .carPlayWallpaper:
-            return CL("ライトとダークの壁紙を変更", "Replace light and dark wallpapers", "更换浅色与深色壁纸", "Cambiar fondos claro y oscuro")
+            return CL("壁紙ファイルの確認とバックアップ", "Review and back up wallpaper files", "查看并备份壁纸文件", "Revisar y copiar los archivos de fondo")
         case .installedWallpaper:
             return CL("元画像と見た目を保存・共有", "Save and share the originals", "保存并分享原图", "Guardar y compartir los originales")
         case .appArtwork:
@@ -108,7 +107,7 @@ enum CandidateFeature: String, CaseIterable, Identifiable {
         case .shortcuts:
             return CL("通知バナーと隠れたアプリ", "Banners and hidden apps", "通知横幅与隐藏应用", "Banners y apps ocultas")
         case .liquidGlassApps:
-            return CL("対応アプリ内部の実験設定", "Experimental settings in supported apps", "受支持应用内的实验设置", "Ajustes experimentales en apps compatibles")
+            return CL("反射や無効化、他社アプリへの適用", "Highlights, disabling and other apps", "反光、停用与其他应用", "Reflejos, desactivación y otras apps")
         }
     }
 
@@ -146,7 +145,7 @@ enum CandidateFeature: String, CaseIterable, Identifiable {
     var dangerous: Bool {
         switch self {
         case .hiddenSettings, .profileSwitches, .iconTheme,
-             .keypadTheme, .appArtwork:
+             .keypadTheme, .appArtwork, .liquidGlassApps:
             return true
         default:
             return false
@@ -233,6 +232,7 @@ enum CandidateFiles {
         do {
             for (index, path) in unique.enumerated() {
                 let parent = (path as NSString).deletingLastPathComponent
+                PreferencesCache.flush(path: path)
                 let data: Data? = try store.withAccessPath(parent) {
                     FileManager.default.contents(atPath: path)
                 }
@@ -287,7 +287,9 @@ enum CandidateFiles {
     }
 
     /// Restores the newest change record. The state from before
-    /// the restore is kept as a safety record first.
+    /// the restore is kept as a safety record first, and if the
+    /// restore itself fails part-way, that safety state is put
+    /// back so the device is not left half-restored.
     @discardableResult
     static func restoreLatest(store: Store,
                               feature: CandidateFeature) throws -> Int {
@@ -298,18 +300,38 @@ enum CandidateFiles {
                         "尚无可恢复的备份。",
                         "Aún no hay una copia para restaurar.")
         }
-        _ = try backup(store: store, feature: feature,
-                       paths: record.entries.map(\.path), safety: true)
+        let safety = try backup(store: store, feature: feature,
+                                paths: record.entries.map(\.path),
+                                safety: true)
+        do {
+            try restoreEntries(store: store, record: record)
+        } catch {
+            _ = try? restoreEntries(store: store, record: safety)
+            throw error
+        }
+        return record.entries.count
+    }
+
+    private static func restoreEntries(
+        store: Store, record: CandidateBackupRecord) throws {
         for entry in record.entries {
             try checkPath(entry.path)
             let parent = (entry.path as NSString).deletingLastPathComponent
+            PreferencesCache.flush(path: entry.path)
             try store.withAccessPath(parent) {
-                if entry.existed, let name = entry.fileName {
+                if entry.existed {
+                    guard let name = entry.fileName else {
+                        throw error("バックアップの記録が読み取れなかったため、何も変更していません。",
+                                    "The backup record could not be read, so nothing was changed.",
+                                    "无法读取备份记录，因此未做任何更改。",
+                                    "No se pudo leer el registro de la copia, así que no se cambió nada.")
+                    }
                     let data = try Data(contentsOf:
                         record.directory.appendingPathComponent(name))
                     try FileManager.default.createDirectory(
                         atPath: parent, withIntermediateDirectories: true)
                     try data.write(to: URL(fileURLWithPath: entry.path))
+                    PreferencesCache.flush(path: entry.path)
                     guard FileManager.default.contents(atPath: entry.path) == data
                     else {
                         throw error("復元後の確認ができませんでした。",
@@ -319,10 +341,10 @@ enum CandidateFiles {
                     }
                 } else if FileManager.default.fileExists(atPath: entry.path) {
                     try FileManager.default.removeItem(atPath: entry.path)
+                    PreferencesCache.flush(path: entry.path)
                 }
             }
         }
-        return record.entries.count
     }
 
     /// Backup, write (or delete when data is nil), verify, and
@@ -342,16 +364,22 @@ enum CandidateFiles {
         do {
             for (path, data) in files {
                 let parent = (path as NSString).deletingLastPathComponent
+                PreferencesCache.flush(path: path)
                 try store.withAccessPath(parent) {
-                    if originals[path] == nil {
-                        originals[path] = FileManager.default
-                            .contents(atPath: path)
+                    if !originals.keys.contains(path) {
+                        // .some(nil) records "did not exist";
+                        // assigning nil would remove the key and
+                        // a repeated path would re-read the
+                        // already-written file as its original.
+                        originals[path] = .some(FileManager.default
+                            .contents(atPath: path))
                     }
                     if let data {
                         try FileManager.default.createDirectory(
                             atPath: parent,
                             withIntermediateDirectories: true)
                         try data.write(to: URL(fileURLWithPath: path))
+                        PreferencesCache.flush(path: path)
                         guard FileManager.default
                             .contents(atPath: path) == data else {
                             throw error("書き込み後の確認ができませんでした。元の状態に戻します。",
@@ -361,6 +389,7 @@ enum CandidateFiles {
                         }
                     } else if FileManager.default.fileExists(atPath: path) {
                         try FileManager.default.removeItem(atPath: path)
+                        PreferencesCache.flush(path: path)
                     }
                 }
             }
@@ -368,12 +397,20 @@ enum CandidateFiles {
             // Best-effort rollback of everything touched so far.
             for (path, original) in originals {
                 let parent = (path as NSString).deletingLastPathComponent
+                PreferencesCache.flush(path: path)
                 _ = try? store.withAccessPath(parent) {
                     if let original {
+                        try? FileManager.default.createDirectory(
+                            atPath: parent,
+                            withIntermediateDirectories: true)
                         try? original.write(to: URL(fileURLWithPath: path))
                     } else {
                         try? FileManager.default.removeItem(atPath: path)
                     }
+                    // The rollback write needs the same cache
+                    // flush as the write it undoes, or cfprefsd
+                    // can write the failed values back again.
+                    PreferencesCache.flush(path: path)
                 }
             }
             throw error
@@ -382,6 +419,7 @@ enum CandidateFiles {
 
     static func read(store: Store, path: String) throws -> Data? {
         try checkPath(path)
+        PreferencesCache.flush(path: path)
         let parent = (path as NSString).deletingLastPathComponent
         return try store.withAccessPath(parent) {
             FileManager.default.contents(atPath: path)
@@ -401,24 +439,51 @@ enum CandidateFiles {
         return dict
     }
 
-    /// Edits one plist dictionary in place with backup and
-    /// read-back verification. Returning false from the closure
-    /// leaves the file untouched.
-    static func editPlist(store: Store, feature: CandidateFeature,
-                          path: String,
-                          _ mutate: (inout [String: Any]) -> Bool) throws {
-        var dict = try readPlist(store: store, path: path)
-        guard mutate(&dict) else { return }
-        guard PropertyListSerialization.propertyList(dict, isValidFor: .binary)
-        else {
-            throw error("編集後の内容が正しいplistにならなかったため、書き込んでいません。",
-                        "The edited content was not a valid plist, so it was not written.",
-                        "编辑后的内容不是有效的 plist，因此未写入。",
-                        "El contenido editado no era un plist válido, así que no se escribió.")
+    /// Edits several plist dictionaries as one change: every
+    /// file is read (with the preferences cache flushed) and
+    /// serialised first, then all of them are written under a
+    /// single backup, so a failure rolls every file back
+    /// together instead of leaving earlier files changed.
+    static func writePlistEdits(
+        store: Store, feature: CandidateFeature, paths: [String],
+        _ mutate: (String, inout [String: Any]) -> Bool) throws {
+        var files: [(String, Data?)] = []
+        for path in Array(Set(paths)).sorted() {
+            var dict = try readPlist(store: store, path: path)
+            guard mutate(path, &dict) else { continue }
+            guard PropertyListSerialization.propertyList(
+                    dict, isValidFor: .binary) else {
+                throw error("編集後の内容が正しいplistにならなかったため、書き込んでいません。",
+                            "The edited content was not a valid plist, so it was not written.",
+                            "编辑后的内容不是有效的 plist，因此未写入。",
+                            "El contenido editado no era un plist válido, así que no se escribió.")
+            }
+            files.append((path, try PropertyListSerialization.data(
+                fromPropertyList: dict, format: .binary, options: 0)))
         }
-        let data = try PropertyListSerialization.data(
-            fromPropertyList: dict, format: .binary, options: 0)
-        try write(store: store, feature: feature, path: path, data: data)
+        try writeMany(store: store, feature: feature, files: files)
+    }
+
+    /// Verifies a change by reading it back. When the check
+    /// fails, the pre-change backup is restored before the
+    /// error is reported, so the message never claims a
+    /// rollback that did not happen.
+    static func verifyOrRollback(store: Store,
+                                 feature: CandidateFeature,
+                                 _ check: () throws -> Bool) throws {
+        if (try? check()) == true { return }
+        do {
+            _ = try restoreLatest(store: store, feature: feature)
+        } catch {
+            throw error("設定を書き込んだあとに確認できず、元の状態への復元もできませんでした。下の「変更前の状態に戻す」を試してください。",
+                        "The setting could not be confirmed after writing, and restoring the previous state also failed. Try “Restore the Previous State” below.",
+                        "写入后无法确认设置，恢复原状也失败。请尝试下方的“恢复更改前的状态”。",
+                        "No se pudo confirmar el ajuste tras escribirlo y tampoco se pudo restaurar. Prueba «Restaurar el estado anterior».")
+        }
+        throw error("設定を書き込んだあとに確認できませんでした。元の状態に戻しました。",
+                    "The setting could not be confirmed after writing. The previous state has been restored.",
+                    "写入后无法确认设置。已恢复原状。",
+                    "No se pudo confirmar el ajuste tras escribirlo. Se restauró el estado anterior.")
     }
 
     /// Bounded recursive listing under one granted root.
@@ -476,10 +541,10 @@ struct CandidateNotice: View {
     let feature: CandidateFeature
     var body: some View {
         VStack(alignment: .leading, spacing: DS.textSpacing) {
-            Text(CL("変更する前に自動でバックアップを作成し、この画面から元に戻せます。iPhone SE 3 / iOS 27.3での実機確認はまだのため、効かない場合があります。",
-                    "A backup is created automatically before each change and can be restored from this screen. This has not yet been confirmed on iPhone SE 3 / iOS 27.3, so it may not take effect.",
-                    "每次更改前都会自动创建备份，并可在此画面恢复。尚未在 iPhone SE 3 / iOS 27.3 上实机确认，可能不会生效。",
-                    "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde esta pantalla. Aún no se ha confirmado en iPhone SE 3 / iOS 27.3, así que puede no surtir efecto."))
+            Text(CL("変更する前に自動でバックアップを作成し、この画面から元に戻せます。",
+                    "A backup is created automatically before each change and can be restored from this screen.",
+                    "每次更改前都会自动创建备份，并可在此画面恢复。",
+                    "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde esta pantalla."))
                 .font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(CL("機能の候補とファイルの場所はGestaltMoonとFacet（いずれもGPL-3.0）を参照しました。",
@@ -498,6 +563,11 @@ struct CandidateNotice: View {
 final class CandidateRunner: ObservableObject {
     @Published var busy = false
     @Published var message: String?
+    /// Whether the last finished run succeeded. Toggle screens
+    /// use this to keep their staged selection as the applied
+    /// state after a verified write, instead of reloading from
+    /// disk and risking a switch visibly returning.
+    @Published var lastSucceeded = false
 
     func run(store: Store, feature: CandidateFeature,
              success: String,
@@ -505,22 +575,25 @@ final class CandidateRunner: ObservableObject {
         guard !busy else { return }
         busy = true
         message = nil
+        lastSucceeded = false
         Task.detached(priority: .userInitiated) {
             do {
                 let extra = try work(store)
                 await MainActor.run {
-                    self.busy = false
+                    self.lastSucceeded = true
                     self.message = extra ?? success
                     store.appendLog(feature.title + "：" + (extra ?? success))
                     store.recordHistory(title: feature.title,
                                         detail: extra ?? success)
                     store.refreshBackups()
+                    self.busy = false
                 }
             } catch {
                 await MainActor.run {
-                    self.busy = false
+                    self.lastSucceeded = false
                     self.message = error.localizedDescription
                     store.appendLog(feature.title + "：" + error.localizedDescription)
+                    self.busy = false
                 }
             }
         }
@@ -572,17 +645,6 @@ struct CandidateRestoreSection: View {
             Text(latestText)
                 .font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if runner.busy {
-                HStack(spacing: DS.rowSpacing) {
-                    ProgressView()
-                    Text(CL("処理中…", "Working…", "处理中…", "Procesando…"))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if let message = runner.message {
-                Text(message).font(.footnote).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         } header: {
             Text(CL("元に戻す", "Restore", "恢复", "Restaurar"))
         } footer: {
@@ -625,10 +687,146 @@ struct CandidateRestoreSection: View {
     }
 }
 
+/// Progress, result or next-step hint above the fixed bottom
+/// bar, so feedback is visible without scrolling to the end of
+/// the list. Real system Liquid Glass, like the apply bars.
+struct CandidateBarMessage: View {
+    var message: String?
+    var hint: String?
+
+    var body: some View {
+        Group {
+            if let text = message ?? hint {
+                Text(text)
+                    .font(.footnote)
+                    .foregroundStyle(message == nil
+                                     ? Color.secondary : Color.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.horizontal, 16)
+            }
+        }
+    }
+}
+
+/// Fixed bottom action bar for the screens that are not staged
+/// toggles, in the same shape as ToggleApplyBar: the one main
+/// action (and, where a screen has a second distinct action, a
+/// secondary one) stays at the bottom of the screen instead of
+/// inside the scrolling list, so it is always reachable and
+/// there is exactly one place to apply. Changes ask for
+/// confirmation first, with the same automatic-backup note as
+/// the toggle bar; exports and backups run straight away.
+struct CandidateActionBar: View {
+    var busy = false
+    var message: String?
+    var hint: String?
+    let primaryTitle: String
+    let primarySymbol: String
+    var primaryDisabled = false
+    var primaryDestructive = false
+    var primaryConfirm = true
+    var secondaryTitle: String?
+    var secondarySymbol: String?
+    var secondaryDisabled = false
+    var secondaryDestructive = false
+    var secondaryConfirm = true
+    let onPrimary: () -> Void
+    var onSecondary: (() -> Void)?
+
+    private enum Confirming { case primary, secondary }
+    @State private var confirming: Confirming?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            CandidateBarMessage(message: message,
+                                hint: primaryDisabled ? hint : nil)
+            HStack(spacing: DS.rowSpacing) {
+                if let secondaryTitle, let secondarySymbol {
+                    Button {
+                        if secondaryConfirm {
+                            confirming = .secondary
+                        } else {
+                            onSecondary?()
+                        }
+                    } label: {
+                        Label(secondaryTitle,
+                              systemImage: secondarySymbol)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .applyBarSecondary()
+                    .foregroundStyle(secondaryDestructive
+                                     ? Color.red : Color.primary)
+                    .disabled(secondaryDisabled || busy)
+                }
+                Button {
+                    if primaryConfirm {
+                        confirming = .primary
+                    } else {
+                        onPrimary()
+                    }
+                } label: {
+                    if busy {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Label(primaryTitle, systemImage: primarySymbol)
+                            .font(.body.bold())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .applyBarPrimary()
+                .disabled(primaryDisabled || busy)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .glassEffect(.regular, in: .capsule)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+        }
+        .confirmationDialog(
+            CL("変更を適用しますか？", "Apply this change?",
+               "要应用此更改吗？", "¿Aplicar este cambio?"),
+            isPresented: Binding(
+                get: { confirming != nil },
+                set: { if !$0 { confirming = nil } }),
+            titleVisibility: .visible) {
+            Button(confirming == .secondary
+                   ? (secondaryTitle ?? primaryTitle) : primaryTitle,
+                   role: (confirming == .secondary
+                          ? secondaryDestructive
+                          : primaryDestructive)
+                       ? ButtonRole.destructive : nil) {
+                let action = confirming
+                confirming = nil
+                if action == .secondary {
+                    onSecondary?()
+                } else {
+                    onPrimary()
+                }
+            }
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) { confirming = nil }
+        } message: {
+            Text(CL("変更する前に、変更前の状態が自動でバックアップされます。元に戻すときは、この画面の「変更前の状態に戻す」を使ってください。",
+                    "The previous state is backed up automatically before the change. To undo, use “Restore the Previous State” on this screen.",
+                    "更改前会自动备份更改前的状态。需要撤销时，请使用此画面的“恢复更改前的状态”。",
+                    "El estado anterior se copia automáticamente antes del cambio. Para deshacerlo, usa «Restaurar el estado anterior» en esta pantalla."))
+        }
+    }
+}
+
 /// One header for every candidate screen: the same icon plate
 /// and colour as the hub row, the same explanation button, what
 /// the screen can do, the automatic backup, how to restore,
-/// the unconfirmed-on-device note, and — for dangerous items —
+/// and — for dangerous items —
 /// a red warning plus the lock banner while locked.
 struct CandidateHeaderSection: View {
     @EnvironmentObject var store: Store
@@ -645,19 +843,28 @@ struct CandidateHeaderSection: View {
                 RowLabel(title: feature.title, detail: feature.detail,
                          symbol: feature.symbol, color: feature.color)
                 InfoButton(title: feature.title,
-                           message: what + "\n\n" + CL(
-                            "変更する前に自動でバックアップを作成し、この画面の「変更前の状態に戻す」から元に戻せます。iPhone SE 3 / iOS 27.3での実機確認はまだのため、効かない場合があります。",
-                            "A backup is created automatically before each change and can be restored with “Restore the Previous State” on this screen. This has not yet been confirmed on iPhone SE 3 / iOS 27.3, so it may not take effect.",
-                            "每次更改前都会自动创建备份，并可通过此画面的“恢复更改前的状态”恢复。尚未在 iPhone SE 3 / iOS 27.3 上实机确认，可能不会生效。",
-                            "Se crea una copia automáticamente antes de cada cambio y se puede restaurar con «Restaurar el estado anterior» en esta pantalla. Aún no se ha confirmado en iPhone SE 3 / iOS 27.3, así que puede no surtir efecto."),
+                           message: what + "\n\n" + (feature == .installedWallpaper
+                            ? CL("壁紙自体は変更しないため、バックアップは作成しません。",
+                                 "The wallpaper itself is not changed, so no backup is created.",
+                                 "不会更改壁纸本身，因此不创建备份。",
+                                 "El fondo no se cambia, así que no se crea ninguna copia.")
+                            : CL("変更する前に自動でバックアップを作成し、この画面の「変更前の状態に戻す」から元に戻せます。",
+                                 "A backup is created automatically before each change and can be restored with “Restore the Previous State” on this screen.",
+                                 "每次更改前都会自动创建备份，并可通过此画面的“恢复更改前的状态”恢复。",
+                                 "Se crea una copia automáticamente antes de cada cambio y se puede restaurar con «Restaurar el estado anterior» en esta pantalla.")),
                            caution: feature.dangerous)
             }
             Text(what)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(CL("変更する前に自動でバックアップを作成します。元に戻すときは、この画面下部の「変更前の状態に戻す」を使ってください。iPhone SE 3 / iOS 27.3での実機確認はまだのため、効かない場合があります。",
-                    "A backup is created automatically before each change. To undo, use “Restore the Previous State” at the bottom of this screen. This has not yet been confirmed on iPhone SE 3 / iOS 27.3, so it may not take effect.",
-                    "每次更改前都会自动创建备份。需要撤销时，请使用此画面底部的“恢复更改前的状态”。尚未在 iPhone SE 3 / iOS 27.3 上实机确认，可能不会生效。",
-                    "Se crea una copia automáticamente antes de cada cambio. Para deshacerlo, usa «Restaurar el estado anterior» al final de esta pantalla. Aún no se ha confirmado en iPhone SE 3 / iOS 27.3, así que puede no surtir efecto."))
+            Text(feature == .installedWallpaper
+                 ? CL("壁紙自体は変更しません。保存したファイルは共有ボタンから送れます。",
+                      "The wallpaper itself is not changed. Send the saved file with the share button.",
+                      "不会更改壁纸本身。保存的文件可通过分享按钮发送。",
+                      "El fondo no se cambia. Envía el archivo guardado con el botón de compartir.")
+                 : CL("変更する前に自動でバックアップを作成します。元に戻すときは、この画面下部の「変更前の状態に戻す」を使ってください。",
+                      "A backup is created automatically before each change. To undo, use “Restore the Previous State” at the bottom of this screen.",
+                      "每次更改前都会自动创建备份。需要撤销时，请使用此画面底部的“恢复更改前的状态”。",
+                      "Se crea una copia automáticamente antes de cada cambio. Para deshacerlo, usa «Restaurar el estado anterior» al final de esta pantalla."))
                 .font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if feature.dangerous {
@@ -917,10 +1124,10 @@ struct CandidatesView: View {
                                              color: feature.color)
                                     InfoButton(title: feature.title,
                                                message: feature.detail + "\n\n"
-                                                + CL("変更する前に自動でバックアップを作成し、各画面から元に戻せます。iPhone SE 3 / iOS 27.3での実機確認はまだのため、効かない場合があります。",
-                                                     "A backup is created automatically before each change and can be restored from each screen. This has not yet been confirmed on iPhone SE 3 / iOS 27.3, so it may not take effect.",
-                                                     "每次更改前都会自动创建备份，并可在各画面恢复。尚未在 iPhone SE 3 / iOS 27.3 上实机确认，可能不会生效。",
-                                                     "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde cada pantalla. Aún no se ha confirmado en iPhone SE 3 / iOS 27.3, así que puede no surtir efecto."),
+                                                + CL("変更する前に自動でバックアップを作成し、各画面から元に戻せます。",
+                                                     "A backup is created automatically before each change and can be restored from each screen.",
+                                                     "每次更改前都会自动创建备份，并可在各画面恢复。",
+                                                     "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde cada pantalla."),
                                                caution: feature.dangerous)
                                 }
                             }
@@ -956,7 +1163,7 @@ struct CandidateDetailView: View {
             case .appArtwork: AppArtworkCandidateView()
             case .profileSwitches: ProfileSwitchesCandidateView()
             case .shortcuts: ShortcutsCandidateView()
-            case .liquidGlassApps: LiquidGlassAppsCandidateView()
+            case .liquidGlassApps: LiquidGlassCandidateView()
             }
         }
         .navigationTitle(feature.title)
@@ -1246,28 +1453,34 @@ struct StatusBarCandidateView: View {
             } header: {
                 Text(CL("アイコンを隠す", "Hide Icons", "隐藏图标",
                         "Ocultar iconos"))
-            }
-            Section {
-                Button { apply() } label: {
-                    Label(CL("適用する", "Apply", "应用", "Aplicar"),
-                          systemImage: "checkmark.circle.fill")
-                }
-                .disabled(runner.busy)
-                Button(role: .destructive) { clear() } label: {
-                    Label(CL("上書きをすべて消す", "Remove All Overrides",
-                             "移除全部覆盖", "Quitar todas las sustituciones"),
-                          systemImage: "trash")
-                }
-                .disabled(runner.busy)
             } footer: {
-                Text(CL("反映にはリスプリングや再起動が必要な場合があります。",
-                        "A respring or restart may be needed for it to take effect.",
-                        "可能需要注销或重启才能生效。",
-                        "Puede hacer falta un respring o reinicio para que surta efecto."))
+                Text(CL("選んだら、下の「適用する」を押してください。反映にはリスプリングや再起動が必要な場合があります。",
+                        "When you have chosen, tap Apply below. A respring or restart may be needed for it to take effect.",
+                        "选择后请点按下方“应用”。可能需要注销或重启才能生效。",
+                        "Cuando hayas elegido, toca Aplicar abajo. Puede hacer falta un respring o reinicio para que surta efecto."))
             }
             CandidateRestoreSection(runner: runner, feature: .statusBar)
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            CandidateActionBar(
+                busy: runner.busy, message: runner.message,
+                hint: CL("文字を入力するか、隠すアイコンを選んでください。",
+                         "Enter text or choose an icon to hide.",
+                         "请输入文字，或选择要隐藏的图标。",
+                         "Escribe un texto o elige un icono para ocultar."),
+                primaryTitle: CL("適用する", "Apply", "应用", "Aplicar"),
+                primarySymbol: "checkmark.circle.fill",
+                primaryDisabled: carrier.isEmpty && clock.isEmpty
+                    && !hideVPN && !hideLocation && !hideAlarm && !hideFocus,
+                secondaryTitle: CL("上書きをすべて消す",
+                                   "Remove All Overrides",
+                                   "移除全部覆盖",
+                                   "Quitar todas las sustituciones"),
+                secondarySymbol: "trash",
+                secondaryDestructive: true,
+                onPrimary: apply, onSecondary: clear)
+        }
         .onAppear(perform: load)
     }
 
@@ -1352,31 +1565,36 @@ struct BadgesCandidateView: View {
                                "No muestra la insignia en la pantalla de inicio"),
                     symbol: "app.badge.fill", color: .indigo,
                     disabled: runner.busy, isOn: $hideBadge)
-                Button { apply() } label: {
-                    Label(CL("適用する", "Apply", "应用", "Aplicar"),
-                          systemImage: "checkmark.circle.fill")
-                }
-                .disabled(selected == nil || runner.busy)
-                Button(role: .destructive) { clearAll() } label: {
-                    Label(CL("すべてのバッジ上書きを消す",
-                             "Remove All Badge Overrides",
-                             "移除全部角标覆盖",
-                             "Quitar todas las sustituciones de insignias"),
-                          systemImage: "trash")
-                }
-                .disabled(runner.busy)
             } header: {
                 Text(CL("バッジの編集", "Badge Editing", "角标编辑",
                         "Edición de insignias"))
             } footer: {
-                Text(CL("空欄で適用すると、そのアプリの文字の上書きだけを消します。反映にはリスプリングが必要な場合があります。",
-                        "Applying with an empty field removes only that app's text override. A respring may be needed.",
-                        "空白应用只会移除该应用的文字覆盖。可能需要注销才能生效。",
-                        "Aplicar con el campo vacío quita solo la sustitución de esa app. Puede hacer falta un respring."))
+                Text(CL("アプリを選んだら、下の「適用する」を押してください。「このアプリのバッジを隠す」をオンにするとバッジの数字を0にして隠します。空欄で適用すると、そのアプリの文字の上書きだけを消します。反映にはリスプリングが必要な場合があります。",
+                        "Choose an app, then tap Apply below. Turning on “Hide This App's Badge” sets the badge number to 0 to hide it. Applying with an empty field removes only that app's text override. A respring may be needed.",
+                        "选择应用后请点按下方“应用”。打开“隐藏此应用的角标”会将角标数字设为 0 以隐藏。空白应用只会移除该应用的文字覆盖。可能需要注销才能生效。",
+                        "Elige una app y toca Aplicar abajo. Activar «Ocultar la insignia de esta app» pone el número a 0 para ocultarla. Aplicar con el campo vacío quita solo la sustitución de esa app. Puede hacer falta un respring."))
             }
             CandidateRestoreSection(runner: runner, feature: .badges)
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            CandidateActionBar(
+                busy: runner.busy, message: runner.message,
+                hint: CL("アプリを選んでください。",
+                         "Choose an app.",
+                         "请选择应用。",
+                         "Elige una app."),
+                primaryTitle: CL("適用する", "Apply", "应用", "Aplicar"),
+                primarySymbol: "checkmark.circle.fill",
+                primaryDisabled: selected == nil,
+                secondaryTitle: CL("すべての上書きを消す",
+                                   "Remove All Overrides",
+                                   "移除全部覆盖",
+                                   "Quitar todas las sustituciones"),
+                secondarySymbol: "trash",
+                secondaryDestructive: true,
+                onPrimary: apply, onSecondary: clearAll)
+        }
     }
 
     private func apply() {
@@ -1389,7 +1607,7 @@ struct BadgesCandidateView: View {
             "已更改角标。注销后可能生效。",
             "Insignia cambiada. Un respring puede aplicarla.")) { store in
             try Self.update(store: store, identifier: app.identifier,
-                            text: hide ? "" : text)
+                            text: hide ? "0" : text)
             return nil
         }
     }
@@ -1418,7 +1636,7 @@ struct BadgesCandidateView: View {
             "'" + value.replacingOccurrences(of: "'", with: "''") + "'"
         }
         let statements: [String]
-        if let identifier, !text.isEmpty, text != "0" {
+        if let identifier, !text.isEmpty {
             let value = Int64(text).map { String($0) } ?? quoted(text)
             statements = [
                 "INSERT OR IGNORE INTO application_identifier_tab(application_identifier) VALUES (\(quoted(identifier)))",
@@ -1470,6 +1688,11 @@ struct BadgesCandidateView: View {
                 store: store, path: databasePath,
                 sql: "PRAGMA wal_checkpoint(PASSIVE)", readOnly: false)
         } catch {
+            // Statements run one by one; put the backed-up
+            // database (and its sidecar files) back so a
+            // failure part-way does not leave a half edit.
+            _ = try? CandidateFiles.restoreLatest(
+                store: store, feature: .badges)
             throw error
         }
     }
@@ -1503,25 +1726,32 @@ struct WalletCandidateView: View {
             Section {
                 CandidatePhotoRow(photoData: $photoData,
                                   disabled: runner.busy)
-                Button { apply() } label: {
-                    Label(CL("選んだ絵柄を写真に差し替える",
-                             "Replace the Selected Artwork with the Photo",
-                             "将所选图案换成照片",
-                             "Sustituir el diseño elegido por la foto"),
-                          systemImage: "wallet.pass.fill")
-                }
-                .disabled(selected == nil || photoData == nil || runner.busy)
             } header: {
                 Text(CL("差し替え", "Replacement", "替换", "Sustitución"))
             } footer: {
-                Text(CL("Walletを開き直すと反映される場合があります。",
-                        "Reopening Wallet may apply the change.",
-                        "重新打开 Wallet 后可能生效。",
-                        "Volver a abrir Wallet puede aplicar el cambio."))
+                Text(CL("絵柄と写真を選んだら、下のボタンを押してください。Walletを開き直すと反映される場合があります。",
+                        "Choose the artwork and a photo, then tap the button below. Reopening Wallet may apply the change.",
+                        "选择图案和照片后，请点按下方按钮。重新打开 Wallet 后可能生效。",
+                        "Elige el diseño y una foto y toca el botón de abajo. Volver a abrir Wallet puede aplicar el cambio."))
             }
             CandidateRestoreSection(runner: runner, feature: .wallet)
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            CandidateActionBar(
+                busy: runner.busy, message: runner.message,
+                hint: CL("絵柄と写真の両方を選んでください。",
+                         "Choose both the artwork and a photo.",
+                         "请选择图案和照片。",
+                         "Elige el diseño y una foto."),
+                primaryTitle: CL("選んだ絵柄を写真に差し替える",
+                                 "Replace Artwork with Photo",
+                                 "将所选图案换成照片",
+                                 "Sustituir el diseño por la foto"),
+                primarySymbol: "wallet.pass.fill",
+                primaryDisabled: selected == nil || photoData == nil,
+                onPrimary: apply)
+        }
         .onAppear(perform: load)
     }
 
@@ -1628,21 +1858,6 @@ struct KeypadThemeCandidateView: View {
             Section {
                 CandidatePhotoRow(photoData: $photoData,
                                   disabled: locked || runner.busy)
-                Button { applyOne() } label: {
-                    Label(CL("選んだボタンを写真に差し替える",
-                             "Replace the Selected Key with the Photo",
-                             "将所选按键换成照片",
-                             "Sustituir la tecla elegida por la foto"),
-                          systemImage: "circle.grid.3x3.fill")
-                }
-                .disabled(locked || selected == nil
-                          || photoData == nil || runner.busy)
-                Button { importing = true } label: {
-                    Label(CL("ZIPテーマを適用する", "Apply a ZIP Theme",
-                             "应用 ZIP 主题", "Aplicar un tema ZIP"),
-                          systemImage: "shippingbox.fill")
-                }
-                .disabled(locked || targets.isEmpty || runner.busy)
             } header: {
                 Text(CL("テーマの適用", "Applying a Theme", "应用主题",
                         "Aplicar un tema"))
@@ -1655,6 +1870,35 @@ struct KeypadThemeCandidateView: View {
             CandidateRestoreSection(runner: runner, feature: .keypadTheme)
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            CandidateActionBar(
+                busy: runner.busy, message: runner.message,
+                hint: locked
+                    ? CL("危険な編集を有効化するまで差し替えできません。",
+                         "Replacement is unavailable until dangerous editing is enabled.",
+                         "启用危险编辑前无法替换。",
+                         "No se puede sustituir hasta activar la edición peligrosa.")
+                    : CL("ボタンと写真の両方を選ぶか、ZIPテーマを選んでください。",
+                         "Choose both a key and a photo, or choose a ZIP theme.",
+                         "请选择按键和照片，或选择 ZIP 主题。",
+                         "Elige una tecla y una foto, o un tema ZIP."),
+                primaryTitle: CL("選んだボタンを写真に差し替える",
+                                 "Replace Key with Photo",
+                                 "将所选按键换成照片",
+                                 "Sustituir la tecla por la foto"),
+                primarySymbol: "circle.grid.3x3.fill",
+                primaryDisabled: locked || selected == nil
+                    || photoData == nil,
+                secondaryTitle: CL("ZIPテーマを適用する",
+                                   "Apply a ZIP Theme",
+                                   "应用 ZIP 主题",
+                                   "Aplicar un tema ZIP"),
+                secondarySymbol: "shippingbox.fill",
+                secondaryDisabled: locked || targets.isEmpty,
+                secondaryConfirm: false,
+                onPrimary: applyOne,
+                onSecondary: { importing = true })
+        }
         .onAppear(perform: load)
         .fileImporter(isPresented: $importing,
                       allowedContentTypes: [.zip]) { result in
@@ -1751,6 +1995,7 @@ struct IconThemeCandidateView: View {
     @State private var selected: AppEntry?
     @State private var photoData: Data?
     @State private var layoutURL: URL?
+    @State private var confirmingLayout = false
 
     private var locked: Bool { !store.dangerousEditingEnabled }
     private static let iconStatePath =
@@ -1767,15 +2012,6 @@ struct IconThemeCandidateView: View {
             Section {
                 CandidatePhotoRow(photoData: $photoData,
                                   disabled: locked || runner.busy)
-                Button { applyIcon() } label: {
-                    Label(CL("アイコンを写真に差し替える",
-                             "Replace the Icon with the Photo",
-                             "将图标换成照片",
-                             "Sustituir el icono por la foto"),
-                          systemImage: "square.grid.3x3.fill")
-                }
-                .disabled(locked || selected == nil
-                          || photoData == nil || runner.busy)
             } header: {
                 Text(CL("アイコンの差し替え", "Icon Replacement",
                         "图标替换", "Sustitución de iconos"))
@@ -1796,7 +2032,7 @@ struct IconThemeCandidateView: View {
                               systemImage: "square.and.arrow.up")
                     }
                 }
-                Button { restoreLayout() } label: {
+                Button { confirmingLayout = true } label: {
                     Label(CL("保存した並びに戻す",
                              "Return to the Saved Layout",
                              "恢复到已保存的布局",
@@ -1816,8 +2052,49 @@ struct IconThemeCandidateView: View {
             CandidateRestoreSection(runner: runner, feature: .iconTheme)
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            CandidateActionBar(
+                busy: runner.busy, message: runner.message,
+                hint: locked
+                    ? CL("危険な編集を有効化するまで差し替えできません。",
+                         "Replacement is unavailable until dangerous editing is enabled.",
+                         "启用危险编辑前无法替换。",
+                         "No se puede sustituir hasta activar la edición peligrosa.")
+                    : CL("アプリと写真の両方を選んでください。",
+                         "Choose both an app and a photo.",
+                         "请选择应用和照片。",
+                         "Elige una app y una foto."),
+                primaryTitle: CL("アイコンを写真に差し替える",
+                                 "Replace the Icon with the Photo",
+                                 "将图标换成照片",
+                                 "Sustituir el icono por la foto"),
+                primarySymbol: "square.grid.3x3.fill",
+                primaryDisabled: locked || selected == nil
+                    || photoData == nil,
+                onPrimary: applyIcon)
+        }
         .onAppear(perform: reloadLayout)
         .onChange(of: runner.busy) { if !$0 { reloadLayout() } }
+        .confirmationDialog(
+            CL("保存した並びに戻しますか？",
+               "Return to the saved layout?",
+               "要恢复到已保存的布局吗？",
+               "¿Volver a la disposición guardada?"),
+            isPresented: $confirmingLayout, titleVisibility: .visible) {
+            Button(CL("保存した並びに戻す",
+                      "Return to the Saved Layout",
+                      "恢复到已保存的布局",
+                      "Volver a la disposición guardada")) {
+                restoreLayout()
+            }
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) {}
+        } message: {
+            Text(CL("今の並びも、戻す前に自動でバックアップされます。",
+                    "The current layout is also backed up automatically before returning.",
+                    "恢复前也会自动备份当前布局。",
+                    "La disposición actual también se copia antes de volver."))
+        }
     }
 
     private func reloadLayout() {
@@ -1948,9 +2225,16 @@ struct HiddenSettingsCandidateView: View {
     @StateObject private var runner = CandidateRunner()
     @State private var query = ""
     @State private var states: [String: Bool] = [:]
+    @State private var appliedStates: [String: Bool] = [:]
     @State private var loading = true
+    @State private var loadGeneration = 0
+    @State private var awaitingApply = false
+    @State private var reloading = false
 
     private var locked: Bool { !store.dangerousEditingEnabled }
+    private var changeCount: Int {
+        items.filter { (states[$0.id] ?? false) != (appliedStates[$0.id] ?? false) }.count
+    }
 
     private struct Item: Identifiable {
         let path: String
@@ -2094,7 +2378,8 @@ struct HiddenSettingsCandidateView: View {
                     CandidateToggleRow(
                         title: item.title, detail: item.detail,
                         symbol: item.symbol, color: .red, caution: true,
-                        disabled: locked || loading || runner.busy,
+                        disabled: locked || loading || reloading
+                            || runner.busy,
                         isOn: Binding(
                             get: { states[item.id] ?? false },
                             set: { set(item, on: $0) }))
@@ -2103,21 +2388,46 @@ struct HiddenSettingsCandidateView: View {
                 Text(CL("隠し項目", "Hidden Items", "隐藏项目",
                         "Elementos ocultos"))
             } footer: {
-                Text(CL("切り替えるたびに、変更前のバックアップを作成します。",
-                        "A pre-change backup is created for every switch.",
-                        "每次切换都会创建更改前的备份。",
-                        "Se crea una copia previa con cada cambio."))
+                Text(CL("トグルを選んで、下の「適用する」を押してください。適用する前に変更前のバックアップを作成します。",
+                        "Choose switches, then tap Apply below. A pre-change backup is created before applying.",
+                        "请选择开关，然后点按下方“应用”。应用前会创建更改前的备份。",
+                        "Elige interruptores y toca Aplicar abajo. Se crea una copia previa antes de aplicar."))
             }
             CandidateRestoreSection(runner: runner,
                                     feature: .hiddenSettings)
         }
         .listStyle(.insetGrouped)
-        .onAppear(perform: load)
-        .onChange(of: runner.busy) { if !$0 { load() } }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                CandidateBarMessage(message: runner.message)
+                ToggleApplyBar(changeCount: changeCount,
+                               busy: runner.busy,
+                               onClear: { states = appliedStates },
+                               onApply: apply)
+            }
+        }
+        .onAppear { if loading { load() } }
+        .onChange(of: runner.busy) { if !$0 { finished() } }
+    }
+
+    /// After a verified apply, the staged selection is the
+    /// applied state; reloading from disk could only make a
+    /// switch look as if it returned on its own. A failed
+    /// apply (or a restore) reloads the real state instead,
+    /// with the result shown in the bar above.
+    private func finished() {
+        if awaitingApply && runner.lastSucceeded {
+            appliedStates = states
+        } else {
+            load()
+        }
+        awaitingApply = false
     }
 
     private func load() {
-        loading = true
+        reloading = true
+        loadGeneration += 1
+        let generation = loadGeneration
         let store = self.store
         let items = self.items
         Task.detached(priority: .userInitiated) {
@@ -2128,24 +2438,58 @@ struct HiddenSettingsCandidateView: View {
                 result[item.id] = (dict[item.key] as? NSNumber)?
                     .boolValue ?? false
             }
-            await MainActor.run { states = result; loading = false }
+            await MainActor.run {
+                guard generation == loadGeneration else { return }
+                states = result; appliedStates = result
+                loading = false; reloading = false
+            }
         }
     }
 
+    /// Switches only stage a selection; nothing is written
+    /// until Apply in the bar below is tapped.
     private func set(_ item: Item, on: Bool) {
+        guard !runner.busy, !loading, !reloading else { return }
         states[item.id] = on
+    }
+
+    private func apply() {
+        let changed = items.filter {
+            (states[$0.id] ?? false) != (appliedStates[$0.id] ?? false)
+        }
+        guard !changed.isEmpty else { return }
+        let selection = states
+        awaitingApply = true
         runner.run(store: store, feature: .hiddenSettings, success: CL(
             "項目を変更しました。リスプリングやアプリの再起動で反映される場合があります。",
-            "Item changed. A respring or app relaunch may apply it.",
+            "Items changed. A respring or app relaunch may apply them.",
             "已更改项目。注销或重新打开应用后可能生效。",
-            "Elemento cambiado. Un respring o reabrir la app puede aplicarlo.")) { store in
-            try CandidateFiles.editPlist(
+            "Elementos cambiados. Un respring o reabrir la app puede aplicarlos.")) { store in
+            // All files under one backup: a failure rolls
+            // every file back together.
+            try CandidateFiles.writePlistEdits(
                 store: store, feature: .hiddenSettings,
-                path: item.path) { dict in
-                if on {
-                    dict[item.key] = NSNumber(value: true)
-                } else {
-                    dict.removeValue(forKey: item.key)
+                paths: changed.map(\.path)) { path, dict in
+                for item in changed where item.path == path {
+                    if selection[item.id] ?? false {
+                        dict[item.key] = NSNumber(value: true)
+                    } else {
+                        dict.removeValue(forKey: item.key)
+                    }
+                }
+                return true
+            }
+            try CandidateFiles.verifyOrRollback(
+                store: store, feature: .hiddenSettings) {
+                for path in Set(changed.map(\.path)) {
+                    let check = try CandidateFiles.readPlist(
+                        store: store, path: path)
+                    for item in changed where item.path == path {
+                        guard ((check[item.key] as? NSNumber)?
+                                .boolValue ?? false)
+                                == (selection[item.id] ?? false)
+                        else { return false }
+                    }
                 }
                 return true
             }
@@ -2160,7 +2504,10 @@ struct AirDropCandidateView: View {
     @EnvironmentObject var store: Store
     @StateObject private var runner = CandidateRunner()
     @State private var alwaysEveryone = false
+    @State private var appliedAlwaysEveryone = false
     @State private var loading = true
+    @State private var awaitingApply = false
+    @State private var reloading = false
 
     private static let path =
         "/private/var/mobile/Library/Preferences/com.apple.sharingd.plist"
@@ -2183,37 +2530,68 @@ struct AirDropCandidateView: View {
                                "取消 10 分钟后自动恢复的限制",
                                "Quitar el límite de 10 minutos"),
                     symbol: "dot.radiowaves.left.and.right", color: .blue,
-                    disabled: loading || runner.busy,
+                    disabled: loading || reloading || runner.busy,
                     isOn: Binding(get: { alwaysEveryone },
                                   set: { set($0) }))
             } header: {
                 Text(CL("受信設定", "Receiving", "接收设置", "Recepción"))
             } footer: {
-                Text(CL("オフにすると期限の制限だけを戻します。受信設定そのものは変更しません。知らない人からの受信では確認コードが求められる場合があります。",
-                        "Turning it off restores only the timeout; the receiving mode itself is left unchanged. A confirmation code may still be required for people you do not know.",
-                        "关闭后只恢复期限限制，不更改接收设置本身。陌生人发送时仍可能需要确认码。",
-                        "Al desactivarlo solo vuelve el límite de tiempo; el modo de recepción no cambia. Puede seguir pidiéndose un código para personas desconocidas."))
+                Text(CL("トグルを選んで、下の「適用する」を押してください。オフにすると期限の制限だけを戻します。受信設定そのものは変更しません。知らない人からの受信では確認コードが求められる場合があります。",
+                        "Choose the switch, then tap Apply below. Turning it off restores only the timeout; the receiving mode itself is left unchanged. A confirmation code may still be required for people you do not know.",
+                        "请选择开关，然后点按下方“应用”。关闭后只恢复期限限制，不更改接收设置本身。陌生人发送时仍可能需要确认码。",
+                        "Elige el interruptor y toca Aplicar abajo. Al desactivarlo solo vuelve el límite de tiempo; el modo de recepción no cambia. Puede seguir pidiéndose un código para personas desconocidas."))
             }
             CandidateRestoreSection(runner: runner, feature: .airDrop)
         }
         .listStyle(.insetGrouped)
-        .onAppear(perform: load)
-        .onChange(of: runner.busy) { if !$0 { load() } }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                CandidateBarMessage(message: runner.message)
+                ToggleApplyBar(
+                    changeCount: alwaysEveryone == appliedAlwaysEveryone
+                        ? 0 : 1,
+                    busy: runner.busy,
+                    onClear: { alwaysEveryone = appliedAlwaysEveryone },
+                    onApply: apply)
+            }
+        }
+        .onAppear { if loading { load() } }
+        .onChange(of: runner.busy) { if !$0 { finished() } }
+    }
+
+    private func finished() {
+        if awaitingApply && runner.lastSucceeded {
+            appliedAlwaysEveryone = alwaysEveryone
+        } else {
+            load()
+        }
+        awaitingApply = false
     }
 
     private func load() {
+        reloading = true
         let store = self.store
         Task.detached(priority: .userInitiated) {
             let dict = (try? CandidateFiles.readPlist(
                 store: store, path: Self.path)) ?? [:]
             let on = (dict["OverrideTimeLimitEveryoneMode"] as? NSNumber)?
                 .boolValue == true
-            await MainActor.run { alwaysEveryone = on; loading = false }
+            await MainActor.run {
+                alwaysEveryone = on; appliedAlwaysEveryone = on
+                loading = false; reloading = false
+            }
         }
     }
 
     private func set(_ on: Bool) {
+        guard !runner.busy, !loading, !reloading else { return }
         alwaysEveryone = on
+    }
+
+    private func apply() {
+        let on = alwaysEveryone
+        guard on != appliedAlwaysEveryone else { return }
+        awaitingApply = true
         runner.run(store: store, feature: .airDrop, success: on ? CL(
             "AirDrop「すべての人」を常時有効にしました。",
             "AirDrop Everyone is now always on.",
@@ -2223,8 +2601,9 @@ struct AirDropCandidateView: View {
             "The AirDrop 10-minute timeout is back.",
             "已恢复 AirDrop 的 10 分钟限制。",
             "El límite de 10 minutos de AirDrop ha vuelto.")) { store in
-            try CandidateFiles.editPlist(
-                store: store, feature: .airDrop, path: Self.path) { dict in
+            try CandidateFiles.writePlistEdits(
+                store: store, feature: .airDrop,
+                paths: [Self.path]) { _, dict in
                 if on {
                     dict["OverrideTimeLimitEveryoneMode"] = NSNumber(value: true)
                     dict["DiscoverableMode"] = "Everyone"
@@ -2232,6 +2611,16 @@ struct AirDropCandidateView: View {
                     dict.removeValue(forKey: "OverrideTimeLimitEveryoneMode")
                 }
                 return true
+            }
+            try CandidateFiles.verifyOrRollback(
+                store: store, feature: .airDrop) {
+                let check = try CandidateFiles.readPlist(
+                    store: store, path: Self.path)
+                guard ((check["OverrideTimeLimitEveryoneMode"]
+                        as? NSNumber)?.boolValue ?? false) == on
+                else { return false }
+                return !on
+                    || check["DiscoverableMode"] as? String == "Everyone"
             }
             return nil
         }
@@ -2245,16 +2634,15 @@ struct CarPlayCandidateView: View {
     @StateObject private var runner = CandidateRunner()
     @State private var targets: [String] = []
     @State private var selected: String?
-    @State private var photoData: Data?
     @State private var loading = true
 
     var body: some View {
         List {
             CandidateHeaderSection(feature: .carPlayWallpaper, what: CL(
-                "CarPlayのライトとダークの壁紙キャッシュを探します。形式を安全に作り直す方法が未確認のため、現時点では差し替えず、元のファイルのバックアップと復元だけを行います。",
-                "Find the CarPlay light and dark wallpaper caches. Because a safe way to rebuild their format is unconfirmed, they are not replaced yet; only backup and restore of the original files are performed.",
-                "查找 CarPlay 的浅色与深色壁纸缓存。由于尚未确认安全重建其格式的方法，目前不替换，只备份和恢复原文件。",
-                "Busca las cachés de fondos claro y oscuro de CarPlay. Como no se ha confirmado una forma segura de reconstruir su formato, aún no se sustituyen; solo se hace copia y restauración de los originales."))
+                "CarPlayのライトとダークの壁紙ファイルを確認し、元のファイルをバックアップできます。壁紙の形式を安全に作り直す方法が確認できていないため、写真への差し替えは行いません。",
+                "Review the CarPlay light and dark wallpaper files and back up the originals. Replacing them with a photo is not performed, because no safe way to rebuild their format has been confirmed.",
+                "可查看 CarPlay 的浅色与深色壁纸文件，并备份原文件。由于尚未确认安全重建其格式的方法，不会将其换成照片。",
+                "Revisa los archivos de fondo claro y oscuro de CarPlay y copia los originales. No se sustituyen por una foto, porque no se ha confirmado una forma segura de reconstruir su formato."))
             CandidateTargetSection(
                 title: CL("CarPlay壁紙", "CarPlay Wallpapers",
                           "CarPlay 壁纸", "Fondos de CarPlay"),
@@ -2264,28 +2652,43 @@ struct CarPlayCandidateView: View {
                               "未找到 CarPlay 壁纸。请先连接一次 CarPlay 并选择壁纸，再重新打开此画面。",
                               "No se encontraron fondos de CarPlay. Conéctate una vez a CarPlay, elige un fondo y vuelve a abrir esta pantalla."))
             Section {
-                CandidatePhotoRow(photoData: $photoData,
-                                  disabled: runner.busy)
-                Button { apply() } label: {
-                    Label(CL("選んだ壁紙を写真に差し替える",
-                             "Replace the Selected Wallpaper with the Photo",
-                             "将所选壁纸换成照片",
-                             "Sustituir el fondo elegido por la foto"),
-                          systemImage: "car.fill")
+                HStack(spacing: DS.rowSpacing) {
+                    Image(systemName: "info.circle.fill")
+                        .foregroundStyle(.secondary)
+                    Text(CL("現在、CarPlay壁紙を写真に差し替えることはできません。壁紙は変更せず、選んだ壁紙の元のファイルをバックアップすることだけを行います。",
+                            "CarPlay wallpapers cannot be replaced with a photo at this time. The wallpaper is not changed; only a backup of the selected wallpaper's original file is created.",
+                            "目前无法将 CarPlay 壁纸换成照片。不会更改壁纸，只会备份所选壁纸的原文件。",
+                            "Por ahora no se puede sustituir el fondo de CarPlay por una foto. El fondo no se cambia; solo se crea una copia del archivo original elegido."))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .disabled(selected == nil || photoData == nil || runner.busy)
             } header: {
-                Text(CL("差し替え", "Replacement", "替换", "Sustitución"))
+                Text(CL("バックアップ", "Backup", "备份", "Copia"))
             } footer: {
-                Text(CL("CarPlayに接続し直すと反映される場合があります。",
-                        "Reconnecting to CarPlay may apply the change.",
-                        "重新连接 CarPlay 后可能生效。",
-                        "Volver a conectar CarPlay puede aplicar el cambio."))
+                Text(CL("壁紙を選んだら、下のボタンを押してください。バックアップしても壁紙は変わりません。",
+                        "Choose a wallpaper, then tap the button below. Backing it up does not change the wallpaper.",
+                        "选择壁纸后请点按下方按钮。备份不会更改壁纸。",
+                        "Elige un fondo y toca el botón de abajo. La copia no cambia el fondo."))
             }
             CandidateRestoreSection(runner: runner,
                                     feature: .carPlayWallpaper)
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            CandidateActionBar(
+                busy: runner.busy, message: runner.message,
+                hint: CL("壁紙を選んでください。",
+                         "Choose a wallpaper.",
+                         "请选择壁纸。",
+                         "Elige un fondo."),
+                primaryTitle: CL("選んだ壁紙をバックアップする",
+                                 "Back Up the Selected Wallpaper",
+                                 "备份所选壁纸",
+                                 "Copiar el fondo elegido"),
+                primarySymbol: "car.fill",
+                primaryDisabled: selected == nil,
+                primaryConfirm: false,
+                onPrimary: backupSelected)
+        }
         .onAppear(perform: load)
     }
 
@@ -2308,21 +2711,19 @@ struct CarPlayCandidateView: View {
         }
     }
 
-    private func apply() {
-        guard let path = selected, let photo = photoData else { return }
+    /// Backup only, and labelled as such: there is no
+    /// confirmed safe way to rebuild the .cpbitmap format, so
+    /// this screen offers no replacement button at all rather
+    /// than one that always fails after backing up.
+    private func backupSelected() {
+        guard let path = selected else { return }
         runner.run(store: store, feature: .carPlayWallpaper, success: CL(
-            "CarPlay壁紙を差し替えました。CarPlayに接続し直してください。",
-            "CarPlay wallpaper replaced. Reconnect to CarPlay.",
-            "已替换 CarPlay 壁纸。请重新连接 CarPlay。",
-            "Fondo de CarPlay sustituido. Vuelve a conectar CarPlay.")) { store in
-            _ = photo
+            "元のファイルをバックアップしました。壁紙は変更していません。",
+            "The original file was backed up. The wallpaper was not changed.",
+            "已备份原文件。壁纸未更改。",
+            "Se copió el archivo original. El fondo no se cambió.")) { store in
             _ = try CandidateFiles.backup(
                 store: store, feature: .carPlayWallpaper, paths: [path])
-            throw CandidateFiles.error(
-                "CarPlay壁紙の形式を安全に作り直す方法がまだ確認できていないため、差し替えは行っていません。元のファイルのバックアップだけを作成しました。",
-                "A safe way to rebuild the CarPlay wallpaper format has not been confirmed yet, so it was not replaced. Only a backup of the original file was created.",
-                "尚未确认安全重建 CarPlay 壁纸格式的方法，因此未替换。只创建了原文件备份。",
-                "Aún no se ha confirmado una forma segura de reconstruir el formato del fondo de CarPlay, así que no se sustituyó. Solo se creó una copia del original.")
             return nil
         }
     }
@@ -2355,6 +2756,14 @@ struct InstalledWallpaperCandidateView: View {
                               "未找到壁纸文件。请重新设置壁纸，再重新打开此画面。",
                               "No se encontraron archivos de fondo. Vuelve a establecer el fondo y abre de nuevo esta pantalla."))
             Section {
+                if preview == nil && exportURL == nil {
+                    Text(CL("壁紙を選ぶと、読み取れる形式ではプレビューが表示されます。保存した後は共有ボタンが表示されます。",
+                            "Choose a wallpaper to see a preview when its format can be read. After saving, a share button appears here.",
+                            "选择壁纸后，若格式可读取会显示预览。保存后这里会显示分享按钮。",
+                            "Elige un fondo para ver una vista previa si su formato se puede leer. Tras guardarlo, aquí aparecerá el botón de compartir."))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let preview {
                     Image(uiImage: preview)
                         .resizable().scaledToFit()
@@ -2363,14 +2772,6 @@ struct InstalledWallpaperCandidateView: View {
                         .listRowInsets(EdgeInsets())
                         .accessibilityHidden(true)
                 }
-                Button { export() } label: {
-                    Label(CL("選んだ壁紙を保存する",
-                             "Save the Selected Wallpaper",
-                             "保存所选壁纸",
-                             "Guardar el fondo elegido"),
-                          systemImage: "photo.on.rectangle.angled")
-                }
-                .disabled(selected == nil || runner.busy)
                 if let exportURL {
                     ShareLink(item: exportURL) {
                         Label(CL("保存した壁紙を共有する",
@@ -2383,15 +2784,33 @@ struct InstalledWallpaperCandidateView: View {
             } header: {
                 Text(CL("取り出し", "Export", "导出", "Exportar"))
             } footer: {
-                Text(CL("元の形式のまま保存します。画像として読み取れない形式ではプレビューは表示されません。",
-                        "Saved in the original format. Formats that cannot be read as an image have no preview.",
-                        "以原格式保存。无法作为图像读取的格式没有预览。",
-                        "Se guarda en el formato original. Los formatos que no se puedan leer como imagen no tienen vista previa."))
+                Text(CL("壁紙を選んだら、下のボタンを押してください。元の形式のまま保存します。画像として読み取れない形式ではプレビューは表示されません。",
+                        "Choose a wallpaper, then tap the button below. Saved in the original format. Formats that cannot be read as an image have no preview.",
+                        "选择壁纸后请点按下方按钮。以原格式保存。无法作为图像读取的格式没有预览。",
+                        "Elige un fondo y toca el botón de abajo. Se guarda en el formato original. Los formatos que no se puedan leer como imagen no tienen vista previa."))
             }
-            CandidateRestoreSection(runner: runner,
-                                    feature: .installedWallpaper)
+            // No restore section here: exporting changes
+            // nothing, so there is never a backup to restore
+            // and a permanently disabled button would only
+            // confuse. The result still shows in the bar below.
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            CandidateActionBar(
+                busy: runner.busy, message: runner.message,
+                hint: CL("壁紙を選んでください。",
+                         "Choose a wallpaper.",
+                         "请选择壁纸。",
+                         "Elige un fondo."),
+                primaryTitle: CL("選んだ壁紙を保存する",
+                                 "Save the Selected Wallpaper",
+                                 "保存所选壁纸",
+                                 "Guardar el fondo elegido"),
+                primarySymbol: "photo.on.rectangle.angled",
+                primaryDisabled: selected == nil,
+                primaryConfirm: false,
+                onPrimary: export)
+        }
         .onAppear(perform: load)
         .onChange(of: selected) { _ in loadPreview() }
         .onChange(of: runner.busy) { if !$0 { reloadExport() } }
@@ -2433,7 +2852,9 @@ struct InstalledWallpaperCandidateView: View {
         Task.detached(priority: .userInitiated) {
             let data = try? CandidateFiles.read(store: store, path: path)
             let image = data.flatMap { UIImage(data: $0) }
-            await MainActor.run { preview = image }
+            await MainActor.run {
+                if selected == path { preview = image }
+            }
         }
     }
 
@@ -2485,6 +2906,14 @@ struct AppArtworkCandidateView: View {
 
     private var locked: Bool { !store.dangerousEditingEnabled }
 
+    private var selectedIsSound: Bool {
+        guard let selected else { return false }
+        let lower = selected.lowercased()
+        return lower.hasSuffix(".caf") || lower.hasSuffix(".wav")
+            || lower.hasSuffix(".mp3") || lower.hasSuffix(".m4a")
+            || lower.hasSuffix(".aiff")
+    }
+
     var body: some View {
         List {
             CandidateHeaderSection(feature: .appArtwork, what: CL(
@@ -2514,34 +2943,63 @@ struct AppArtworkCandidateView: View {
             Section {
                 CandidatePhotoRow(photoData: $photoData,
                                   disabled: locked || runner.busy)
-                Button { applyImage() } label: {
-                    Label(CL("選んだ起動画面を写真に差し替える",
-                             "Replace the Selected Launch Image with the Photo",
-                             "将所选启动图换成照片",
-                             "Sustituir la imagen de inicio por la foto"),
-                          systemImage: "play.rectangle.fill")
-                }
-                .disabled(locked || selected == nil
-                          || photoData == nil || runner.busy)
-                Button { importingSound = true } label: {
-                    Label(CL("選んだ効果音を音声ファイルに差し替える",
-                             "Replace the Selected Sound with an Audio File",
-                             "将所选音效换成音频文件",
-                             "Sustituir el sonido por un archivo de audio"),
-                          systemImage: "speaker.wave.2.fill")
-                }
-                .disabled(locked || selected == nil || runner.busy)
             } header: {
                 Text(CL("差し替え", "Replacement", "替换", "Sustitución"))
             } footer: {
-                Text(CL("画像として読み取れない起動画面は変更しません。効果音は元の形式と違う音声では鳴らない場合があります。",
-                        "Launch images that cannot be read as an image are not changed. A sound in a different format from the original may not play.",
-                        "无法作为图像读取的启动图不会更改。与原格式不同的音效可能无法播放。",
-                        "Las imágenes de inicio que no se puedan leer como imagen no se cambian. Un sonido en otro formato puede no reproducirse."))
+                Text(CL("対象を選んだら、下のボタンを押してください。起動画面を選んだときは写真に、効果音を選んだときは音声ファイルに差し替えます。画像として読み取れない起動画面は変更しません。効果音は元の形式と違う音声では鳴らない場合があります。",
+                        "Choose a target, then tap the button below. A launch image is replaced with the photo; a sound is replaced with an audio file. Launch images that cannot be read as an image are not changed. A sound in a different format from the original may not play.",
+                        "选择对象后请点按下方按钮。选择启动图时换成照片，选择音效时换成音频文件。无法作为图像读取的启动图不会更改。与原格式不同的音效可能无法播放。",
+                        "Elige un destino y toca el botón de abajo. Una imagen de inicio se sustituye por la foto; un sonido, por un audio. Las imágenes que no se puedan leer no se cambian. Un sonido en otro formato puede no reproducirse."))
             }
             CandidateRestoreSection(runner: runner, feature: .appArtwork)
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            CandidateActionBar(
+                busy: runner.busy, message: runner.message,
+                hint: locked
+                    ? CL("危険な編集を有効化するまで差し替えできません。",
+                         "Replacement is unavailable until dangerous editing is enabled.",
+                         "启用危险编辑前无法替换。",
+                         "No se puede sustituir hasta activar la edición peligrosa.")
+                    : selectedIsSound
+                    ? CL("効果音を選んだら、下のボタンを押して音声ファイルを選んでください。",
+                         "With a sound selected, tap the button below and choose an audio file.",
+                         "选择音效后，请点按下方按钮并选择音频文件。",
+                         "Con un sonido elegido, toca el botón de abajo y elige un audio.")
+                    : CL("起動画面と写真の両方を選んでください。",
+                         "Choose both a launch image and a photo.",
+                         "请选择启动图和照片。",
+                         "Elige una imagen de inicio y una foto."),
+                primaryTitle: selectedIsSound
+                    ? CL("選んだ効果音を音声ファイルに差し替える",
+                         "Replace Sound with Audio File",
+                         "将所选音效换成音频文件",
+                         "Sustituir el sonido por un audio")
+                    : CL("選んだ起動画面を写真に差し替える",
+                         "Replace Launch Image with Photo",
+                         "将所选启动图换成照片",
+                         "Sustituir la imagen de inicio por la foto"),
+                primarySymbol: selectedIsSound
+                    ? "speaker.wave.2.fill" : "play.rectangle.fill",
+                primaryDisabled: locked || selected == nil
+                    || (!selectedIsSound && photoData == nil),
+                primaryConfirm: !selectedIsSound,
+                onPrimary: {
+                    if selectedIsSound {
+                        importingSound = true
+                    } else {
+                        applyImage()
+                    }
+                })
+        }
+        .onChange(of: selectedApp?.identifier) { _ in
+            // Targets belong to the previously chosen app;
+            // keeping them would let a replacement land in
+            // that app while another app is shown as chosen.
+            targets = []
+            selected = nil
+        }
         .fileImporter(isPresented: $importingSound,
                       allowedContentTypes: [.audio]) { result in
             guard case .success(let url) = result else { return }
@@ -2580,7 +3038,11 @@ struct AppArtworkCandidateView: View {
                 }
             }
             let result = Array(Set(found)).sorted()
-            await MainActor.run { targets = result; loading = false }
+            await MainActor.run {
+                guard selectedApp?.identifier == app.identifier
+                else { return }
+                targets = result; loading = false
+            }
         }
     }
 
@@ -2627,8 +3089,11 @@ struct ProfileSwitchesCandidateView: View {
     @EnvironmentObject var store: Store
     @StateObject private var runner = CandidateRunner()
     @State private var otaBlocked = false
+    @State private var appliedOtaBlocked = false
     @State private var profiles: [String] = []
     @State private var loading = true
+    @State private var awaitingApply = false
+    @State private var reloading = false
 
     private var locked: Bool { !store.dangerousEditingEnabled }
     private static let managedDirectory =
@@ -2676,17 +3141,18 @@ struct ProfileSwitchesCandidateView: View {
                                "Cambia el origen de las actualizaciones"),
                     symbol: "arrow.down.circle.fill", color: .red,
                     caution: true,
-                    disabled: locked || loading || runner.busy,
+                    disabled: locked || loading || reloading
+                        || runner.busy,
                     isOn: Binding(get: { otaBlocked },
                                   set: { setOTA($0) }))
             } header: {
                 Text(CL("OTAアップデート", "OTA Updates",
                         "OTA 更新", "Actualizaciones OTA"))
             } footer: {
-                Text(CL("反映には再起動が必要な場合があります。戻すときはこのスイッチをオフにするか、下の「変更前の状態に戻す」を使ってください。",
-                        "A restart may be needed. To undo, turn this switch off or use “Restore the Previous State” below.",
-                        "可能需要重启。恢复时请关闭此开关，或使用下方的“恢复更改前的状态”。",
-                        "Puede hacer falta reiniciar. Para deshacerlo, desactiva el interruptor o usa «Restaurar el estado anterior»."))
+                Text(CL("トグルを選んで、下の「適用する」を押してください。反映には再起動が必要な場合があります。戻すときはこのスイッチをオフにして適用するか、この画面の「変更前の状態に戻す」を使ってください。",
+                        "Choose the switch, then tap Apply below. A restart may be needed. To undo, turn this switch off and apply, or use “Restore the Previous State” on this screen.",
+                        "请选择开关，然后点按下方“应用”。可能需要重启。恢复时请关闭此开关并应用，或使用此画面的“恢复更改前的状态”。",
+                        "Elige el interruptor y toca Aplicar abajo. Puede hacer falta reiniciar. Para deshacerlo, desactívalo y aplica, o usa «Restaurar el estado anterior» en esta pantalla."))
             }
             Section {
                 if profiles.isEmpty {
@@ -2710,11 +3176,49 @@ struct ProfileSwitchesCandidateView: View {
                                     feature: .profileSwitches)
         }
         .listStyle(.insetGrouped)
-        .onAppear(perform: load)
-        .onChange(of: runner.busy) { if !$0 { load() } }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                CandidateBarMessage(message: runner.message)
+                ToggleApplyBar(
+                    changeCount: otaBlocked == appliedOtaBlocked ? 0 : 1,
+                    busy: runner.busy,
+                    onClear: { otaBlocked = appliedOtaBlocked },
+                    onApply: applyOTA)
+            }
+        }
+        .onAppear { if loading { load() } }
+        .onChange(of: runner.busy) { if !$0 { finished() } }
+    }
+
+    private func finished() {
+        if awaitingApply && runner.lastSucceeded {
+            appliedOtaBlocked = otaBlocked
+            // The managed-items list may have gained or lost
+            // the MobileAsset file; refresh only that list,
+            // not the switch state.
+            loadProfilesOnly()
+        } else {
+            load()
+        }
+        awaitingApply = false
+    }
+
+    private func loadProfilesOnly() {
+        let store = self.store
+        Task.detached(priority: .userInitiated) {
+            let files = (try? CandidateFiles.scan(
+                store: store, root: Self.managedDirectory,
+                maxDepth: 2)) ?? []
+            await MainActor.run {
+                profiles = Array(files.filter {
+                    $0.lowercased().hasSuffix(".plist")
+                }.sorted().prefix(40))
+            }
+        }
     }
 
     private func load() {
+        reloading = true
         let store = self.store
         Task.detached(priority: .userInitiated) {
             let dict = (try? CandidateFiles.readPlist(
@@ -2733,17 +3237,24 @@ struct ProfileSwitchesCandidateView: View {
                 store: store, root: Self.managedDirectory,
                 maxDepth: 2)) ?? []
             await MainActor.run {
-                otaBlocked = blocked
+                otaBlocked = blocked; appliedOtaBlocked = blocked
                 profiles = Array(files.filter {
                     $0.lowercased().hasSuffix(".plist")
                 }.sorted().prefix(40))
-                loading = false
+                loading = false; reloading = false
             }
         }
     }
 
     private func setOTA(_ block: Bool) {
+        guard !runner.busy, !loading, !reloading else { return }
         otaBlocked = block
+    }
+
+    private func applyOTA() {
+        let block = otaBlocked
+        guard block != appliedOtaBlocked else { return }
+        awaitingApply = true
         runner.run(store: store, feature: .profileSwitches, success: block ? CL(
             "OTAアップデートを止める設定にしました。再起動すると反映される場合があります。",
             "OTA updates are set to be stopped. A restart may apply it.",
@@ -2753,9 +3264,9 @@ struct ProfileSwitchesCandidateView: View {
             "OTA update blocking was removed. A restart may apply it.",
             "已解除 OTA 更新停止。重启后可能生效。",
             "Se quitó el bloqueo de OTA. Reiniciar puede aplicarlo.")) { store in
-            try CandidateFiles.editPlist(
+            try CandidateFiles.writePlistEdits(
                 store: store, feature: .profileSwitches,
-                path: Self.mobileAssetPath) { dict in
+                paths: [Self.mobileAssetPath]) { _, dict in
                 for (key, value) in Self.payload {
                     if block {
                         dict[key] = value
@@ -2764,6 +3275,24 @@ struct ProfileSwitchesCandidateView: View {
                     }
                 }
                 return true
+            }
+            // This screen previously had no read-back check
+            // at all; verify like the other toggle screens.
+            try CandidateFiles.verifyOrRollback(
+                store: store, feature: .profileSwitches) {
+                let check = try CandidateFiles.readPlist(
+                    store: store, path: Self.mobileAssetPath)
+                return Self.payload.allSatisfy { key, value in
+                    if !block { return check[key] == nil }
+                    if let text = value as? String {
+                        return check[key] as? String == text
+                    }
+                    if let number = value as? NSNumber {
+                        return (check[key] as? NSNumber)?.boolValue
+                            == number.boolValue
+                    }
+                    return false
+                }
             }
             return nil
         }
@@ -2803,23 +3332,21 @@ struct ShortcutsCandidateView: View {
                             "未找到带横幅的快捷指令。",
                             "No se encontraron atajos con banner."))
                         .foregroundStyle(.secondary)
+                } else {
+                    Text(CL("\(bannerClips.count) 件の対象が見つかりました。",
+                            "\(bannerClips.count) targets found.",
+                            "找到 \(bannerClips.count) 个对象。",
+                            "Se encontraron \(bannerClips.count) destinos."))
+                        .foregroundStyle(.secondary)
                 }
-                Button { removeBanners() } label: {
-                    Label(CL("ショートカットのバナーを消す",
-                             "Remove Shortcut Banners",
-                             "移除快捷指令横幅",
-                             "Quitar banners de atajos"),
-                          systemImage: "bolt.square.fill")
-                }
-                .disabled(loading || bannerClips.isEmpty || runner.busy)
             } header: {
                 Text(CL("通知バナー", "Notification Banner",
                         "通知横幅", "Banner de notificación"))
             } footer: {
-                Text(CL("対象はホーム画面に追加したショートカットだけです。自動化の通知すべてが消えるわけではありません。",
-                        "Only shortcuts added to the Home Screen are affected. Not every automation notification disappears.",
-                        "仅影响已添加到主屏幕的快捷指令。并非所有自动化通知都会消失。",
-                        "Solo afecta a atajos añadidos a la pantalla de inicio. No desaparecen todas las notificaciones de automatización."))
+                Text(CL("対象が見つかったら、下のボタンを押してください。対象はホーム画面に追加したショートカットだけです。自動化の通知すべてが消えるわけではありません。",
+                        "When targets are found, tap the button below. Only shortcuts added to the Home Screen are affected. Not every automation notification disappears.",
+                        "找到对象后请点按下方按钮。仅影响已添加到主屏幕的快捷指令。并非所有自动化通知都会消失。",
+                        "Cuando se encuentren destinos, toca el botón de abajo. Solo afecta a atajos añadidos a la pantalla de inicio. No desaparecen todas las notificaciones de automatización."))
             }
             MoreAppPicker(selected: $selected)
             Section {
@@ -2843,6 +3370,24 @@ struct ShortcutsCandidateView: View {
             CandidateRestoreSection(runner: runner, feature: .shortcuts)
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            CandidateActionBar(
+                busy: runner.busy, message: runner.message,
+                hint: loading
+                    ? CL("対象を探しています…", "Searching…",
+                         "正在查找…", "Buscando…")
+                    : CL("バナーの対象になるショートカットが見つかりませんでした。",
+                         "No shortcuts with a banner were found.",
+                         "未找到带横幅的快捷指令。",
+                         "No se encontraron atajos con banner."),
+                primaryTitle: CL("ショートカットのバナーを消す",
+                                 "Remove Shortcut Banners",
+                                 "移除快捷指令横幅",
+                                 "Quitar banners de atajos"),
+                primarySymbol: "bolt.square.fill",
+                primaryDisabled: loading || bannerClips.isEmpty,
+                onPrimary: removeBanners)
+        }
         .onAppear(perform: load)
         .onChange(of: runner.busy) { if !$0 { load() } }
     }
@@ -2894,13 +3439,31 @@ struct ShortcutsCandidateView: View {
     }
 }
 
-// MARK: - 13. Liquid Glass in other apps
+// MARK: - 13. Liquid Glass settings
 
-struct LiquidGlassAppsCandidateView: View {
+/// Every Liquid Glass switch in one screen: fine-tuning the
+/// look (rim highlights, disabling it everywhere), applying it
+/// to other apps, and the Metal performance overlay. All of
+/// them are keys in the same global preferences file, written
+/// together under one pre-change backup. Dangerous, because
+/// disabling Liquid Glass everywhere and forcing it into other
+/// apps can break layouts; restoring stays available while
+/// locked. The feature case keeps its original name so backups
+/// made by the previous screen remain restorable here.
+struct LiquidGlassCandidateView: View {
     @EnvironmentObject var store: Store
     @StateObject private var runner = CandidateRunner()
     @State private var states: [String: Bool] = [:]
+    @State private var appliedStates: [String: Bool] = [:]
     @State private var loading = true
+    @State private var loadGeneration = 0
+    @State private var awaitingApply = false
+    @State private var reloading = false
+
+    private var locked: Bool { !store.dangerousEditingEnabled }
+    private var changeCount: Int {
+        items.filter { (states[$0.key] ?? false) != (appliedStates[$0.key] ?? false) }.count
+    }
 
     private static let path =
         "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist"
@@ -2909,10 +3472,34 @@ struct LiquidGlassAppsCandidateView: View {
         let key: String
         let title: String
         let detail: String
+        let symbol: String
         var id: String { key }
     }
 
-    private var items: [Item] {
+    private var appearanceItems: [Item] {
+        [
+            Item(key: "SBDisableSpecularEverywhere",
+                 title: CL("縁の反射を消す", "Remove Rim Highlights",
+                           "去除边缘反光", "Quitar reflejos del borde"),
+                 detail: CL("Dockやフォルダなどの明るい縁を弱めます",
+                            "Weakens bright rims on the Dock, folders and more",
+                            "减弱程序坞、文件夹等的明亮边缘",
+                            "Debilita los bordes brillantes del Dock y las carpetas"),
+                 symbol: "drop.fill"),
+            Item(key: "com.apple.SwiftUI.DisableSolarium",
+                 title: CL("Liquid Glassを全体で無効化",
+                           "Disable Liquid Glass Everywhere",
+                           "全局禁用 Liquid Glass",
+                           "Desactivar Liquid Glass en todo"),
+                 detail: CL("対応する画面でガラスの見た目を止めます。表示が崩れる場合があります。",
+                            "Stops the glass look where supported. Layout may break in places.",
+                            "在受支持的画面停止玻璃外观。部分布局可能异常。",
+                            "Detiene el aspecto de cristal donde se admite. Puede romper diseños."),
+                 symbol: "drop.fill"),
+        ]
+    }
+
+    private var otherAppItems: [Item] {
         [
             Item(key: "com.apple.SwiftUI.IgnoreSolariumLinkedOnCheck",
                  title: CL("古いアプリにもLiquid Glassを適用",
@@ -2922,7 +3509,8 @@ struct LiquidGlassAppsCandidateView: View {
                  detail: CL("古い作りのアプリでもガラスの見た目を使わせます",
                             "Makes even older apps use the glass look",
                             "让旧版应用也使用玻璃外观",
-                            "Hace que incluso apps antiguas usen el cristal")),
+                            "Hace que incluso apps antiguas usen el cristal"),
+                 symbol: "drop.fill"),
             Item(key: "com.apple.SwiftUI.IgnoreSolariumOptOut",
                  title: CL("開発者の無効化設定を上書きする",
                            "Override Developer Opt-Out",
@@ -2931,7 +3519,8 @@ struct LiquidGlassAppsCandidateView: View {
                  detail: CL("Liquid Glassを止めているアプリにも適用します",
                             "Applies Liquid Glass even where developers opted out",
                             "即使开发者停用也应用 Liquid Glass",
-                            "Aplica Liquid Glass aunque el desarrollador lo desactivara")),
+                            "Aplica Liquid Glass aunque el desarrollador lo desactivara"),
+                 symbol: "drop.fill"),
             Item(key: "com.apple.SwiftUI.IgnoreSolariumHardwareCheck",
                  title: CL("機種の確認を無視する",
                            "Ignore the Hardware Check",
@@ -2940,17 +3529,36 @@ struct LiquidGlassAppsCandidateView: View {
                  detail: CL("機種によるLiquid Glassの制限を外します",
                             "Removes hardware gating for Liquid Glass",
                             "取消机型对 Liquid Glass 的限制",
-                            "Quita la limitación de hardware de Liquid Glass")),
+                            "Quita la limitación de hardware de Liquid Glass"),
+                 symbol: "drop.fill"),
         ]
+    }
+
+    private var performanceItems: [Item] {
+        [
+            Item(key: "MetalForceHudEnabled",
+                 title: CL("Metalの性能表示", "Metal Performance Overlay",
+                           "Metal 性能显示",
+                           "Superposición de rendimiento Metal"),
+                 detail: CL("対応するアプリでフレームレートなどを表示します。通常のアプリでは表示されない場合があります。",
+                            "Shows frame rate and more in supported apps. Regular apps may not show it.",
+                            "在受支持的应用中显示帧率等。普通应用可能不显示。",
+                            "Muestra la velocidad de fotogramas en apps compatibles. Las apps normales pueden no mostrarlo."),
+                 symbol: "gauge.with.dots.needle.33percent"),
+        ]
+    }
+
+    private var items: [Item] {
+        appearanceItems + otherAppItems + performanceItems
     }
 
     var body: some View {
         List {
             CandidateHeaderSection(feature: .liquidGlassApps, what: CL(
-                "他社アプリ内部のLiquid Glass実験設定を、全体設定で有効化します。アプリの更新で効かなくなる場合があり、表示が崩れることもあります。",
-                "Enable the experimental Liquid Glass settings inside other apps through the global preferences. App updates may break this, and layouts may glitch.",
-                "通过全局设置启用其他应用内的 Liquid Glass 实验设置。应用更新后可能失效，显示也可能异常。",
-                "Activa los ajustes experimentales de Liquid Glass en otras apps mediante las preferencias globales. Las actualizaciones pueden romperlo y los diseños pueden fallar."))
+                "Liquid Glassの見た目を細かく調整し、他社アプリ内部の実験設定も全体設定で有効化できます。全体で無効化するなど、表示が崩れる項目があります。アプリの更新で効かなくなる場合もあります。",
+                "Fine-tune the Liquid Glass look and enable the experimental settings inside other apps through the global preferences. Some items, such as disabling it everywhere, can break layouts. App updates may also stop these settings from working.",
+                "可细致调整 Liquid Glass 的外观，也可通过全局设置启用其他应用内的实验设置。全局禁用等项目可能导致显示异常。应用更新后也可能失效。",
+                "Ajusta en detalle el aspecto de Liquid Glass y activa los ajustes experimentales de otras apps mediante las preferencias globales. Algunos elementos, como desactivarlo en todo, pueden romper los diseños. Las actualizaciones de las apps también pueden hacer que dejen de funcionar."))
             Section {
                 if loading {
                     HStack(spacing: DS.rowSpacing) {
@@ -2960,36 +3568,71 @@ struct LiquidGlassAppsCandidateView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                ForEach(items) { item in
-                    CandidateToggleRow(
-                        title: item.title, detail: item.detail,
-                        symbol: "drop.fill", color: .blue,
-                        disabled: loading || runner.busy,
-                        isOn: Binding(
-                            get: { states[item.key] ?? false },
-                            set: { set(item, on: $0) }))
-                }
+                ForEach(appearanceItems) { item in row(item) }
             } header: {
-                Text(CL("Liquid Glassの実験設定",
-                        "Experimental Liquid Glass Settings",
-                        "Liquid Glass 实验设置",
-                        "Ajustes experimentales de Liquid Glass"))
+                Text(CL("見た目の調整", "Appearance Tuning",
+                        "外观调整", "Ajuste de apariencia"))
+            }
+            Section {
+                ForEach(otherAppItems) { item in row(item) }
+            } header: {
+                Text(CL("他社アプリへの適用", "Applying to Other Apps",
+                        "应用于其他应用", "Aplicación a otras apps"))
+            }
+            Section {
+                ForEach(performanceItems) { item in row(item) }
+            } header: {
+                Text(CL("性能表示", "Performance", "性能", "Rendimiento"))
             } footer: {
-                Text(CL("対象のアプリを閉じて開き直して確認してください。表示が崩れたらオフに戻すか、下の「変更前の状態に戻す」を使ってください。",
-                        "Close and reopen the target app to check. If the layout breaks, turn the switch off or use “Restore the Previous State” below.",
-                        "请关闭并重新打开目标应用确认。若显示异常，请关闭开关或使用下方的“恢复更改前的状态”。",
-                        "Cierra y reabre la app para comprobarlo. Si el diseño se rompe, desactiva el interruptor o usa «Restaurar el estado anterior»."))
+                Text(CL("トグルを選んで、下の「適用する」を押してください。反映にはリスプリングや対象のアプリの開き直しが必要な場合があります。表示が崩れたらオフに戻して適用するか、下の「変更前の状態に戻す」を使ってください。",
+                        "Choose switches, then tap Apply below. A respring or reopening the target app may be needed. If the layout breaks, turn the switch off and apply again, or use “Restore the Previous State” below.",
+                        "请选择开关，然后点按下方“应用”。可能需要注销或重新打开目标应用才能生效。若显示异常，请关闭开关并再次应用，或使用下方的“恢复更改前的状态”。",
+                        "Elige interruptores y toca Aplicar abajo. Puede hacer falta un respring o reabrir la app de destino. Si el diseño se rompe, desactiva el interruptor y aplica de nuevo, o usa «Restaurar el estado anterior» abajo."))
             }
             CandidateRestoreSection(runner: runner,
                                     feature: .liquidGlassApps)
         }
         .listStyle(.insetGrouped)
-        .onAppear(perform: load)
-        .onChange(of: runner.busy) { if !$0 { load() } }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                CandidateBarMessage(message: runner.message)
+                ToggleApplyBar(changeCount: locked ? 0 : changeCount,
+                               busy: runner.busy,
+                               onClear: { states = appliedStates },
+                               onApply: apply)
+            }
+        }
+        .onAppear { if loading { load() } }
+        .onChange(of: runner.busy) { if !$0 { finished() } }
     }
 
+    private func row(_ item: Item) -> some View {
+        CandidateToggleRow(
+            title: item.title, detail: item.detail,
+            symbol: item.symbol, color: .blue, caution: true,
+            disabled: locked || loading || reloading || runner.busy,
+            isOn: Binding(
+                get: { states[item.key] ?? false },
+                set: { set(item, on: $0) }))
+    }
+
+    private func finished() {
+        if awaitingApply && runner.lastSucceeded {
+            appliedStates = states
+        } else {
+            load()
+        }
+        awaitingApply = false
+    }
+
+    /// Only the first load shows the loading row and disables
+    /// the switches. Reloading after a change must not flash
+    /// them disabled (which looks like a white, stateless pill)
+    /// or shift the rows while a switch is animating.
     private func load() {
-        loading = true
+        reloading = true
+        loadGeneration += 1
+        let generation = loadGeneration
         let store = self.store
         let keys = items.map(\.key)
         Task.detached(priority: .userInitiated) {
@@ -2999,26 +3642,54 @@ struct LiquidGlassAppsCandidateView: View {
             for key in keys {
                 result[key] = (dict[key] as? NSNumber)?.boolValue ?? false
             }
-            await MainActor.run { states = result; loading = false }
+            await MainActor.run {
+                guard generation == loadGeneration else { return }
+                states = result; appliedStates = result
+                loading = false; reloading = false
+            }
         }
     }
 
+    /// Switches only stage a selection; nothing is written
+    /// until Apply in the bar below is tapped.
     private func set(_ item: Item, on: Bool) {
+        guard !locked, !runner.busy, !loading, !reloading else { return }
         states[item.key] = on
+    }
+
+    private func apply() {
+        guard !locked else { return }
+        let changed = items.filter {
+            (states[$0.key] ?? false) != (appliedStates[$0.key] ?? false)
+        }
+        guard !changed.isEmpty else { return }
+        let selection = states
+        awaitingApply = true
         runner.run(store: store, feature: .liquidGlassApps, success: CL(
-            "設定を変更しました。対象のアプリを開き直してください。",
-            "Setting changed. Reopen the target app.",
-            "已更改设置。请重新打开目标应用。",
-            "Ajuste cambiado. Reabre la app de destino.")) { store in
-            try CandidateFiles.editPlist(
+            "設定を変更しました。反映にはリスプリングや対象のアプリの開き直しが必要な場合があります。",
+            "Settings changed. A respring or reopening the target app may be needed for it to take effect.",
+            "已更改设置。可能需要注销或重新打开目标应用才能生效。",
+            "Ajustes cambiados. Puede hacer falta un respring o reabrir la app de destino para que surtan efecto.")) { store in
+            try CandidateFiles.writePlistEdits(
                 store: store, feature: .liquidGlassApps,
-                path: Self.path) { dict in
-                if on {
-                    dict[item.key] = NSNumber(value: true)
-                } else {
-                    dict.removeValue(forKey: item.key)
+                paths: [Self.path]) { _, dict in
+                for item in changed {
+                    if selection[item.key] ?? false {
+                        dict[item.key] = NSNumber(value: true)
+                    } else {
+                        dict.removeValue(forKey: item.key)
+                    }
                 }
                 return true
+            }
+            try CandidateFiles.verifyOrRollback(
+                store: store, feature: .liquidGlassApps) {
+                let check = try CandidateFiles.readPlist(
+                    store: store, path: Self.path)
+                return changed.allSatisfy { item in
+                    ((check[item.key] as? NSNumber)?.boolValue ?? false)
+                        == (selection[item.key] ?? false)
+                }
             }
             return nil
         }

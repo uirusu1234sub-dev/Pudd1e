@@ -128,3 +128,67 @@ extension View {
     func applyBarSecondary() -> some View { buttonStyle(.glass) }
     func applyBarPrimary() -> some View { buttonStyle(.glassProminent) }
 }
+
+/// Floating apply bar for toggle screens, in the same shape as
+/// the preset and daemon apply bars: switches only stage a
+/// selection, and nothing is written until Apply is tapped, so
+/// a switch can never change the device (or silently return)
+/// on its own. Real system Liquid Glass.
+struct ToggleApplyBar: View {
+    let changeCount: Int
+    var busy = false
+    let onClear: () -> Void
+    let onApply: () -> Void
+    @State private var confirming = false
+
+    var body: some View {
+        HStack(spacing: DS.rowSpacing) {
+            Text(changeCount == 0
+                 ? CL("トグルを選んでください", "Choose Switches",
+                      "请选择开关", "Elige interruptores")
+                 : CL("\(changeCount) 件の変更",
+                      "\(changeCount) Changes",
+                      "\(changeCount) 项更改",
+                      "\(changeCount) cambios"))
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize()
+            Spacer(minLength: 0)
+            if changeCount > 0 {
+                Button { onClear() } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .applyBarSecondary()
+                .disabled(busy)
+                .accessibilityLabel(L("取り消す"))
+            }
+            Button { confirming = true } label: {
+                if busy { ProgressView() }
+                else { Text(L("適用する")).bold() }
+            }
+            .applyBarPrimary()
+            .disabled(changeCount == 0 || busy)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .animation(.snappy, value: changeCount)
+        .sensoryFeedback(.selection, trigger: changeCount)
+        .confirmationDialog(L("変更を適用しますか？"),
+                            isPresented: $confirming,
+                            titleVisibility: .visible) {
+            Button(CL("\(changeCount) 件を適用する",
+                      "Apply \(changeCount)",
+                      "应用 \(changeCount) 项",
+                      "Aplicar \(changeCount)")) { onApply() }
+            Button(L("キャンセル"), role: .cancel) {}
+        } message: {
+            Text(CL("適用する前に、変更前の状態が自動でバックアップされます。",
+                    "The previous state is backed up automatically before applying.",
+                    "应用前会自动备份更改前的状态。",
+                    "El estado anterior se copia automáticamente antes de aplicar."))
+        }
+    }
+}

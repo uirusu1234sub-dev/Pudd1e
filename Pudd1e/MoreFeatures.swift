@@ -4,8 +4,7 @@
 // container first keeps a verified backup of the previous state
 // inside the container and can be restored from the same screen.
 // Dangerous items stay behind the same lock and red warning as
-// dangerous Gestalt editing. Anything not confirmed on
-// iPhone SE 3 / iOS 27.3 says so in the app.
+// dangerous Gestalt editing.
 import AppIntents
 import Compression
 import CryptoKit
@@ -19,7 +18,7 @@ import UniformTypeIdentifiers
 // MARK: - Catalogue
 
 enum MoreFeature: String, CaseIterable, Identifiable {
-    case appData, evacuation, splashAds, liquidGlassTuning
+    case appData, evacuation, splashAds
     case fileEditor, wifiShare, storage, crashLogs
     case ringtones, exports, network, shortcuts
 
@@ -33,8 +32,6 @@ enum MoreFeature: String, CaseIterable, Identifiable {
             return CL("証明書が切れる前のアプリデータ退避", "Evacuate App Data Before Signing Expires", "签名到期前暂存应用数据", "Resguardar datos antes de que caduque la firma")
         case .splashAds:
             return CL("起動時広告のキャッシュ封鎖", "Block Splash Ad Caches", "封锁启动广告缓存", "Bloquear cachés de anuncios de inicio")
-        case .liquidGlassTuning:
-            return CL("Liquid Glassの細かい調整", "Liquid Glass Fine-Tuning", "Liquid Glass 细节调整", "Ajuste fino de Liquid Glass")
         case .fileEditor:
             return CL("ファイル編集", "File Editor", "文件编辑", "Editor de archivos")
         case .wifiShare:
@@ -62,8 +59,6 @@ enum MoreFeature: String, CaseIterable, Identifiable {
             return CL("容量をほぼ使わずに退避して戻す", "Snapshot with almost no extra space", "几乎不占空间地暂存并恢复", "Instantánea casi sin espacio extra")
         case .splashAds:
             return CL("広告キャッシュを作らせない", "Stop ad caches from regenerating", "阻止广告缓存重新生成", "Evitar que se regeneren los anuncios")
-        case .liquidGlassTuning:
-            return CL("反射やDockなどの見た目を調整", "Adjust specular highlights, Dock and more", "调整反光、程序坞等外观", "Ajustar reflejos, Dock y más")
         case .fileEditor:
             return CL("plist、SQLite、Hex、圧縮と展開", "plist, SQLite, Hex, compress and extract", "plist、SQLite、Hex、压缩与解压", "plist, SQLite, Hex, comprimir y extraer")
         case .wifiShare:
@@ -88,7 +83,6 @@ enum MoreFeature: String, CaseIterable, Identifiable {
         case .appData: return "externaldrive.badge.timemachine"
         case .evacuation: return "lifepreserver.fill"
         case .splashAds: return "rectangle.slash"
-        case .liquidGlassTuning: return "drop.fill"
         case .fileEditor: return "doc.text.fill"
         case .wifiShare: return "wifi"
         case .storage: return "chart.pie.fill"
@@ -104,7 +98,7 @@ enum MoreFeature: String, CaseIterable, Identifiable {
         switch self {
         case .appData, .evacuation: return .green
         case .splashAds, .crashLogs: return .red
-        case .liquidGlassTuning, .wifiShare, .network: return .blue
+        case .wifiShare, .network: return .blue
         case .fileEditor, .storage: return .orange
         case .ringtones, .exports: return .pink
         case .shortcuts: return .indigo
@@ -114,18 +108,26 @@ enum MoreFeature: String, CaseIterable, Identifiable {
     var dangerous: Bool {
         switch self {
         case .appData, .evacuation, .splashAds,
-             .liquidGlassTuning, .fileEditor, .ringtones:
+             .fileEditor, .ringtones:
             return true
         default:
             return false
         }
     }
 
+    /// Splash-ad blocking and ringtones are promoted to the top
+    /// level of the Tools tab, so the hub list no longer shows
+    /// them. They stay in the catalogue for their screens,
+    /// backups and the feature tests.
+    var listedInMoreTools: Bool {
+        self != .splashAds && self != .ringtones
+    }
+
     var section: String {
         switch self {
         case .appData, .evacuation, .storage, .exports:
             return CL("データ", "Data", "数据", "Datos")
-        case .splashAds, .liquidGlassTuning, .ringtones, .shortcuts:
+        case .splashAds, .ringtones, .shortcuts:
             return CL("カスタマイズ", "Customization", "自定义", "Personalización")
         case .fileEditor, .wifiShare, .crashLogs, .network:
             return CL("ツール", "Tools", "工具", "Herramientas")
@@ -192,6 +194,7 @@ enum MoreFiles {
         do {
             for (index, path) in unique.enumerated() {
                 let parent = (path as NSString).deletingLastPathComponent
+                PreferencesCache.flush(path: path)
                 let data: Data? = try store.withAccessPath(parent) {
                     FileManager.default.contents(atPath: path)
                 }
@@ -254,13 +257,19 @@ enum MoreFiles {
         for entry in record.entries {
             try checkPath(entry.path)
             let parent = (entry.path as NSString).deletingLastPathComponent
+            PreferencesCache.flush(path: entry.path)
             try store.withAccessPath(parent) {
+                // Undoing a splash-ad block must be able to write
+                // back into a folder that was made read-only.
+                try? FileManager.default.setAttributes(
+                    [.posixPermissions: 0o755], ofItemAtPath: parent)
                 if entry.existed, let name = entry.fileName {
                     let data = try Data(contentsOf:
                         record.directory.appendingPathComponent(name))
                     try FileManager.default.createDirectory(
                         atPath: parent, withIntermediateDirectories: true)
                     try data.write(to: URL(fileURLWithPath: entry.path))
+                    PreferencesCache.flush(path: entry.path)
                     guard FileManager.default.contents(atPath: entry.path) == data
                     else {
                         throw error("復元後の確認ができませんでした。",
@@ -270,6 +279,7 @@ enum MoreFiles {
                     }
                 } else if FileManager.default.fileExists(atPath: entry.path) {
                     try FileManager.default.removeItem(atPath: entry.path)
+                    PreferencesCache.flush(path: entry.path)
                 }
             }
         }
@@ -284,6 +294,7 @@ enum MoreFiles {
         do {
             for (path, data) in files {
                 let parent = (path as NSString).deletingLastPathComponent
+                PreferencesCache.flush(path: path)
                 try store.withAccessPath(parent) {
                     if originals[path] == nil {
                         originals[path] = FileManager.default.contents(atPath: path)
@@ -292,6 +303,7 @@ enum MoreFiles {
                         try FileManager.default.createDirectory(
                             atPath: parent, withIntermediateDirectories: true)
                         try data.write(to: URL(fileURLWithPath: path))
+                        PreferencesCache.flush(path: path)
                         guard FileManager.default.contents(atPath: path) == data else {
                             throw error("書き込み後の確認ができませんでした。元の状態に戻します。",
                                         "The write could not be verified. Restoring the previous state.",
@@ -300,18 +312,24 @@ enum MoreFiles {
                         }
                     } else if FileManager.default.fileExists(atPath: path) {
                         try FileManager.default.removeItem(atPath: path)
+                        PreferencesCache.flush(path: path)
                     }
                 }
             }
         } catch {
             for (path, original) in originals {
                 let parent = (path as NSString).deletingLastPathComponent
+                PreferencesCache.flush(path: path)
                 _ = try? store.withAccessPath(parent) {
                     if let original {
                         try? original.write(to: URL(fileURLWithPath: path))
                     } else {
                         try? FileManager.default.removeItem(atPath: path)
                     }
+                    // The rollback is a write too: without this
+                    // flush cfprefsd could put the failed value
+                    // back over the restored one.
+                    PreferencesCache.flush(path: path)
                 }
             }
             throw error
@@ -325,6 +343,7 @@ enum MoreFiles {
 
     static func read(store: Store, path: String) throws -> Data? {
         try checkPath(path)
+        PreferencesCache.flush(path: path)
         let parent = (path as NSString).deletingLastPathComponent
         return try store.withAccessPath(parent) {
             FileManager.default.contents(atPath: path)
@@ -342,6 +361,17 @@ enum MoreFiles {
                         "No se pudo leer el archivo de ajustes, así que no se cambió nada.")
         }
         return dict
+    }
+
+    /// Flushes every preference plist under a tree before the
+    /// tree is removed or replaced, so cfprefsd cannot write a
+    /// deleted or replaced value back afterwards.
+    static func flushTree(_ root: String) {
+        guard let walker = FileManager.default.enumerator(atPath: root)
+        else { return }
+        for case let name as String in walker {
+            PreferencesCache.flush(path: root + "/" + name)
+        }
     }
 
     static func editPlist(store: Store, feature: String, path: String,
@@ -453,10 +483,10 @@ final class MoreRunner: ObservableObject {
 
 struct MoreNotice: View {
     var body: some View {
-        Text(CL("変更する前に自動でバックアップを作成し、この画面から元に戻せます。iPhone SE 3 / iOS 27.3での実機確認はまだのため、効かない場合があります。",
-                "A backup is created automatically before each change and can be restored from this screen. This has not yet been confirmed on iPhone SE 3 / iOS 27.3, so it may not take effect.",
-                "每次更改前都会自动创建备份，并可在此画面恢复。尚未在 iPhone SE 3 / iOS 27.3 上实机确认，可能不会生效。",
-                "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde esta pantalla. Aún no se ha confirmado en iPhone SE 3 / iOS 27.3, así que puede no surtir efecto."))
+        Text(CL("変更する前に自動でバックアップを作成し、この画面から元に戻せます。",
+                "A backup is created automatically before each change and can be restored from this screen.",
+                "每次更改前都会自动创建备份，并可在此画面恢复。",
+                "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde esta pantalla."))
             .font(.footnote).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -502,6 +532,60 @@ struct MoreRestoreSection: View {
         } footer: {
             MoreNotice()
         }
+    }
+}
+
+/// Bottom-fixed action bar for the tools whose main action is
+/// not a set of switches, in the same shape as ToggleApplyBar:
+/// a short status on the left and the one main action on the
+/// right, always reachable without scrolling. Real system
+/// Liquid Glass.
+struct MoreActionBar: View {
+    let status: String
+    let primaryTitle: String
+    let primarySymbol: String
+    var destructive = false
+    var disabled = false
+    var busy = false
+    let onPrimary: () -> Void
+    var secondaryTitle: String?
+    var secondarySymbol: String?
+    var secondaryDisabled = false
+    var onSecondary: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: DS.rowSpacing) {
+            Text(status)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            if let secondaryTitle, let secondarySymbol, let onSecondary {
+                Button { onSecondary() } label: {
+                    Label(secondaryTitle, systemImage: secondarySymbol)
+                        .lineLimit(1)
+                }
+                .applyBarSecondary()
+                .disabled(secondaryDisabled || busy)
+            }
+            Button { onPrimary() } label: {
+                if busy {
+                    ProgressView()
+                } else {
+                    Label(primaryTitle, systemImage: primarySymbol)
+                        .bold().lineLimit(1)
+                }
+            }
+            .applyBarPrimary()
+            .tint(destructive ? .red : nil)
+            .disabled(disabled || busy)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .animation(.snappy, value: status)
     }
 }
 
@@ -588,7 +672,7 @@ struct MoreFeaturesView: View {
 
     private func shown(_ section: String) -> [MoreFeature] {
         MoreFeature.allCases.filter {
-            $0.section == section
+            $0.listedInMoreTools && $0.section == section
                 && (query.isEmpty
                     || $0.title.localizedCaseInsensitiveContains(query)
                     || $0.detail.localizedCaseInsensitiveContains(query))
@@ -616,10 +700,10 @@ struct MoreFeaturesView: View {
                                              color: feature.color)
                                     InfoButton(title: feature.title,
                                                message: feature.detail + "\n\n"
-                                                + CL("変更する前に自動でバックアップを作成し、各画面から元に戻せます。iPhone SE 3 / iOS 27.3での実機確認はまだのため、効かない場合があります。",
-                                                     "A backup is created automatically before each change and can be restored from each screen. This has not yet been confirmed on iPhone SE 3 / iOS 27.3, so it may not take effect.",
-                                                     "每次更改前都会自动创建备份，并可在各画面恢复。尚未在 iPhone SE 3 / iOS 27.3 上实机确认，可能不会生效。",
-                                                     "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde cada pantalla. Aún no se ha confirmado en iPhone SE 3 / iOS 27.3, así que puede no surtir efecto."),
+                                                + CL("変更する前に自動でバックアップを作成し、各画面から元に戻せます。",
+                                                     "A backup is created automatically before each change and can be restored from each screen.",
+                                                     "每次更改前都会自动创建备份，并可在各画面恢复。",
+                                                     "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde cada pantalla."),
                                                caution: feature.dangerous)
                                 }
                             }
@@ -646,7 +730,6 @@ struct MoreDetailView: View {
             case .appData: MoreAppDataView()
             case .evacuation: MoreEvacuationView()
             case .splashAds: MoreSplashAdsView()
-            case .liquidGlassTuning: MoreLiquidGlassView()
             case .fileEditor: MoreFileEditorView()
             case .wifiShare: MoreWiFiShareView()
             case .storage: MoreStorageView()
@@ -689,6 +772,7 @@ enum MoreTree {
                 if isDirectory.boolValue {
                     try walk(childSrc, childDst)
                 } else {
+                    PreferencesCache.flush(path: childDst)
                     if FileManager.default.fileExists(atPath: childDst) {
                         try FileManager.default.removeItem(atPath: childDst)
                     }
@@ -704,6 +788,7 @@ enum MoreTree {
                         try FileManager.default.copyItem(
                             atPath: childSrc, toPath: childDst)
                     }
+                    PreferencesCache.flush(path: childDst)
                     count += 1
                 }
             }
@@ -914,27 +999,12 @@ struct MoreAppDataView: View {
             if locked { Section { CandidateLockBanner() } }
             MoreAppPicker(selected: $selected)
             Section {
-                Button {
-                    guard let app = selected else { return }
-                    runner.run(store: store, feature: .appData,
-                               success: CL("バックアップを作成しました。",
-                                           "Backup created.",
-                                           "已创建备份。",
-                                           "Copia creada.")) { store in
-                        try Self.backup(store: store, app: app)
-                    }
-                } label: {
-                    Label(CL("このアプリのデータを保存", "Back Up This App's Data",
-                             "保存此应用的数据", "Guardar los datos de esta app"),
-                          systemImage: "externaldrive.badge.timemachine")
-                }
-                .disabled(locked || selected == nil || runner.busy)
-                Button { importing = true } label: {
-                    Label(CL("ZIPから復元・移行", "Restore or Transfer from ZIP",
-                             "从 ZIP 恢复或迁移", "Restaurar o transferir desde ZIP"),
-                          systemImage: "shippingbox.fill")
-                }
-                .disabled(locked || selected == nil || runner.busy)
+                Text(CL("アプリを選んで、下の「保存」を押してください。ZIPから戻すときは下の「ZIP」を押してください。",
+                        "Choose an app, then tap Save below. To restore from a ZIP, tap ZIP below.",
+                        "请选择应用，然后点按下方“保存”。从 ZIP 恢复时，请点按下方“ZIP”。",
+                        "Elige una app y toca Guardar abajo. Para restaurar desde ZIP, toca ZIP abajo."))
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } header: {
                 Text(CL("保存と移行", "Backup and Transfer", "备份与迁移", "Copia y transferencia"))
             } footer: {
@@ -970,6 +1040,12 @@ struct MoreAppDataView: View {
                             .disabled(locked || selected == nil || runner.busy)
                             Button {
                                 shareURL = Self.zip(url)
+                                if shareURL == nil {
+                                    runner.message = CL("ZIPを作成できませんでした。",
+                                                        "The ZIP could not be created.",
+                                                        "无法创建 ZIP。",
+                                                        "No se pudo crear el ZIP.")
+                                }
                             } label: {
                                 Label(CL("ZIPで共有", "Share as ZIP",
                                          "以 ZIP 分享", "Compartir como ZIP"),
@@ -1016,6 +1092,30 @@ struct MoreAppDataView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            MoreActionBar(
+                status: selected?.name
+                    ?? CL("アプリを選んでください", "Choose an App",
+                          "请选择应用", "Elige una app"),
+                primaryTitle: CL("保存", "Save", "保存", "Guardar"),
+                primarySymbol: "externaldrive.badge.timemachine",
+                disabled: locked || selected == nil,
+                busy: runner.busy,
+                onPrimary: {
+                    guard let app = selected else { return }
+                    runner.run(store: store, feature: .appData,
+                               success: CL("バックアップを作成しました。",
+                                           "Backup created.",
+                                           "已创建备份。",
+                                           "Copia creada.")) { store in
+                        try Self.backup(store: store, app: app)
+                    }
+                },
+                secondaryTitle: "ZIP",
+                secondarySymbol: "shippingbox.fill",
+                secondaryDisabled: locked || selected == nil,
+                onSecondary: { importing = true })
+        }
         .onAppear(perform: reload)
         .onChange(of: runner.busy) { if !$0 { reload() } }
         .fileImporter(isPresented: $importing,
@@ -1190,6 +1290,7 @@ struct MoreAppDataView: View {
             guard FileManager.default.fileExists(atPath: source) else { continue }
             try store.withAccessPath(container) {
                 let destination = container + "/" + sub
+                MoreFiles.flushTree(destination)
                 if FileManager.default.fileExists(atPath: destination) {
                     try FileManager.default.removeItem(atPath: destination)
                 }
@@ -1235,7 +1336,9 @@ struct MoreAppDataView: View {
         }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(base.lastPathComponent + ".zip")
-        try? MoreZip.write(entries: entries, to: url)
+        guard !entries.isEmpty,
+              (try? MoreZip.write(entries: entries, to: url)) != nil
+        else { return nil }
         return url
     }
 }
@@ -1261,21 +1364,12 @@ struct MoreEvacuationView: View {
             if locked { Section { CandidateLockBanner() } }
             MoreAppPicker(selected: $selected)
             Section {
-                Button {
-                    guard let app = selected else { return }
-                    runner.run(store: store, feature: .evacuation,
-                               success: CL("退避しました。",
-                                           "Evacuated.",
-                                           "已暂存。",
-                                           "Resguardado.")) { store in
-                        try Self.evacuate(store: store, app: app)
-                    }
-                } label: {
-                    Label(CL("このアプリのデータを退避", "Evacuate This App's Data",
-                             "暂存此应用的数据", "Resguardar los datos de esta app"),
-                          systemImage: "lifepreserver.fill")
-                }
-                .disabled(locked || selected == nil || runner.busy)
+                Text(CL("アプリを選んで、下の「退避」を押してください。",
+                        "Choose an app, then tap Evacuate below.",
+                        "请选择应用，然后点按下方“暂存”。",
+                        "Elige una app y toca Resguardar abajo."))
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } header: {
                 Text(CL("退避", "Evacuate", "暂存", "Resguardar"))
             } footer: {
@@ -1344,6 +1438,26 @@ struct MoreEvacuationView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            MoreActionBar(
+                status: selected?.name
+                    ?? CL("アプリを選んでください", "Choose an App",
+                          "请选择应用", "Elige una app"),
+                primaryTitle: CL("退避", "Evacuate", "暂存", "Resguardar"),
+                primarySymbol: "lifepreserver.fill",
+                disabled: locked || selected == nil,
+                busy: runner.busy,
+                onPrimary: {
+                    guard let app = selected else { return }
+                    runner.run(store: store, feature: .evacuation,
+                               success: CL("退避しました。",
+                                           "Evacuated.",
+                                           "已暂存。",
+                                           "Resguardado.")) { store in
+                        try Self.evacuate(store: store, app: app)
+                    }
+                })
+        }
         .onAppear(perform: reload)
         .onChange(of: runner.busy) { if !$0 { reload() } }
         .confirmationDialog(
@@ -1450,6 +1564,7 @@ struct MoreEvacuationView: View {
             guard FileManager.default.fileExists(atPath: source) else { continue }
             try store.withAccessPath(container) {
                 let destination = container + "/" + sub
+                MoreFiles.flushTree(destination)
                 if FileManager.default.fileExists(atPath: destination) {
                     try FileManager.default.removeItem(atPath: destination)
                 }
@@ -1467,6 +1582,7 @@ struct MoreSplashAdsView: View {
     @StateObject private var runner = MoreRunner()
     @State private var selected: AppEntry?
     @State private var found: [String] = []
+    @State private var searched = false
     @State private var confirmBlock = false
 
     private var locked: Bool { !store.dangerousEditingEnabled }
@@ -1481,52 +1597,69 @@ struct MoreSplashAdsView: View {
             if locked { Section { CandidateLockBanner() } }
             MoreAppPicker(selected: $selected)
             Section {
-                Button {
-                    guard let app = selected else { return }
-                    runner.run(store: store, feature: .splashAds,
-                               success: CL("探しました。",
-                                           "Search finished.",
-                                           "查找完成。",
-                                           "Búsqueda terminada.")) { store in
-                        let result = try Self.find(store: store, app: app)
-                        await MainActor.run { found = result }
-                        return CL("広告キャッシュの候補が\(result.count)件見つかりました。",
-                                  "Found \(result.count) ad cache candidates.",
-                                  "找到 \(result.count) 个广告缓存候选。",
-                                  "Se encontraron \(result.count) candidatos.")
-                    }
-                } label: {
-                    Label(CL("広告キャッシュを探す", "Find Ad Caches",
-                             "查找广告缓存", "Buscar cachés de anuncios"),
-                          systemImage: "magnifyingglass")
+                if !searched {
+                    Text(CL("アプリを選んで、下の「探す」を押してください。見つかった候補を確認してから封鎖できます。",
+                            "Choose an app, then tap Find below. You can review the candidates before blocking them.",
+                            "请选择应用，然后点按下方“查找”。确认候选后再封锁。",
+                            "Elige una app y toca Buscar abajo. Revisa los candidatos antes de bloquearlos."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if found.isEmpty {
+                    Text(CL("広告キャッシュの候補は見つかりませんでした。",
+                            "No ad cache candidates were found.",
+                            "未找到广告缓存候选。",
+                            "No se encontraron candidatos."))
+                        .foregroundStyle(.secondary)
                 }
-                .disabled(selected == nil || runner.busy)
                 ForEach(found, id: \.self) { path in
                     Text(path).font(.system(.caption, design: .monospaced))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button(role: .destructive) { confirmBlock = true } label: {
-                    Label(CL("見つかった候補を封鎖", "Block the Found Candidates",
-                             "封锁找到的候选", "Bloquear los candidatos"),
-                          systemImage: "rectangle.slash")
-                }
-                .disabled(locked || found.isEmpty || runner.busy)
             } header: {
                 Text(CL("封鎖", "Block", "封锁", "Bloquear"))
             } footer: {
-                Text(CL("封鎖する前に中身を自動でバックアップし、フォルダを書き込み不可にします。対象は主に一部のアプリのため、効かない場合があります。",
-                        "Contents are backed up automatically first, then the folders are made read-only. This mainly affects some apps and may not work.",
-                        "封锁前会自动备份内容，再将文件夹设为只读。主要对部分应用有效，可能无效。",
+                Text(CL("封鎖する前に中身を自動でバックアップし、フォルダを書き込み不可にします。対象は主に一部のアプリです。",
+                        "Contents are backed up automatically first, then the folders are made read-only. This mainly affects some apps.",
+                        "封锁前会自动备份内容，再将文件夹设为只读。主要对部分应用有效。",
                         "Primero se copia el contenido y luego las carpetas quedan de solo lectura. Solo afecta a algunas apps."))
             }
             MoreRestoreSection(runner: runner, feature: .splashAds,
                                disabled: locked)
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            MoreActionBar(
+                status: selected == nil
+                    ? CL("アプリを選んでください", "Choose an App",
+                         "请选择应用", "Elige una app")
+                    : searched
+                        ? CL("候補\(found.count)件", "\(found.count) Candidates",
+                             "候选 \(found.count) 个", "\(found.count) candidatos")
+                        : (selected?.name ?? ""),
+                primaryTitle: found.isEmpty
+                    ? CL("探す", "Find", "查找", "Buscar")
+                    : CL("封鎖", "Block", "封锁", "Bloquear"),
+                primarySymbol: found.isEmpty
+                    ? "magnifyingglass" : "rectangle.slash",
+                destructive: !found.isEmpty,
+                disabled: selected == nil || (!found.isEmpty && locked),
+                busy: runner.busy,
+                onPrimary: {
+                    if found.isEmpty { search() }
+                    else { confirmBlock = true }
+                },
+                secondaryTitle: found.isEmpty
+                    ? nil : CL("探し直す", "Search Again",
+                               "重新查找", "Buscar otra vez"),
+                secondarySymbol: found.isEmpty ? nil : "arrow.clockwise",
+                secondaryDisabled: selected == nil,
+                onSecondary: found.isEmpty ? nil : { search() })
+        }
         .onChange(of: selected?.identifier) { _ in
             // Candidates belong to the app they were found in;
             // never block another app's folders by mistake.
             found = []
+            searched = false
             confirmBlock = false
         }
         .confirmationDialog(
@@ -1552,6 +1685,22 @@ struct MoreSplashAdsView: View {
                     "Contents are backed up automatically and can be restored below.",
                     "内容会自动备份，可在下方恢复。",
                     "El contenido se copia y se puede restaurar abajo."))
+        }
+    }
+
+    private func search() {
+        guard let app = selected else { return }
+        runner.run(store: store, feature: .splashAds,
+                   success: CL("探しました。",
+                               "Search finished.",
+                               "查找完成。",
+                               "Búsqueda terminada.")) { store in
+            let result = try Self.find(store: store, app: app)
+            await MainActor.run { found = result; searched = true }
+            return CL("広告キャッシュの候補が\(result.count)件見つかりました。",
+                      "Found \(result.count) ad cache candidates.",
+                      "找到 \(result.count) 个广告缓存候选。",
+                      "Se encontraron \(result.count) candidatos.")
         }
     }
 
@@ -1592,10 +1741,12 @@ struct MoreSplashAdsView: View {
                                  paths: files)
         try store.withAccessPath(container) {
             for path in paths {
+                MoreFiles.flushTree(path)
                 let names = (try? FileManager.default
                     .contentsOfDirectory(atPath: path)) ?? []
                 for name in names {
                     try? FileManager.default.removeItem(atPath: path + "/" + name)
+                    PreferencesCache.flush(path: path + "/" + name)
                 }
                 try? FileManager.default.setAttributes(
                     [.posixPermissions: 0o555], ofItemAtPath: path)
@@ -1604,134 +1755,7 @@ struct MoreSplashAdsView: View {
     }
 }
 
-// MARK: - 4. Liquid Glass fine-tuning
-
-struct MoreLiquidGlassView: View {
-    @EnvironmentObject var store: Store
-    @StateObject private var runner = MoreRunner()
-    @State private var states: [String: Bool] = [:]
-
-    private var locked: Bool { !store.dangerousEditingEnabled }
-    private static let path =
-        "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist"
-
-    private struct Item: Identifiable {
-        let key: String
-        let title: String
-        let detail: String
-        var id: String { key }
-    }
-
-    private var items: [Item] {
-        [
-            Item(key: "SBDisableSpecularEverywhere",
-                 title: CL("縁の反射を消す", "Remove Rim Highlights",
-                           "去除边缘反光", "Quitar reflejos del borde"),
-                 detail: CL("Dockやフォルダなどの明るい縁を弱めます。効かないという報告もあります。",
-                            "Weakens bright rims on the Dock, folders and more. Some reports say it has no effect.",
-                            "减弱程序坞、文件夹等的明亮边缘。也有报告称无效。",
-                            "Debilita los bordes brillantes. Hay informes de que no surte efecto.")),
-            Item(key: "com.apple.SwiftUI.DisableSolarium",
-                 title: CL("Liquid Glassを全体で無効化", "Disable Liquid Glass Everywhere",
-                           "全局禁用 Liquid Glass", "Desactivar Liquid Glass en todo"),
-                 detail: CL("対応する画面でガラスの見た目を止めます。表示が崩れる場合があります。",
-                            "Stops the glass look where supported. Layout may break in places.",
-                            "在受支持的画面停止玻璃外观。部分布局可能异常。",
-                            "Detiene el aspecto de cristal donde se admite. Puede romper diseños.")),
-            Item(key: "com.apple.SwiftUI.IgnoreSolariumLinkedOnCheck",
-                 title: CL("古いアプリにもLiquid Glassを適用", "Apply Liquid Glass to Older Apps",
-                           "让旧应用也使用 Liquid Glass", "Aplicar Liquid Glass a apps antiguas"),
-                 detail: CL("古い作りのアプリでもガラスの見た目を使わせます。",
-                            "Makes older apps use the glass look too.",
-                            "让旧版应用也使用玻璃外观。",
-                            "Hace que las apps antiguas usen el cristal.")),
-            Item(key: "MetalForceHudEnabled",
-                 title: CL("Metalの性能表示", "Metal Performance Overlay",
-                           "Metal 性能显示", "Superposición de rendimiento Metal"),
-                 detail: CL("対応するアプリでフレームレートなどを表示します。通常のアプリでは表示されない場合があります。",
-                            "Shows frame rate and more in supported apps. Regular apps may not show it.",
-                            "在受支持的应用中显示帧率等。普通应用可能不显示。",
-                            "Muestra fotogramas en apps compatibles. Las normales pueden no mostrarlo.")),
-        ]
-    }
-
-    var body: some View {
-        List {
-            if locked { Section { CandidateLockBanner() } }
-            Section {
-                ForEach(items) { item in
-                    HStack(spacing: DS.rowSpacing) {
-                        RowIcon(symbol: "drop.fill", color: .blue)
-                        VStack(alignment: .leading, spacing: DS.textSpacing) {
-                            Text(item.title)
-                            Text(item.key)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(.secondary).lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        InfoButton(title: item.title, message: item.detail,
-                                   caution: true)
-                        Toggle("", isOn: Binding(
-                            get: { states[item.key] ?? false },
-                            set: { set(item, on: $0) }))
-                            .labelsHidden()
-                            .disabled(locked || runner.busy)
-                    }
-                }
-            } header: {
-                Text(CL("見た目の調整", "Appearance Tuning", "外观调整", "Ajuste de apariencia"))
-            } footer: {
-                Text(CL("反映にはリスプリングが必要です。効かない場合は下の「変更前の状態に戻す」で戻してください。",
-                        "A respring is needed. If nothing changes, restore below.",
-                        "需要注销才能生效。若无变化，请在下方恢复。",
-                        "Hace falta un respring. Si no cambia nada, restaura abajo."))
-            }
-            MoreRestoreSection(runner: runner, feature: .liquidGlassTuning,
-                               disabled: locked)
-        }
-        .listStyle(.insetGrouped)
-        .onAppear(perform: load)
-        .onChange(of: runner.busy) { if !$0 { load() } }
-    }
-
-    private func load() {
-        let store = self.store
-        let keys = items.map(\.key)
-        Task.detached(priority: .userInitiated) {
-            let dict = (try? MoreFiles.readPlist(
-                store: store, path: Self.path)) ?? [:]
-            var result: [String: Bool] = [:]
-            for key in keys {
-                result[key] = (dict[key] as? NSNumber)?.boolValue ?? false
-            }
-            await MainActor.run { states = result }
-        }
-    }
-
-    private func set(_ item: Item, on: Bool) {
-        states[item.key] = on
-        runner.run(store: store, feature: .liquidGlassTuning,
-                   success: CL("変更しました。リスプリングすると反映される場合があります。",
-                               "Changed. A respring may apply it.",
-                               "已更改。注销后可能生效。",
-                               "Cambiado. Un respring puede aplicarlo.")) { store in
-            try MoreFiles.editPlist(store: store,
-                                    feature: "liquidGlassTuning",
-                                    path: Self.path) { dict in
-                if on {
-                    dict[item.key] = NSNumber(value: true)
-                } else {
-                    dict.removeValue(forKey: item.key)
-                }
-                return true
-            }
-            return nil
-        }
-    }
-}
-
-// MARK: - 5. File editor (plist / SQLite / Hex / ZIP)
+// MARK: - 4. File editor (plist / SQLite / Hex / ZIP)
 
 struct MoreFileEditorView: View {
     private let roots: [(String, String, String, IconColor)] = [
@@ -1872,6 +1896,7 @@ struct MoreEditorFileView: View {
     @State private var confirmWriteQuery = false
     @State private var loadFailed = false
     @State private var loadFinished = false
+    @State private var loadedText = ""
     @State private var textTruncated = false
     @State private var textNotUTF8 = false
     @State private var plistLoadFailed = false
@@ -2033,14 +2058,6 @@ struct MoreEditorFileView: View {
                         .font(.system(.caption, design: .monospaced))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Button {
-                        if isReadOnlyQuery { runQuery() }
-                        else { confirmWriteQuery = true }
-                    } label: {
-                        Label(CL("実行", "Run", "执行", "Ejecutar"),
-                              systemImage: "play.fill")
-                    }
-                    .disabled(runner.busy || (locked && !isReadOnlyQuery))
                     ForEach(sqliteRows, id: \.self) { row in
                         Text(row).font(.system(.caption, design: .monospaced))
                             .fixedSize(horizontal: false, vertical: true)
@@ -2085,14 +2102,6 @@ struct MoreEditorFileView: View {
                         .font(.system(.caption, design: .monospaced))
                         .frame(minHeight: 180)
                         .disabled(!canSaveText)
-                    Button {
-                        saveText()
-                    } label: {
-                        Label(CL("テキストとして保存", "Save as Text",
-                                 "以文本保存", "Guardar como texto"),
-                              systemImage: "square.and.arrow.down.fill")
-                    }
-                    .disabled(locked || runner.busy || !canSaveText)
                 } header: {
                     Text(CL("テキスト", "Text", "文本", "Texto"))
                 }
@@ -2142,6 +2151,44 @@ struct MoreEditorFileView: View {
                 }
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            // The main action depends on the file kind: text
+            // saves, SQLite runs. plist values are edited one
+            // at a time from their rows, and Hex writes one
+            // byte from its own section, so neither gets a bar
+            // that would mean something else.
+            if isSQLite {
+                MoreActionBar(
+                    status: isReadOnlyQuery
+                        ? CL("読み取りのみ", "Read Only", "只读", "Solo lectura")
+                        : CL("書き込むSQL", "Writing SQL",
+                             "写入 SQL", "SQL de escritura"),
+                    primaryTitle: CL("実行", "Run", "执行", "Ejecutar"),
+                    primarySymbol: "play.fill",
+                    destructive: !isReadOnlyQuery,
+                    disabled: locked && !isReadOnlyQuery,
+                    busy: runner.busy,
+                    onPrimary: {
+                        if isReadOnlyQuery { runQuery() }
+                        else { confirmWriteQuery = true }
+                    })
+            } else if !isPlist {
+                MoreActionBar(
+                    status: !canSaveText
+                        ? CL("保存できません", "Cannot Save",
+                             "无法保存", "No se puede guardar")
+                        : text == loadedText
+                            ? CL("変更はありません", "No Changes",
+                                 "没有更改", "Sin cambios")
+                            : CL("変更があります", "Unsaved Changes",
+                                 "有未保存的更改", "Cambios sin guardar"),
+                    primaryTitle: CL("保存", "Save", "保存", "Guardar"),
+                    primarySymbol: "square.and.arrow.down.fill",
+                    disabled: locked || !canSaveText || text == loadedText,
+                    busy: runner.busy,
+                    onPrimary: { saveText() })
+            }
+        }
         .navigationTitle(entry.name)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
@@ -2302,6 +2349,7 @@ struct MoreEditorFileView: View {
             loadFailed = true
             data = nil
             text = ""
+            loadedText = ""
             textTruncated = false
             textNotUTF8 = false
             plistRows = []
@@ -2314,9 +2362,11 @@ struct MoreEditorFileView: View {
         if let decoded = String(data: loaded.prefix(200_000),
                                 encoding: .utf8) {
             text = decoded
+            loadedText = decoded
             textNotUTF8 = false
         } else {
             text = ""
+            loadedText = ""
             textNotUTF8 = true
         }
         if isPlist {
@@ -2499,6 +2549,7 @@ struct MoreEditorFileView: View {
             let rows = try MoreSQLite.query(
                 store: store, path: entry.path, sql: sql,
                 readOnly: readOnly)
+            if !readOnly { PreferencesCache.flush(path: entry.path) }
             await MainActor.run { sqliteRows = rows }
             return CL("\(rows.count)行を表示しています。",
                       "Showing \(rows.count) rows.",
@@ -2606,7 +2657,7 @@ enum MoreSQLite {
     }
 }
 
-// MARK: - 6. Wi-Fi file sharing
+// MARK: - 5. Wi-Fi file sharing
 
 @MainActor
 final class MoreWiFiServer: ObservableObject {
@@ -2847,26 +2898,28 @@ struct MoreWiFiShareView: View {
         List {
             Section {
                 if server.running {
-                    LabeledContent(CL("アドレス", "Address", "地址", "Dirección")) {
-                        Text("http://\(server.address):18080/?pin=\(server.pin)")
-                            .font(.system(.caption, design: .monospaced))
-                            .textSelection(.enabled)
+                    if server.address.isEmpty {
+                        Text(CL("アドレスを取得できませんでした。Wi-Fiに接続してから、停止して開始し直してください。",
+                                "The address could not be obtained. Connect to Wi-Fi, then stop and start again.",
+                                "无法获取地址。请连接 Wi-Fi 后停止并重新开始。",
+                                "No se pudo obtener la dirección. Conéctate a Wi-Fi, detén y vuelve a iniciar."))
+                            .font(.footnote).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        LabeledContent(CL("アドレス", "Address", "地址", "Dirección")) {
+                            Text("http://\(server.address):18080/?pin=\(server.pin)")
+                                .font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled)
+                        }
                     }
                     LabeledContent("PIN", value: server.pin)
-                    Button(role: .destructive) {
-                        server.stop()
-                    } label: {
-                        Label(CL("停止", "Stop", "停止", "Detener"),
-                              systemImage: "stop.fill")
-                    }
                 } else {
-                    Button {
-                        server.start()
-                    } label: {
-                        Label(CL("共有を開始", "Start Sharing",
-                                 "开始共享", "Iniciar uso compartido"),
-                              systemImage: "wifi")
-                    }
+                    Text(CL("下の「開始」を押すと、同じWi-Fiのパソコンから開けるアドレスとPINが表示されます。",
+                            "Tap Start below to show the address and PIN for a computer on the same Wi-Fi.",
+                            "点按下方“开始”后，会显示同一 Wi-Fi 电脑可打开的地址与 PIN。",
+                            "Toca Iniciar abajo para mostrar la dirección y el PIN."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let message = server.message {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
@@ -2902,6 +2955,25 @@ struct MoreWiFiShareView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            MoreActionBar(
+                status: server.running
+                    ? CL("共有中（PIN \(server.pin)）",
+                         "Sharing (PIN \(server.pin))",
+                         "共享中（PIN \(server.pin)）",
+                         "Compartiendo (PIN \(server.pin))")
+                    : CL("停止中", "Stopped", "已停止", "Detenido"),
+                primaryTitle: server.running
+                    ? CL("停止", "Stop", "停止", "Detener")
+                    : CL("開始", "Start", "开始", "Iniciar"),
+                primarySymbol: server.running ? "stop.fill" : "wifi",
+                destructive: server.running,
+                onPrimary: {
+                    if server.running { server.stop() }
+                    else { server.message = nil; server.start() }
+                    reload()
+                })
+        }
         .onAppear(perform: reload)
         .onDisappear { server.stop() }
     }
@@ -2912,7 +2984,7 @@ struct MoreWiFiShareView: View {
     }
 }
 
-// MARK: - 7. Storage analysis and duplicates
+// MARK: - 6. Storage analysis and duplicates
 
 struct MoreStorageView: View {
     @EnvironmentObject var store: Store
@@ -2924,28 +2996,13 @@ struct MoreStorageView: View {
     var body: some View {
         List {
             Section {
-                Button {
-                    runner.run(store: store, feature: .storage,
-                               success: CL("分析しました。",
-                                           "Analysis finished.",
-                                           "分析完成。",
-                                           "Análisis terminado.")) { store in
-                        let result = try Self.analyze(store: store)
-                        await MainActor.run {
-                            breakdown = result.breakdown
-                            largest = result.largest
-                            duplicates = result.duplicates
-                        }
-                        return CL("重複の候補が\(result.duplicates.count)件見つかりました。",
-                                  "Found \(result.duplicates.count) duplicate candidates.",
-                                  "找到 \(result.duplicates.count) 个重复候选。",
-                                  "Se encontraron \(result.duplicates.count) duplicados.")
-                    }
-                } label: {
-                    Label(CL("分析を開始", "Start Analysis", "开始分析", "Iniciar análisis"),
-                          systemImage: "chart.pie.fill")
+                if breakdown.isEmpty && !runner.busy {
+                    Text(CL("下の「分析」を押してください。",
+                            "Tap Analyze below.",
+                            "请点按下方“分析”。",
+                            "Toca Analizar abajo."))
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
-                .disabled(runner.busy)
                 if runner.busy {
                     HStack(spacing: DS.rowSpacing) {
                         ProgressView()
@@ -2993,6 +3050,37 @@ struct MoreStorageView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            MoreActionBar(
+                status: breakdown.isEmpty
+                    ? CL("まだ分析していません", "Not Analyzed Yet",
+                         "尚未分析", "Aún sin analizar")
+                    : CL("重複の候補\(duplicates.count)件",
+                         "\(duplicates.count) Duplicate Candidates",
+                         "重复候选 \(duplicates.count) 个",
+                         "\(duplicates.count) duplicados"),
+                primaryTitle: CL("分析", "Analyze", "分析", "Analizar"),
+                primarySymbol: "chart.pie.fill",
+                busy: runner.busy,
+                onPrimary: {
+                    runner.run(store: store, feature: .storage,
+                               success: CL("分析しました。",
+                                           "Analysis finished.",
+                                           "分析完成。",
+                                           "Análisis terminado.")) { store in
+                        let result = try Self.analyze(store: store)
+                        await MainActor.run {
+                            breakdown = result.breakdown
+                            largest = result.largest
+                            duplicates = result.duplicates
+                        }
+                        return CL("重複の候補が\(result.duplicates.count)件見つかりました。",
+                                  "Found \(result.duplicates.count) duplicate candidates.",
+                                  "找到 \(result.duplicates.count) 个重复候选。",
+                                  "Se encontraron \(result.duplicates.count) duplicados.")
+                    }
+                })
+        }
     }
 
     private static func analyze(store: Store) throws
@@ -3038,36 +3126,26 @@ struct MoreStorageView: View {
     }
 }
 
-// MARK: - 8. Crash logs
+// MARK: - 7. Crash logs
 
 struct MoreCrashLogsView: View {
     @EnvironmentObject var store: Store
     @StateObject private var runner = MoreRunner()
     @State private var logs: [(path: String, size: Int64)] = []
+    @State private var searched = false
     @State private var preview = ""
     @State private var shareURL: URL?
 
     var body: some View {
         List {
             Section {
-                Button {
-                    runner.run(store: store, feature: .crashLogs,
-                               success: CL("読み込みました。",
-                                           "Loaded.",
-                                           "已加载。",
-                                           "Cargado.")) { store in
-                        let result = Self.find(store: store)
-                        await MainActor.run { logs = result }
-                        return CL("ログが\(result.count)件見つかりました。",
-                                  "Found \(result.count) logs.",
-                                  "找到 \(result.count) 个日志。",
-                                  "Se encontraron \(result.count) registros.")
-                    }
-                } label: {
-                    Label(CL("ログを探す", "Find Logs", "查找日志", "Buscar registros"),
-                          systemImage: "magnifyingglass")
+                if !searched && !runner.busy {
+                    Text(CL("下の「探す」を押してください。",
+                            "Tap Find below.",
+                            "请点按下方“查找”。",
+                            "Toca Buscar abajo."))
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
-                .disabled(runner.busy)
                 if runner.busy {
                     HStack(spacing: DS.rowSpacing) {
                         ProgressView()
@@ -3103,10 +3181,15 @@ struct MoreCrashLogsView: View {
                     .buttonStyle(.plain)
                 }
                 if logs.isEmpty {
-                    Text(CL("まだ探していません。",
-                            "Not searched yet.",
-                            "尚未查找。",
-                            "Aún no se ha buscado."))
+                    Text(searched
+                         ? CL("ログは見つかりませんでした。",
+                              "No logs were found.",
+                              "未找到日志。",
+                              "No se encontraron registros.")
+                         : CL("まだ探していません。",
+                              "Not searched yet.",
+                              "尚未查找。",
+                              "Aún no se ha buscado."))
                         .foregroundStyle(.secondary)
                 }
                 if let shareURL {
@@ -3128,6 +3211,31 @@ struct MoreCrashLogsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            MoreActionBar(
+                status: searched
+                    ? CL("ログ\(logs.count)件", "\(logs.count) Logs",
+                         "日志 \(logs.count) 个", "\(logs.count) registros")
+                    : CL("まだ探していません", "Not Searched Yet",
+                         "尚未查找", "Aún sin buscar"),
+                primaryTitle: CL("探す", "Find", "查找", "Buscar"),
+                primarySymbol: "magnifyingglass",
+                busy: runner.busy,
+                onPrimary: {
+                    runner.run(store: store, feature: .crashLogs,
+                               success: CL("読み込みました。",
+                                           "Loaded.",
+                                           "已加载。",
+                                           "Cargado.")) { store in
+                        let result = Self.find(store: store)
+                        await MainActor.run { logs = result; searched = true }
+                        return CL("ログが\(result.count)件見つかりました。",
+                                  "Found \(result.count) logs.",
+                                  "找到 \(result.count) 个日志。",
+                                  "Se encontraron \(result.count) registros.")
+                    }
+                })
+        }
     }
 
     private static func find(store: Store) -> [(path: String, size: Int64)] {
@@ -3152,6 +3260,12 @@ struct MoreCrashLogsView: View {
         Task.detached(priority: .userInitiated) {
             let data = (try? MoreFiles.read(store: store, path: path)) ?? nil
             await MainActor.run {
+                if data == nil {
+                    runner.message = CL("ログが読み取れませんでした。",
+                                        "The log could not be read.",
+                                        "无法读取日志。",
+                                        "No se pudo leer el registro.")
+                }
                 if let data {
                     preview = String(data: data.prefix(20_000),
                                      encoding: .utf8)
@@ -3170,13 +3284,17 @@ struct MoreCrashLogsView: View {
     }
 }
 
-// MARK: - 9. Ringtones
+// MARK: - 8. Ringtones
 
 struct MoreRingtonesView: View {
     @EnvironmentObject var store: Store
     @StateObject private var runner = MoreRunner()
     @State private var importing = false
     @State private var name = ""
+    @State private var pendingURL: URL?
+    @State private var pendingFileName = ""
+    @State private var preparing = false
+    @State private var confirmRegister = false
 
     private var locked: Bool { !store.dangerousEditingEnabled }
     private static let directory =
@@ -3192,11 +3310,41 @@ struct MoreRingtonesView: View {
                              "铃声名称", "Nombre del tono"),
                           text: $name)
                 Button { importing = true } label: {
-                    Label(CL("音声ファイルを選ぶ", "Choose an Audio File",
-                             "选择音频文件", "Elegir un archivo de audio"),
+                    Label(pendingURL == nil
+                          ? CL("音声ファイルを選ぶ", "Choose an Audio File",
+                               "选择音频文件", "Elegir un archivo de audio")
+                          : CL("音声ファイルを選び直す", "Choose a Different Audio File",
+                               "重新选择音频文件", "Elegir otro archivo de audio"),
                           systemImage: "bell.fill")
                 }
-                .disabled(locked || runner.busy)
+                .disabled(locked || runner.busy || preparing)
+                if preparing {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("選んだファイルを読み込み中…",
+                                "Loading the chosen file…",
+                                "正在加载所选文件…",
+                                "Cargando el archivo elegido…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let pendingURL {
+                    LabeledContent(CL("選んだファイル", "Chosen File",
+                                      "所选文件", "Archivo elegido")) {
+                        Text(pendingFileName).lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Button(role: .destructive) {
+                        try? FileManager.default.removeItem(at: pendingURL)
+                        self.pendingURL = nil
+                        pendingFileName = ""
+                    } label: {
+                        Label(CL("選択を取り消す", "Clear Selection",
+                                 "取消选择", "Borrar la selección"),
+                              systemImage: "xmark.circle")
+                    }
+                    .disabled(runner.busy)
+                }
                 if runner.busy {
                     HStack(spacing: DS.rowSpacing) {
                         ProgressView()
@@ -3211,33 +3359,105 @@ struct MoreRingtonesView: View {
             } header: {
                 Text(CL("取り込み", "Import", "导入", "Importar"))
             } footer: {
-                Text(CL("音声を着信音として登録します。登録する前に自動でバックアップを作成します。反映には再起動が必要な場合があります。",
-                        "Registers audio as a ringtone, backing up first. A restart may be needed.",
-                        "将音频注册为铃声，注册前会自动备份。可能需要重启。",
-                        "Registra el audio como tono, con copia previa. Puede hacer falta reiniciar."))
+                Text(CL("ファイルを選んだだけでは登録されません。名前を確認して、下の「登録」を押してください。登録する前に自動でバックアップを作成します。反映には再起動が必要な場合があります。",
+                        "Choosing a file does not register it yet. Check the name, then tap Register below. A backup is created first. A restart may be needed.",
+                        "仅选择文件不会注册。请确认名称后点按下方“注册”。注册前会自动备份。可能需要重启。",
+                        "Elegir un archivo aún no lo registra. Comprueba el nombre y toca Registrar abajo. Primero se crea una copia. Puede hacer falta reiniciar."))
             }
             MoreRestoreSection(runner: runner, feature: .ringtones,
                                disabled: locked)
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            MoreActionBar(
+                status: pendingURL == nil
+                    ? CL("ファイルを選んでください", "Choose a File",
+                         "请选择文件", "Elige un archivo")
+                    : pendingFileName,
+                primaryTitle: CL("登録", "Register", "注册", "Registrar"),
+                primarySymbol: "bell.fill",
+                disabled: locked || pendingURL == nil || preparing,
+                busy: runner.busy,
+                onPrimary: { confirmRegister = true })
+        }
+        .confirmationDialog(
+            CL("着信音として登録しますか？", "Register as a Ringtone?",
+               "要注册为铃声吗？", "¿Registrar como tono?"),
+            isPresented: $confirmRegister, titleVisibility: .visible) {
+            Button(CL("登録", "Register", "注册", "Registrar")) {
+                registerPending()
+            }
+            .disabled(locked || pendingURL == nil || runner.busy)
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) {}
+        } message: {
+            Text(CL("「\(effectiveName)」として登録します。登録する前に自動でバックアップを作成し、この画面から元に戻せます。",
+                    "It will be registered as “\(effectiveName)”. A backup is created first and can be restored from this screen.",
+                    "将以“\(effectiveName)”注册。注册前会自动备份，并可在此画面恢复。",
+                    "Se registrará como «\(effectiveName)». Primero se crea una copia y se puede restaurar desde esta pantalla."))
+        }
         .fileImporter(isPresented: $importing,
                       allowedContentTypes: [.audio]) { result in
+            // Choosing only stages the file; nothing is
+            // registered until Register below is confirmed.
             guard case .success(let url) = result else { return }
-            let chosenName = name
-            runner.run(store: store, feature: .ringtones,
-                       success: CL("登録しました。設定のサウンドと触覚で確認してください。",
-                                   "Registered. Check in Settings, Sounds & Haptics.",
-                                   "已注册。请在设置的“声音与触感”中确认。",
-                                   "Registrado. Compruébalo en Ajustes, Sonidos y vibración.")) { store in
+            preparing = true
+            runner.message = nil
+            Task.detached(priority: .userInitiated) {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                let data = try Data(contentsOf: url)
-                let title = chosenName.isEmpty
-                    ? url.deletingPathExtension().lastPathComponent
-                    : chosenName
-                try Self.register(store: store, data: data, title: title)
-                return nil
+                let copy = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(
+                        UUID().uuidString + "-" + url.lastPathComponent)
+                let copied = (try? FileManager.default.copyItem(
+                    at: url, to: copy)) != nil
+                await MainActor.run {
+                    preparing = false
+                    guard copied else {
+                        runner.message = CL("選んだファイルが読み取れませんでした。もう一度選んでください。",
+                                            "The chosen file could not be read. Choose it again.",
+                                            "无法读取所选文件。请重新选择。",
+                                            "No se pudo leer el archivo elegido. Elígelo de nuevo.")
+                        return
+                    }
+                    if let old = pendingURL {
+                        try? FileManager.default.removeItem(at: old)
+                    }
+                    pendingURL = copy
+                    pendingFileName = url.lastPathComponent
+                    if name.trimmingCharacters(in: .whitespaces).isEmpty {
+                        name = url.deletingPathExtension().lastPathComponent
+                    }
+                }
             }
+        }
+    }
+
+    private var effectiveName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty
+            ? (pendingFileName as NSString).deletingPathExtension
+            : trimmed
+    }
+
+    private func registerPending() {
+        guard let url = pendingURL, !locked else { return }
+        let title = effectiveName
+        runner.run(store: store, feature: .ringtones,
+                   success: CL("登録しました。設定のサウンドと触覚で確認してください。",
+                               "Registered. Check in Settings, Sounds & Haptics.",
+                               "已注册。请在设置的“声音与触感”中确认。",
+                               "Registrado. Compruébalo en Ajustes, Sonidos y vibración.")) { store in
+            let data = try Data(contentsOf: url)
+            try Self.register(store: store, data: data, title: title)
+            await MainActor.run {
+                try? FileManager.default.removeItem(at: url)
+                if pendingURL == url {
+                    pendingURL = nil
+                    pendingFileName = ""
+                }
+            }
+            return nil
         }
     }
 
@@ -3301,40 +3521,34 @@ struct MoreRingtonesView: View {
     }
 }
 
-// MARK: - 10. Voice memo and Safari bookmark export
+// MARK: - 9. Voice memo and Safari bookmark export
 
 struct MoreExportsView: View {
     @EnvironmentObject var store: Store
     @StateObject private var runner = MoreRunner()
     @State private var memos: [(path: String, size: Int64)] = []
     @State private var bookmarks: [String] = []
+    @State private var searched = false
     @State private var shareURL: URL?
 
     var body: some View {
         List {
             Section {
-                Button {
-                    runner.run(store: store, feature: .exports,
-                               success: CL("探しました。",
-                                           "Search finished.",
-                                           "查找完成。",
-                                           "Búsqueda terminada.")) { store in
-                        let foundMemos = Self.findMemos(store: store)
-                        let foundBookmarks = Self.findBookmarks(store: store)
-                        await MainActor.run {
-                            memos = foundMemos
-                            bookmarks = foundBookmarks
-                        }
-                        return CL("ボイスメモ\(foundMemos.count)件、ブックマーク\(foundBookmarks.count)件が見つかりました。",
-                                  "Found \(foundMemos.count) voice memos and \(foundBookmarks.count) bookmarks.",
-                                  "找到 \(foundMemos.count) 个语音备忘录与 \(foundBookmarks.count) 个书签。",
-                                  "Se encontraron \(foundMemos.count) notas de voz y \(foundBookmarks.count) marcadores.")
-                    }
-                } label: {
-                    Label(CL("探す", "Find", "查找", "Buscar"),
-                          systemImage: "magnifyingglass")
+                if !searched && !runner.busy {
+                    Text(CL("下の「探す」を押してください。見つかったボイスメモをタップすると書き出して共有できます。",
+                            "Tap Find below. Tap a voice memo to export and share it.",
+                            "请点按下方“查找”。点按语音备忘录即可导出并分享。",
+                            "Toca Buscar abajo. Toca una nota de voz para exportarla y compartirla."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if searched && memos.isEmpty && bookmarks.isEmpty
+                            && !runner.busy {
+                    Text(CL("ボイスメモもブックマークも見つかりませんでした。",
+                            "No voice memos or bookmarks were found.",
+                            "未找到语音备忘录或书签。",
+                            "No se encontraron notas de voz ni marcadores."))
+                        .foregroundStyle(.secondary)
                 }
-                .disabled(runner.busy)
                 if runner.busy {
                     HStack(spacing: DS.rowSpacing) {
                         ProgressView()
@@ -3401,6 +3615,38 @@ struct MoreExportsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            MoreActionBar(
+                status: searched
+                    ? CL("メモ\(memos.count)件・ブックマーク\(bookmarks.count)件",
+                         "\(memos.count) Memos, \(bookmarks.count) Bookmarks",
+                         "备忘录 \(memos.count) 个・书签 \(bookmarks.count) 个",
+                         "\(memos.count) notas, \(bookmarks.count) marcadores")
+                    : CL("まだ探していません", "Not Searched Yet",
+                         "尚未查找", "Aún sin buscar"),
+                primaryTitle: CL("探す", "Find", "查找", "Buscar"),
+                primarySymbol: "magnifyingglass",
+                busy: runner.busy,
+                onPrimary: {
+                    runner.run(store: store, feature: .exports,
+                               success: CL("探しました。",
+                                           "Search finished.",
+                                           "查找完成。",
+                                           "Búsqueda terminada.")) { store in
+                        let foundMemos = Self.findMemos(store: store)
+                        let foundBookmarks = Self.findBookmarks(store: store)
+                        await MainActor.run {
+                            memos = foundMemos
+                            bookmarks = foundBookmarks
+                            searched = true
+                        }
+                        return CL("ボイスメモ\(foundMemos.count)件、ブックマーク\(foundBookmarks.count)件が見つかりました。",
+                                  "Found \(foundMemos.count) voice memos and \(foundBookmarks.count) bookmarks.",
+                                  "找到 \(foundMemos.count) 个语音备忘录与 \(foundBookmarks.count) 个书签。",
+                                  "Se encontraron \(foundMemos.count) notas de voz y \(foundBookmarks.count) marcadores.")
+                    }
+                })
+        }
     }
 
     private static func findMemos(store: Store) -> [(path: String, size: Int64)] {
@@ -3448,15 +3694,32 @@ struct MoreExportsView: View {
         Task.detached(priority: .userInitiated) {
             let data = (try? MoreFiles.read(store: store, path: path)) ?? nil
             await MainActor.run {
-                guard let data else { return }
+                guard let data else {
+                    runner.message = CL("ボイスメモが読み取れませんでした。",
+                                        "The voice memo could not be read.",
+                                        "无法读取语音备忘录。",
+                                        "No se pudo leer la nota de voz.")
+                    return
+                }
                 let folder = Store.supportDirectory
                     .appendingPathComponent("Exports", isDirectory: true)
                 try? FileManager.default.createDirectory(
                     at: folder, withIntermediateDirectories: true)
                 let url = folder.appendingPathComponent(
                     (path as NSString).lastPathComponent)
-                try? data.write(to: url, options: .atomic)
-                shareURL = url
+                do {
+                    try data.write(to: url, options: .atomic)
+                    shareURL = url
+                    runner.message = CL("書き出しました。上から共有できます。",
+                                        "Exported. Share it above.",
+                                        "已导出，可在上方分享。",
+                                        "Exportado. Compártelo arriba.")
+                } catch {
+                    runner.message = CL("書き出せませんでした。",
+                                        "Could not export it.",
+                                        "无法导出。",
+                                        "No se pudo exportar.")
+                }
             }
         }
     }
@@ -3473,7 +3736,7 @@ struct MoreExportsView: View {
     }
 }
 
-// MARK: - 11. Network diagnostics
+// MARK: - 10. Network diagnostics
 
 struct MoreNetworkView: View {
     @State private var host = "example.com"
@@ -3491,14 +3754,13 @@ struct MoreNetworkView: View {
                     .keyboardType(.URL)
                 TextField(CL("ポート", "Port", "端口", "Puerto"), text: $port)
                     .keyboardType(.numberPad)
-                Button {
-                    run()
-                } label: {
-                    Label(CL("診断を開始", "Start Diagnostics",
-                             "开始诊断", "Iniciar diagnóstico"),
-                          systemImage: "network")
+                if !portValid {
+                    Text(CL("ポートは1から65535の数字で入力してください。",
+                            "Enter a port number from 1 to 65535.",
+                            "端口请输入 1 到 65535 的数字。",
+                            "Introduce un puerto del 1 al 65535."))
+                        .font(.footnote).foregroundStyle(.orange)
                 }
-                .disabled(busy || host.isEmpty)
                 if busy {
                     HStack(spacing: DS.rowSpacing) {
                         ProgressView()
@@ -3523,13 +3785,34 @@ struct MoreNetworkView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .safeAreaInset(edge: .bottom) {
+            MoreActionBar(
+                status: host.trimmingCharacters(in: .whitespaces).isEmpty
+                    ? CL("ホスト名を入力してください", "Enter a Host Name",
+                         "请输入主机名", "Introduce un nombre de host")
+                    : "\(host.trimmingCharacters(in: .whitespaces)):\(port)",
+                primaryTitle: CL("診断", "Diagnose", "诊断", "Diagnosticar"),
+                primarySymbol: "network",
+                disabled: busy || !portValid
+                    || host.trimmingCharacters(in: .whitespaces).isEmpty,
+                busy: busy,
+                onPrimary: { run() })
+        }
+    }
+
+    private var portValid: Bool {
+        guard let value = Int(port.trimmingCharacters(in: .whitespaces))
+        else { return false }
+        return (1...65535).contains(value)
     }
 
     private func run() {
         busy = true
         lines = []
         let host = self.host.trimmingCharacters(in: .whitespaces)
-        let port = UInt16(self.port.filter { $0.isNumber }) ?? 443
+        guard !host.isEmpty, portValid,
+              let port = UInt16(self.port.trimmingCharacters(in: .whitespaces))
+        else { busy = false; return }
         Task { @MainActor in
             var result: [String] = []
             if let url = URL(string: "https://api.ipify.org"),
@@ -3599,9 +3882,18 @@ struct MoreNetworkView: View {
 
     private static func tcpCheck(host: String, port: UInt16) async -> String {
         await withCheckedContinuation { continuation in
+            guard let endpointPort = NWEndpoint.Port(rawValue: port)
+            else {
+                continuation.resume(returning: CL(
+                    "TCP \(port)：ポートが正しくありません",
+                    "TCP \(port): invalid port",
+                    "TCP \(port)：端口不正确",
+                    "TCP \(port): puerto no válido"))
+                return
+            }
             let connection = NWConnection(
                 host: NWEndpoint.Host(host),
-                port: NWEndpoint.Port(rawValue: port)!,
+                port: endpointPort,
                 using: .tcp)
             let start = Date()
             var finished = false
@@ -3643,7 +3935,7 @@ struct MoreNetworkView: View {
     }
 }
 
-// MARK: - 12. Shortcuts (including Gestalt editing by choice)
+// MARK: - 11. Shortcuts (including Gestalt editing by choice)
 
 enum MoreShortcuts {
     static let writeEnabledKey = "poth0le.shortcutsWriteEnabled"
