@@ -92,13 +92,13 @@ struct StagedChangesView: View {
                 Section {
                     ContentUnavailableView(L("予約中の変更はありません"),
                                            systemImage: "arrow.left.arrow.right",
-                                           description: Text(L("プリセットやキー編集で変更を予約すると、ここに差分が出ます。")))
+                                           description: Text(L("プリセットやキー編集で変更を予約すると、ここに変更の一覧が出ます。")))
                         .listRowBackground(Color.clear)
                 }
             } else {
                 Section {
                     ShareLink(item: shareText) {
-                        Label(L("差分を共有"), systemImage: "square.and.arrow.up")
+                        Label(L("変更の一覧を共有"), systemImage: "square.and.arrow.up")
                     }
                     Button(role: .destructive) { store.clearStaged() } label: {
                         Label(L("予約をすべて取り消す"), systemImage: "arrow.uturn.backward")

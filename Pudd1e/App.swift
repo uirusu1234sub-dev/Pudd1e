@@ -123,11 +123,17 @@ func categoryColor(_ category: String) -> IconColor {
     if category == L("ディスプレイ") { return .blue }
     if category == L("デバイス") { return .gray }
     if category == L("インテリジェンス") { return .pink }
+    if category == L("機種偽装") { return .teal }
     if category == L("上級者向け") { return .red }
+    if category == CL("端末識別子", "Device Identity", "设备标识", "Identidad del dispositivo") { return .orange }
+    if category == CL("既知の項目", "Known Items", "已知项目", "Elementos conocidos") { return .cyan }
+    if category == CL("その他の項目", "Other Items", "其他项目", "Otros elementos") { return .gray }
     return .cyan
 }
 
 /// "!" / "i" in a circle, like Erosion's PlainToggle info button.
+/// Caution items use the exclamation mark itself, so they can be
+/// told apart by shape, not by colour alone.
 /// Sits between the text and the switch; tapping it shows the full
 /// explanation in a sheet so rows stay short and never overlap.
 /// Deliberately plain (no glass disc on every row): in Apple's apps
@@ -140,19 +146,21 @@ struct InfoButton: View {
     @State private var showing = false
     var body: some View {
         Button { showing = true } label: {
-            Image(systemName: "info.circle")
+            Image(systemName: caution ? "exclamationmark.circle" : "info.circle")
                 .font(.system(size: 21))
                 .foregroundStyle(caution ? Color.orange : Color.accentColor)
                 .frame(width: DS.infoWidth, height: DS.tapTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("\(title)の説明"))
+        .accessibilityLabel(caution ? L("注意：") + L("\(title)の説明")
+                                     : L("\(title)の説明"))
         .sheet(isPresented: $showing) {
             NavigationStack {
                 List {
                     Section {
-                        Label(title, systemImage: "info.circle.fill")
+                        Label(title, systemImage: caution
+                              ? "exclamationmark.circle.fill" : "info.circle.fill")
                             .font(.headline)
                             .foregroundStyle(caution ? Color.orange : Color.accentColor)
                         Text(message)
@@ -201,8 +209,8 @@ struct PresetToggleRow: View, Equatable {
                 Text(preset.title)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 // Subtitle stays secondary even for cautions: orange
-                // body text on white is low-contrast. The orange "!"
-                // button alone carries the warning.
+                // body text on white is low-contrast. The "!" button
+                // (shape and colour) carries the warning.
                 Text(preset.subtitle)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -237,7 +245,14 @@ struct ContentView: View {
         Group { contentWithApplyBar }
         .id(languageRaw) // rebuild the UI when the language changes
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
-        .onAppear { store.loadExtras(); if !store.loaded { store.load() } }
+        .onAppear {
+            store.loadExtras()
+            if !store.loaded { store.load() }
+            if UserDefaults.standard.bool(forKey: MoreShortcuts.pendingRespringKey) {
+                UserDefaults.standard.set(false, forKey: MoreShortcuts.pendingRespringKey)
+                store.showingRespring = true
+            }
+        }
         .task {
             await UpdateChecker.shared.checkOnLaunch()
         }
@@ -339,6 +354,7 @@ struct ApplyBar: View {
     @EnvironmentObject var store: Store
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     @State private var confirming = false
+    @State private var confirmingClear = false
     @State private var showingChanges = false
     private var inline: Bool { placement == .inline }
     var body: some View {
@@ -357,13 +373,13 @@ struct ApplyBar: View {
             .accessibilityLabel(L("変更の一覧を見る"))
             Spacer(minLength: 0)
             if inline {
-                Button { store.clearStaged() } label: {
+                Button { confirmingClear = true } label: {
                     Image(systemName: "arrow.uturn.backward")
                 }
                 .accessibilityLabel(L("取り消す"))
                 .disabled(store.busy)
             } else {
-                Button(L("取り消す")) { store.clearStaged() }
+                Button(L("取り消す")) { confirmingClear = true }
                     .applyBarSecondary()
                     .disabled(store.busy)
             }
@@ -388,6 +404,13 @@ struct ApplyBar: View {
             .environmentObject(store)
         }
         .sensoryFeedback(.selection, trigger: store.staged.count)
+        .confirmationDialog(L("予約中の変更をすべて取り消しますか？"),
+                            isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button(L("予約をすべて取り消す"), role: .destructive) { store.clearStaged() }
+            Button(L("キャンセル"), role: .cancel) {}
+        } message: {
+            Text(L("取り消すと、予約中の変更はすべて消えます。適用済みの変更は変わりません。"))
+        }
         .confirmationDialog(L("変更を適用しますか？"),
                             isPresented: $confirming, titleVisibility: .visible) {
             Button(L("\(store.staged.count) 件を適用する")) { store.apply() }
@@ -487,6 +510,7 @@ struct SettingsSheet: View {
 struct HomeView: View {
     @ObservedObject private var updates = UpdateChecker.shared
     @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
     @State private var confirmingRestore = false
 
     var body: some View {
@@ -496,7 +520,7 @@ struct HomeView: View {
                     NavigationLink(destination: SoftwareUpdateView()) {
                         RowLabel(title: L("Pudd1e \(update.version) が利用可能です"),
                                  detail: L("ソフトウェアアップデート"),
-                                 symbol: "gearshape.fill", color: .red)
+                                 symbol: "arrow.down.circle.fill", color: .red)
                     }
                 }
             }
@@ -535,8 +559,10 @@ struct HomeView: View {
             .disabled(store.busy)
 
             Section {
-                LabeledContent(L("プリセット"), value: L("\(Presets.all.count)件"))
-                LabeledContent(L("バックアップ"), value: L("\(store.backups.count)件"))
+                countRow(title: L("プリセット"),
+                         value: L("\(Presets.all.count)件"), tab: 1)
+                countRow(title: L("バックアップ"),
+                         value: L("\(store.backups.count)件"), tab: 3)
             } footer: {
                 Text(L("MobileGestaltのplistは、外部に共有しないでください。"))
             }
@@ -552,6 +578,27 @@ struct HomeView: View {
         } message: {
             Text(L("現在の状態は上書きされます。復元後はリスプリングしてください。反映されない場合は端末を再起動してください。"))
         }
+    }
+}
+
+extension HomeView {
+    /// A count row that jumps to the tab it counts.
+    fileprivate func countRow(title: String, value: String, tab: Int) -> some View {
+        Button { router.openTab(tab) } label: {
+            HStack(spacing: DS.rowSpacing) {
+                Text(title).foregroundStyle(.primary)
+                Spacer(minLength: 0)
+                Text(value).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
     }
 }
 
@@ -609,12 +656,18 @@ struct PresetsView: View {
                         store.togglePreset(chosen)
                     }
                 })) {
-                Text(L("変更しない")).tag("")
+                Text(L("なし／元に戻す")).tag("")
                 ForEach(options) { option in
                     Text(option.title).tag(option.id)
                 }
             }
             .disabled(!store.loaded)
+            InfoButton(title: group,
+                       message: L("「なし／元に戻す」を選ぶと、選択中の設定を外す予約になり、適用すると記録された元の値に戻ります。")
+                           + "\n\n"
+                           + options.map { "\($0.title)\n\($0.detail)" }
+                               .joined(separator: "\n\n"),
+                       caution: options.contains { $0.caution })
         }
     }
 
@@ -748,37 +801,61 @@ struct PresetRow: View {
 /// read from the current Gestalt when the screen opens.
 struct IndividualSettingsView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
     @AppStorage("poth0le.allowDangerousKeys") private var allowDangerousKeys = false
     @State private var query = ""
     @State private var editingKey: String?
     @State private var editText = ""
     @State private var editError = false
 
-    private var allKeys: [String] {
-        var keys = Set(store.extra.keys)
-        keys.formUnion(KnownKeys.names.keys)
-        for preset in Presets.all { keys.formUnion(preset.values.keys) }
-        return keys.sorted {
-            (KnownKeys.names[$0] ?? $0) < (KnownKeys.names[$1] ?? $1)
-        }
-    }
+    /// Every CacheExtra key: present on this device, already
+    /// reserved, known, or used by a preset. No value type is
+    /// filtered out.
+    private var allKeys: [String] { store.allGestaltKeys }
 
     private func matches(_ key: String) -> Bool {
         query.isEmpty
             || key.localizedCaseInsensitiveContains(query)
             || (KnownKeys.names[key]?.localizedCaseInsensitiveContains(query) ?? false)
+            || store.gestaltCategory(for: key)
+                .localizedCaseInsensitiveContains(query)
+            || Store.describe(store.effectiveValue(for: key))
+                .localizedCaseInsensitiveContains(query)
             || (detail(for: key).localizedCaseInsensitiveContains(query))
     }
 
-    private var knownKeys: [String] {
-        allKeys.filter { KnownKeys.names[$0] != nil && matches($0) }
+    private var categories: [String] {
+        // Packs combine other presets, so they are not a
+        // category of individual items.
+        var ordered = Presets.categories.filter { $0 != L("パック") }
+        for extra in [CL("端末識別子", "Device Identity", "设备标识", "Identidad del dispositivo"),
+                      CL("既知の項目", "Known Items", "已知项目", "Elementos conocidos"),
+                      CL("その他の項目", "Other Items", "其他项目", "Otros elementos")]
+        where !ordered.contains(extra) { ordered.append(extra) }
+        return ordered
     }
-    private var otherKeys: [String] {
-        allKeys.filter { KnownKeys.names[$0] == nil && matches($0) }
+
+    private func keys(in category: String) -> [String] {
+        allKeys.filter {
+            store.gestaltCategory(for: $0) == category && matches($0)
+        }
+    }
+
+    private var rootKeys: [String] {
+        store.rootItems.keys.sorted().filter {
+            query.isEmpty
+                || $0.localizedCaseInsensitiveContains(query)
+                || Store.describe(store.rootItems[$0])
+                    .localizedCaseInsensitiveContains(query)
+        }
     }
 
     private func detail(for key: String) -> String {
-        if let preset = Presets.all.first(where: { $0.values[key] != nil }) {
+        // A pack's explanation covers the whole combination, so
+        // the single preset that owns this key explains it.
+        if let preset = Presets.all.first(where: {
+            $0.category != L("パック") && $0.values[key] != nil
+        }) {
             return preset.detail
         }
         return L("現在の値：") + Store.describe(store.effectiveValue(for: key))
@@ -801,18 +878,50 @@ struct IndividualSettingsView: View {
                 Text(L("現在のGestaltを読み取って、各項目の値を表示しています。ブール値はトグル、文字列と数値はタップして入力できます。変更は予約として積まれ、適用するまでは変わりません。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            if knownKeys.isEmpty && otherKeys.isEmpty {
+            if categories.allSatisfy({ keys(in: $0).isEmpty })
+                && rootKeys.isEmpty {
                 ContentUnavailableView.search(text: query)
                     .listRowBackground(Color.clear)
             }
-            if !knownKeys.isEmpty {
-                Section(L("既知の項目")) {
-                    ForEach(knownKeys, id: \.self) { row($0) }
+            ForEach(categories, id: \.self) { category in
+                let categoryKeys = keys(in: category)
+                if !categoryKeys.isEmpty {
+                    Section(category) {
+                        ForEach(categoryKeys, id: \.self) { row($0) }
+                    }
                 }
             }
-            if !otherKeys.isEmpty {
-                Section(L("その他の項目")) {
-                    ForEach(otherKeys, id: \.self) { row($0) }
+            if !rootKeys.isEmpty {
+                Section {
+                    ForEach(rootKeys, id: \.self) { key in
+                        HStack(spacing: DS.rowSpacing) {
+                            RowIcon(symbol: "lock.fill", color: .gray)
+                            VStack(alignment: .leading, spacing: DS.textSpacing) {
+                                Text(key)
+                                    .font(.system(.body, design: .monospaced))
+                                    .lineLimit(1).truncationMode(.middle)
+                                Text(Store.describeWithKind(store.rootItems[key]))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                    .lineLimit(1).truncationMode(.tail)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .layoutPriority(1)
+                            InfoButton(
+                                title: key,
+                                message: CL("MobileGestaltの最上位の項目です。CacheExtra以外はキャッシュの整合性のためのデータのため、表示のみで書き換えません。CacheExtraの中の項目は上の各カテゴリで編集できます。",
+                                            "A top-level MobileGestalt item. Items other than CacheExtra are cache-integrity data, so they are shown read-only. Items inside CacheExtra can be edited in the categories above.",
+                                            "MobileGestalt 的顶层项目。CacheExtra 以外的是缓存完整性数据，因此只显示不改写。CacheExtra 内的项目可在上方各类别中编辑。",
+                                            "Un elemento de nivel superior de MobileGestalt. Los elementos distintos de CacheExtra son datos de integridad de la caché, así que solo se muestran. Los elementos dentro de CacheExtra se pueden editar en las categorías anteriores."))
+                        }
+                    }
+                } header: {
+                    Text(CL("MobileGestaltの最上位の項目", "Top-Level MobileGestalt Items",
+                            "MobileGestalt 顶层项目", "Elementos superiores de MobileGestalt"))
+                } footer: {
+                    Text(CL("CacheExtra以外は表示のみです。",
+                            "Items other than CacheExtra are read-only.",
+                            "CacheExtra 以外的项目为只读。",
+                            "Los elementos distintos de CacheExtra son de solo lectura."))
                 }
             }
         }
@@ -844,6 +953,8 @@ struct IndividualSettingsView: View {
                     editError = true
                 }
             }
+            .disabled(editText.trimmingCharacters(
+                in: .whitespacesAndNewlines).isEmpty)
             Button(L("キャンセル"), role: .cancel) { editingKey = nil }
         } message: {
             Text(editError
@@ -869,8 +980,13 @@ struct IndividualSettingsView: View {
         } else {
             editText = ""
         }
-        if store.valueKind(for: key) == .number {
-            editText = Self.digitsOnly(editText)
+        if store.valueKind(for: key) == .number,
+           editText != Self.digitsOnly(editText) {
+            // Negative or fractional values are edited in the
+            // key editor so digits-only input cannot silently
+            // change their meaning.
+            router.openKey(key)
+            return
         }
         editingKey = key
     }
@@ -883,7 +999,7 @@ struct IndividualSettingsView: View {
         HStack(spacing: DS.rowSpacing) {
             RowIcon(symbol: Store.identityKeys.contains(key)
                         ? "exclamationmark.triangle.fill" : "slider.horizontal.3",
-                    color: Store.identityKeys.contains(key) ? .orange : .indigo)
+                    color: categoryColor(store.gestaltCategory(for: key)))
             VStack(alignment: .leading, spacing: DS.textSpacing) {
                 Text(KnownKeys.names[key] ?? key)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -898,7 +1014,10 @@ struct IndividualSettingsView: View {
                     Text(L("端末識別子です。切り替えると端末の識別に影響することがあります。"))
                         .font(.footnote).foregroundStyle(.red)
                 } else if allowDangerousKeys && store.valueKind(for: key) == .other {
-                    Text(L("この値の種類はここでは編集できません。「キー編集」で変更できます。"))
+                    Text(CL("辞書・配列・データ・日付などの値は、タップすると「キー編集」で変更できます。",
+                            "Dictionary, array, data and date values can be changed in Key Editor by tapping.",
+                            "字典、数组、数据和日期等值可点按后在“键编辑”中更改。",
+                            "Los valores de diccionario, matriz, datos y fecha se pueden cambiar tocando para abrir el editor de claves."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -932,7 +1051,19 @@ struct IndividualSettingsView: View {
                 .opacity(editingDisabled(key) ? 0.45 : 1)
                 .accessibilityLabel((KnownKeys.names[key] ?? key) + " " + L("値を編集"))
             case .other:
-                EmptyView()
+                Button { router.openKey(key) } label: {
+                    HStack(spacing: 4) {
+                        Text(Store.describe(store.effectiveValue(for: key)))
+                            .lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "pencil").font(.footnote)
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: 150, alignment: .trailing)
+                .disabled(editingDisabled(key))
+                .opacity(editingDisabled(key) ? 0.45 : 1)
+                .accessibilityLabel((KnownKeys.names[key] ?? key) + " " + L("値を編集"))
             }
         }
     }
@@ -940,9 +1071,40 @@ struct IndividualSettingsView: View {
 
 // MARK: - Field editor
 
+/// Lossless text form for dictionary / array / data / date
+/// values in the key editor: a plist document that parses back
+/// to the same value, siblings included.
+enum GestaltValueText {
+    static func text(for value: Any?) -> String {
+        guard let value else { return "" }
+        if let data = try? PropertyListSerialization.data(
+            fromPropertyList: value, format: .xml, options: 0),
+           let text = String(data: data, encoding: .utf8) {
+            return text
+        }
+        return Store.describe(value)
+    }
+
+    static func parse(_ text: String) -> Any? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let data = trimmed.data(using: .utf8),
+           let object = try? PropertyListSerialization.propertyList(
+               from: data, options: [], format: nil) {
+            return object
+        }
+        if let data = trimmed.data(using: .utf8),
+           let object = try? JSONSerialization.jsonObject(with: data) {
+            return object
+        }
+        return nil
+    }
+}
+
 struct FieldsView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
+    @AppStorage("poth0le.allowDangerousKeys") private var allowDangerousKeys = false
     private var query: String { router.fieldQuery }
     @State private var editingKey: String?
     @State private var editText = ""
@@ -951,20 +1113,35 @@ struct FieldsView: View {
     @State private var adding = false
     @State private var newKey = ""
     @State private var newValue = ""
+    @State private var newKind: Store.ValueKind = .string
+    @State private var newBool = true
+    @State private var renamedKey = ""
     @State private var favoritesOnly = false
     @State private var confirmingDelete = false
+    @State private var confirmingOverwriteEdit = false
+    @State private var confirmingOverwriteAdd = false
 
+    /// Every CacheExtra key, not only keys already present:
+    /// present, reserved, known and preset keys, searchable by
+    /// key, name, category and current value.
     private var keys: [String] {
-        var all = store.extra.keys.sorted()
+        var all = store.allGestaltKeys
         if favoritesOnly { all = all.filter { store.favoriteKeys.contains($0) } }
         return query.isEmpty ? all : all.filter {
             $0.localizedCaseInsensitiveContains(query)
             || (KnownKeys.names[$0]?.localizedCaseInsensitiveContains(query) ?? false)
+            || store.gestaltCategory(for: $0)
+                .localizedCaseInsensitiveContains(query)
+            || Store.describe(store.effectiveValue(for: $0))
+                .localizedCaseInsensitiveContains(query)
         }
     }
 
     var body: some View {
         List {
+            if !allowDangerousKeys {
+                Section { CandidateLockBanner() }
+            }
             Section {
                 HStack(spacing: 8) {
                     RowIcon(symbol: "star.fill", color: .yellow)
@@ -1036,8 +1213,9 @@ struct FieldsView: View {
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
-                            store.stage(key: key, value: .remove)
+                            store.stageField(key: key, value: .remove)
                         } label: { Label(L("削除を予約"), systemImage: "trash") }
+                        .disabled(!allowDangerousKeys)
                     }
                 }
             }
@@ -1051,7 +1229,7 @@ struct FieldsView: View {
                 Button { adding = true } label: {
                     Label(L("キーを追加"), systemImage: "plus")
                 }
-                .disabled(!store.loaded)
+                .disabled(!store.loaded || !allowDangerousKeys)
             }
         }
         .sheet(isPresented: $adding) { addSheet }
@@ -1068,10 +1246,56 @@ struct FieldsView: View {
                     TextField(L("キー名"), text: $newKey).autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .font(.system(.body, design: .monospaced))
-                    TextField(L("値"), text: $newValue).autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
+                        .disabled(!allowDangerousKeys)
+                }
+                Section(L("値の種類")) {
+                    Picker(L("値の種類"), selection: $newKind) {
+                        Text(Store.ValueKind.string.label).tag(Store.ValueKind.string)
+                        Text(Store.ValueKind.number.label).tag(Store.ValueKind.number)
+                        Text(Store.ValueKind.boolean.label).tag(Store.ValueKind.boolean)
+                        Text(Store.ValueKind.other.label).tag(Store.ValueKind.other)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .accessibilityLabel(L("値の種類"))
+                    .disabled(!allowDangerousKeys)
+                }
+                Section {
+                    switch newKind {
+                    case .boolean:
+                        Toggle(L("値"), isOn: $newBool)
+                            .disabled(!allowDangerousKeys)
+                    case .number:
+                        TextField(L("値"), text: $newValue)
+                            .keyboardType(.numberPad)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .onChange(of: newValue) { value in
+                                let digits = IndividualSettingsView.digitsOnly(value)
+                                if digits != value { newValue = digits }
+                            }
+                            .disabled(!allowDangerousKeys)
+                    case .string:
+                        TextField(L("値"), text: $newValue).autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .disabled(!allowDangerousKeys)
+                    case .other:
+                        TextEditor(text: $newValue)
+                            .font(.system(.footnote, design: .monospaced))
+                            .frame(minHeight: 140)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .disabled(!allowDangerousKeys)
+                    }
+                } header: {
+                    Text(L("値"))
                 } footer: {
-                    Text(L("数字は整数、true / false は真偽値、それ以外は文字列として書き込みます。"))
+                    if newKind == .other {
+                        Text(CL("辞書・配列・データ・日付などはplist形式で入力してください。",
+                                "Enter dictionary, array, data or date values in plist form.",
+                                "字典、数组、数据或日期等值请以 plist 形式输入。",
+                                "Introduce diccionarios, matrices, datos o fechas en formato plist."))
+                    }
                 }
             }
             .navigationTitle(L("キーを追加"))
@@ -1082,16 +1306,80 @@ struct FieldsView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("予約する")) {
-                        store.stage(key: newKey.trimmingCharacters(in: .whitespaces),
-                                    value: .set(parse(newValue)))
-                        newKey = ""; newValue = ""; adding = false
+                        let target = newKey.trimmingCharacters(in: .whitespaces)
+                        if needsOverwriteConfirmation(target, excluding: nil) {
+                            confirmingOverwriteAdd = true
+                        } else {
+                            reserveAdd()
+                        }
                     }
-                    .disabled(newKey.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(newKey.trimmingCharacters(in: .whitespaces).isEmpty
+                              || newTypedValue() == nil
+                              || !allowDangerousKeys)
                 }
+            }
+            .confirmationDialog(
+                CL("このキー名で予約しますか？", "Queue With This Key Name?",
+                   "要以此键名暂存吗？", "¿Poner en espera con este nombre de clave?"),
+                isPresented: $confirmingOverwriteAdd, titleVisibility: .visible) {
+                Button(L("予約する"), role: .destructive) { reserveAdd() }
+                Button(L("キャンセル"), role: .cancel) {}
+            } message: {
+                Text(overwriteMessage(
+                    newKey.trimmingCharacters(in: .whitespaces)))
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+
+    private func reserveAdd() {
+        if let value = newTypedValue() {
+            store.stageField(
+                key: newKey.trimmingCharacters(in: .whitespaces),
+                value: .set(value))
+        }
+        newKey = ""; newValue = ""; adding = false
+    }
+
+    /// Renaming or adding onto a key that already has a value,
+    /// or onto a device-identity key, needs an explicit
+    /// confirmation so nothing is overwritten silently.
+    private func needsOverwriteConfirmation(_ target: String,
+                                            excluding current: String?) -> Bool {
+        guard !target.isEmpty, target != current else { return false }
+        return Store.identityKeys.contains(target)
+            || store.extra[target] != nil
+            || store.staged[target] != nil
+    }
+
+    private func overwriteMessage(_ target: String) -> String {
+        if Store.identityKeys.contains(target) {
+            return CL("\(target) は端末識別子キーです。このキー名で予約すると、端末の識別に影響することがあります。",
+                      "\(target) is a device-identity key. Queuing a change under this key name can affect how the device is identified.",
+                      "\(target) 是设备标识符键。以此键名暂存更改可能会影响设备的识别。",
+                      "\(target) es una clave de identificador del dispositivo. Poner un cambio en espera con este nombre puede afectar a la identificación del dispositivo.")
+        }
+        return CL("\(target) には既に値があります。このキー名で予約すると、現在の値が上書きされます。",
+                  "\(target) already has a value. Queuing a change under this key name overwrites the current value.",
+                  "\(target) 已有值。以此键名暂存更改将覆盖当前值。",
+                  "\(target) ya tiene un valor. Poner un cambio en espera con este nombre sobrescribe el valor actual.")
+    }
+
+    private func newTypedValue() -> Any? {
+        switch newKind {
+        case .boolean: return NSNumber(value: newBool)
+        case .number:
+            guard !newValue.isEmpty,
+                  newValue.allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let number = Int64(newValue) else { return nil }
+            return NSNumber(value: number)
+        case .string:
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        case .other:
+            return GestaltValueText.parse(newValue)
+        }
     }
 
     private func editSheet(_ key: String) -> some View {
@@ -1106,6 +1394,12 @@ struct FieldsView: View {
                     if let known = KnownKeys.names[key] {
                         LabeledContent(L("名前"), value: known)
                     }
+                    TextField(CL("キー名を変更", "Rename Key", "重命名键", "Renombrar clave"),
+                              text: $renamedKey)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .font(.system(.body, design: .monospaced))
+                        .disabled(!allowDangerousKeys)
                     LabeledContent(L("現在の値"), value: Store.describeWithKind(store.extra[key]))
                 } footer: {
                     if Store.identityKeys.contains(key) {
@@ -1119,18 +1413,20 @@ struct FieldsView: View {
                         Text(Store.ValueKind.string.label).tag(Store.ValueKind.string)
                         Text(Store.ValueKind.number.label).tag(Store.ValueKind.number)
                         Text(Store.ValueKind.boolean.label).tag(Store.ValueKind.boolean)
-                        if Store.valueKind(of: store.extra[key]) == .other {
+                        if Store.valueKind(of: store.extra[key]) == .other || editKind == .other {
                             Text(Store.ValueKind.other.label).tag(Store.ValueKind.other)
                         }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .accessibilityLabel(L("値の種類"))
+                    .disabled(!allowDangerousKeys)
                 }
                 Section {
                     switch editKind {
                     case .boolean:
                         Toggle(L("新しい値"), isOn: $editBool)
+                            .disabled(!allowDangerousKeys)
                     case .number:
                         TextField(L("新しい値"), text: $editText)
                             .keyboardType(.numberPad)
@@ -1143,22 +1439,32 @@ struct FieldsView: View {
                                 let digits = IndividualSettingsView.digitsOnly(newValue)
                                 if digits != newValue { editText = digits }
                             }
+                            .disabled(!allowDangerousKeys)
                     case .string:
                         TextField(L("新しい値"), text: $editText).autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
+                            .disabled(!allowDangerousKeys)
                     case .other:
-                        LabeledContent(L("新しい値"),
-                                       value: Store.describeWithKind(store.extra[key]))
+                        TextEditor(text: $editText)
+                            .font(.system(.footnote, design: .monospaced))
+                            .frame(minHeight: 180)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .disabled(!allowDangerousKeys)
                     }
                 } header: {
                     Text(L("新しい値"))
                 } footer: {
                     if editKind == .other {
-                        Text(L("この種類の値はそのまま保持されます。文字列・数値・ブール値に変更できます。"))
+                        Text(CL("辞書・配列・データ・日付などはplist形式で編集できます。文字列・数値・ブール値への変更もできます。",
+                                "Dictionary, array, data and date values can be edited in plist form, or changed to a string, number or boolean.",
+                                "字典、数组、数据和日期等值可以 plist 形式编辑，也可改为字符串、数值或布尔值。",
+                                "Los diccionarios, matrices, datos y fechas se pueden editar en formato plist o cambiar a texto, número o booleano."))
                     }
                 }
                 Section {
                     Button(L("削除を予約"), role: .destructive) { confirmingDelete = true }
+                        .disabled(!allowDangerousKeys)
                 }
             }
             .navigationTitle(L("キーを編集"))
@@ -1169,24 +1475,50 @@ struct FieldsView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("予約する")) {
-                        if let value = editedValue(key) {
-                            store.stage(key: key, value: .set(value))
+                        let target = renamedKey
+                            .trimmingCharacters(in: .whitespaces)
+                        if needsOverwriteConfirmation(target, excluding: key) {
+                            confirmingOverwriteEdit = true
+                        } else {
+                            reserveEdit(key)
                         }
-                        editingKey = nil
                     }
-                    .disabled(!canReserve(key))
+                    .disabled(!canReserve(key) || !allowDangerousKeys)
                 }
+            }
+            .confirmationDialog(
+                CL("このキー名で予約しますか？", "Queue With This Key Name?",
+                   "要以此键名暂存吗？", "¿Poner en espera con este nombre de clave?"),
+                isPresented: $confirmingOverwriteEdit, titleVisibility: .visible) {
+                Button(L("予約する"), role: .destructive) { reserveEdit(key) }
+                Button(L("キャンセル"), role: .cancel) {}
+            } message: {
+                Text(overwriteMessage(
+                    renamedKey.trimmingCharacters(in: .whitespaces)))
             }
             .confirmationDialog(L("このキーの削除を予約しますか？"),
                                 isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button(L("削除を予約"), role: .destructive) {
-                    store.stage(key: key, value: .remove); editingKey = nil
+                    store.stageField(key: key, value: .remove); editingKey = nil
                 }
                 Button(L("キャンセル"), role: .cancel) {}
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+
+    private func reserveEdit(_ key: String) {
+        if let value = editedValue(key) {
+            let target = renamedKey.trimmingCharacters(in: .whitespaces)
+            if !target.isEmpty && target != key {
+                store.stageField(key: key, value: .remove)
+                store.stageField(key: target, value: .set(value))
+            } else {
+                store.stageField(key: key, value: .set(value))
+            }
+        }
+        editingKey = nil
     }
 
     /// Opens the editor on the value currently in effect (the
@@ -1199,15 +1531,24 @@ struct FieldsView: View {
             editBool = (base as? NSNumber)?.boolValue ?? false
             editText = editBool ? "true" : "false"
         case .number:
-            editText = IndividualSettingsView.digitsOnly(Store.describe(base))
+            let described = Store.describe(base)
+            if described == IndividualSettingsView.digitsOnly(described) {
+                editText = described
+            } else {
+                // Negative or fractional: edit as plist text so
+                // digits-only input cannot change the value.
+                editKind = .other
+                editText = GestaltValueText.text(for: base)
+            }
             editBool = editText != "0" && !editText.isEmpty
         case .string:
             editText = (base as? String) ?? Store.describe(base)
             editBool = Self.truthy(editText)
         case .other:
-            editText = ""
+            editText = GestaltValueText.text(for: base)
             editBool = true
         }
+        renamedKey = key
         editingKey = key
     }
 
@@ -1257,14 +1598,16 @@ struct FieldsView: View {
             let trimmed = editText.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed
         case .other:
-            return store.extra[key]
+            return GestaltValueText.parse(editText)
         }
     }
 
     /// Reserving is possible when the edited value differs —
     /// in value or in kind — from what is already in effect.
     private func canReserve(_ key: String) -> Bool {
-        guard let value = editedValue(key) else { return false }
+        guard allowDangerousKeys, let value = editedValue(key) else { return false }
+        let target = renamedKey.trimmingCharacters(in: .whitespaces)
+        if !target.isEmpty && target != key { return true }
         switch store.staged[key] {
         case .set(let staged):
             return !Store.sameValueAndKind(value, staged)
@@ -1283,14 +1626,6 @@ struct FieldsView: View {
         }
     }
 
-    private func parse(_ text: String) -> Any {
-        let t = text.trimmingCharacters(in: .whitespaces)
-        if t == "true" { return NSNumber(value: true) }
-        if t == "false" { return NSNumber(value: false) }
-        if let i = Int64(t) { return NSNumber(value: i) }
-        if let d = Double(t), t.contains(".") { return NSNumber(value: d) }
-        return t
-    }
 }
 
 struct KeyItem: Identifiable { let id: String }
@@ -1371,7 +1706,7 @@ struct AboutView: View {
             Section {
                 NavigationLink(destination: SoftwareUpdateView()) {
                     HStack(spacing: 12) {
-                        RowIcon(symbol: "gearshape.fill", color: .gray)
+                        RowIcon(symbol: "arrow.down.circle.fill", color: .gray)
                         Text(L("ソフトウェアアップデート"))
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if updates.available != nil {

@@ -56,15 +56,32 @@ final class UpdateChecker: ObservableObject {
     }
 
     /// Numeric dotted-version compare: is `candidate` newer?
+    /// "27 Beta 3" is older than the "27" release, and
+    /// "27.2.3 Beta 4" is older than "27.2.3". Compare the
+    /// numeric part first, then release-beats-beta, then the
+    /// beta number, so beta installs can see the release.
     static func isNewer(_ candidate: String, than current: String) -> Bool {
-        let a = candidate.split(separator: ".").map { Int($0) ?? 0 }
-        let b = current.split(separator: ".").map { Int($0) ?? 0 }
+        func numbers(_ v: String) -> [Int] {
+            let head = v.split(separator: " ").first.map(String.init) ?? v
+            return head.split(separator: ".").map { Int($0) ?? 0 }
+        }
+        func beta(_ v: String) -> Int? {
+            let parts = v.split(separator: " ")
+            guard parts.count >= 3, parts[1].lowercased() == "beta" else { return nil }
+            return Int(parts[2])
+        }
+        let a = numbers(candidate)
+        let b = numbers(current)
         for i in 0..<max(a.count, b.count) {
             let x = i < a.count ? a[i] : 0
             let y = i < b.count ? b[i] : 0
             if x != y { return x > y }
         }
-        return false
+        switch (beta(candidate), beta(current)) {
+        case (nil, .some): return true
+        case let (.some(x), .some(y)): return x > y
+        default: return false
+        }
     }
 
     /// Is `info` newer than the installed build? A same-version

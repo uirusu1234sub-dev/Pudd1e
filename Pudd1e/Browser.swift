@@ -93,6 +93,7 @@ struct DirectoryView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(title)
         .searchable(text: $query, prompt: L("名前で検索"))
+        .refreshable { loading = true; errorText = nil; load() }
         .onAppear(perform: load)
     }
 
@@ -178,6 +179,7 @@ struct AppsView: View {
     @State private var loading = true
     @State private var query = ""
     @State private var message: String?
+    @State private var messageOK = true
     @State private var sizes: [String: Int64] = [:]
     @State private var confirmClean: AppEntry?
 
@@ -197,8 +199,11 @@ struct AppsView: View {
                     }
                 }
                 if let message {
-                    Label(message, systemImage: "checkmark.circle.fill")
-                        .font(.footnote).foregroundStyle(.green)
+                    Label(message, systemImage: messageOK
+                          ? "checkmark.circle.fill"
+                          : "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(messageOK ? .green : .orange)
                 }
                 if !loading && shown.isEmpty {
                     ContentUnavailableView(
@@ -253,6 +258,7 @@ struct AppsView: View {
         .navigationTitle(L("アプリとキャッシュ"))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: L("アプリを検索"))
+        .refreshable { loading = true; load() }
         .onAppear(perform: load)
         .confirmationDialog(L("キャッシュを削除しますか？"),
                             isPresented: Binding(get: { confirmClean != nil },
@@ -260,7 +266,14 @@ struct AppsView: View {
                             titleVisibility: .visible) {
             Button(L("空にする"), role: .destructive) {
                 if let app = confirmClean {
-                    store.cleanCache(for: app) { message = $0; sizes[app.identifier] = 0 }
+                    store.cleanCache(for: app) {
+                        message = $0
+                        messageOK = !$0.contains("できませんでした")
+                            && !$0.contains("Couldn't")
+                            && !$0.contains("无法")
+                            && !$0.contains("No se pudo")
+                        if messageOK { sizes[app.identifier] = 0 }
+                    }
                 }
                 confirmClean = nil
             }

@@ -21,29 +21,78 @@ struct ToolsView: View {
         let symbol: String
         let color: IconColor
         let detail: String
+        /// Names of the features inside a hub, so searching for
+        /// a sub-feature (for example a ringtone or a status
+        /// bar) finds the hub that contains it.
+        var keywords: String = ""
         var id: ToolRoute { route }
     }
     private let items: [Item] = [
-        Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue, detail: L("匿名で送信できます")),
-        Item(route: .individualSettings, section: L("管理"), title: L("個別設定"), symbol: "list.bullet.rectangle.fill", color: .indigo, detail: L("Gestaltの全項目を1つずつ切り替えます")),
-        Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue, detail: L("読み取り専用")),
-        Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
-        Item(route: .profilesAndCode, section: L("管理"), title: L("プロファイルと設定コード"), symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: L("保存と共有")),
+        // Management first; the three customization hubs sit
+        // later, after browsing and creation.
+        Item(route: .individualSettings, section: L("管理"), title: L("個別設定"), symbol: "list.bullet.rectangle.fill", color: .indigo, detail: L("Gestaltの全項目を1つずつ切り替えます"),
+             keywords: CL("Gestalt キー編集 危険な編集", "Gestalt key editing dangerous editing", "Gestalt 键编辑 危险编辑", "Gestalt edición de claves edición peligrosa")),
+        Item(route: .backups, section: L("管理"), title: L("バックアップ"),
+             symbol: "clock.arrow.circlepath", color: .green,
+             detail: CL("作成、復元、書き出し", "Create, restore and export", "创建、恢复与导出", "Crear, restaurar y exportar"),
+             keywords: CL("MobileGestalt 復元 書き出し", "MobileGestalt restore export", "MobileGestalt 恢复 导出", "MobileGestalt restaurar exportar")),
+        Item(route: .profilesAndCode, section: L("管理"), title: L("プロファイルと設定コード"), symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: L("保存と共有"),
+             keywords: CL("設定コード 青い粒子 JSON 共有 復元 プリセット", "settings code blue particles JSON share restore presets", "设置代码 蓝色粒子 JSON 分享 恢复 预设", "código de ajustes partículas azules JSON compartir restaurar preajustes")),
         Item(route: .history, section: L("管理"), title: L("変更履歴"), symbol: "list.bullet.clipboard.fill", color: .orange, detail: L("適用と復元の記録")),
-        Item(route: .wallpaper, section: L("作成"), title: L("壁紙とPosterBoard"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認、作成、保管、引き渡し")),
-        Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断")),
-        Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー")),
-        Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
         Item(route: .daemonPlan, section: L("管理"), title: L("デーモン無効化"), symbol: "gearshape.2.fill", color: .gray, detail: L("選択を書き出し")),
-        Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名")),
+        Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名"),
+             keywords: CL("ProductType 機種名 サブタイプ ArtworkDeviceSubtype", "ProductType model name subtype ArtworkDeviceSubtype", "ProductType 机型名称 子类型 ArtworkDeviceSubtype", "ProductType nombre del modelo subtipo ArtworkDeviceSubtype")),
+        Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue, detail: L("読み取り専用"),
+             keywords: CL("Library Media Containers フォルダ", "Library Media Containers folders", "Library Media Containers 文件夹", "Library Media Containers carpetas")),
+        Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
+        Item(route: .wallpaper, section: L("作成"), title: L("壁紙とPosterBoard"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認、作成、保管、引き渡し"),
+             keywords: CL("壁紙 PosterBoard tendies batter 常時表示", "wallpaper PosterBoard tendies batter always-on display", "壁纸 PosterBoard tendies batter 全天候显示", "fondo PosterBoard tendies batter pantalla siempre activa")),
+        Item(route: .candidates, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
+             title: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
+             symbol: "paintpalette.fill", color: .pink,
+             detail: CL("ステータスバー、バッジ、テーマなど", "Status bar, badges, themes and more", "状态栏、角标、主题等", "Barra de estado, insignias, temas y más"),
+             keywords: CL("ステータスバー編集 アプリのバッジ編集 Walletカードの絵柄変更 パスコード・ダイヤル画面のテーマ アイコンテーマとホーム画面レイアウト 隠し設定のトグル集 AirDrop「すべての人」を常時有効に CarPlay壁紙の差し替え 今の壁紙の取り出し アプリの起動画面・効果音の差し替え 構成プロファイル項目とOTAアップデート停止 ショートカットのバナー消し・隠しシステムアプリ 他社アプリのLiquid Glass有効化", "Status Bar App Badges Wallet Card Artwork Passcode and Dialer Themes Icon Themes and Home Screen Layout Hidden Settings AirDrop Everyone, Always CarPlay Wallpaper Installed Wallpaper App Launch Images and Sounds Configuration Profiles and OTA Updates Shortcuts and Hidden System Apps Liquid Glass in Other Apps", "状态栏编辑 应用角标编辑 Wallet 卡片图案 密码与拨号键盘主题 图标主题与主屏幕布局 隐藏设置开关 AirDrop 始终允许所有人 CarPlay 壁纸 导出当前壁纸 应用启动图与音效 配置描述文件与 OTA 更新 快捷指令横幅与隐藏系统应用 其他应用的 Liquid Glass", "Barra de estado Insignias de apps Diseño de tarjetas de Wallet Temas de código y marcador Temas de iconos y pantalla de inicio Ajustes ocultos AirDrop para todos, siempre Fondo de CarPlay Fondo instalado Imágenes de inicio y sonidos Perfiles de configuración y OTA Atajos y apps del sistema ocultas Liquid Glass en otras apps")),
+        Item(route: .moreFeatures, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
+             title: CL("その他のツール", "More Tools", "更多工具", "Más herramientas"),
+             symbol: "wrench.and.screwdriver.fill", color: .orange,
+             detail: CL("アプリデータ、ファイル編集、共有、診断など", "App data, file editing, sharing, diagnostics and more", "应用数据、文件编辑、共享、诊断等", "Datos de apps, edición, uso compartido, diagnóstico y más"),
+             keywords: CL("アプリデータのバックアップ・移行 証明書が切れる前のアプリデータ退避 起動時広告のキャッシュ封鎖 Liquid Glassの細かい調整 ファイル編集 Wi-Fiファイル共有 ストレージ分析と重複ファイル探し クラッシュログの確認 システム着信音の取り込み ボイスメモとSafariブックマークの書き出し ネットワーク診断 ショートカット連携", "App Data Backup and Transfer Evacuate App Data Before Signing Expires Block Splash Ad Caches Liquid Glass Fine-Tuning File Editor Wi-Fi File Sharing Storage Analysis and Duplicates Crash Logs Import System Ringtones Export Voice Memos and Safari Bookmarks Network Diagnostics Shortcuts", "应用数据备份与迁移 签名到期前暂存应用数据 封锁启动广告缓存 Liquid Glass 细节调整 文件编辑 Wi-Fi 文件共享 存储分析与重复文件 崩溃日志 导入系统铃声 导出语音备忘录与 Safari 书签 网络诊断 快捷指令", "Copia y transferencia de datos de apps Resguardar datos antes de que caduque la firma Bloquear cachés de anuncios de inicio Ajuste fino de Liquid Glass Editor de archivos Compartir archivos por Wi-Fi Análisis de almacenamiento y duplicados Registros de fallos Importar tonos del sistema Exportar notas de voz y marcadores de Safari Diagnóstico de red Atajos")),
+        Item(route: .workshops, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
+             title: CL("工房と監査", "Workshops and Audit", "工坊与审计", "Talleres y auditoría"),
+             symbol: "hammer.fill", color: .indigo,
+             detail: CL("IPA検査、書き出し、スキャン、センサーなど", "IPA inspection, exports, scanning, sensors and more", "IPA 检查、导出、扫描、传感器等", "Inspección de IPA, exportaciones, escaneo, sensores y más"),
+             keywords: CL("IPA事前スキャンと検査 平文シークレット露出監査 アプリごとの部分リセット アプリごとの強制言語・地域設定 アプリ内Webデータの監査と削除 構成プロファイル工房 受信箱と「ファイル」アプリ公開 Pudd1e自身の代替アイコン ロック画面フットノート文字 ロック画面の挙動調整 ホーム画面と通知まわりの小物 メッセージのアーカイブと書き出し 写真ライブラリの原本監査と書き出し 留守番電話と通話履歴の書き出し Podcastとミュージックの統計と書き出し アカウントと構成プロファイルの棚卸し 連絡相手とのやり取り履歴 アプリのスナップショット点検と削除 スキャン工房 画像とPDFの工房 センサー工房 テキストとクリップボード工房 連絡先とカレンダーの書き出し", "IPA Pre-Scan and Inspection Plaintext Secret Audit Per-App Partial Reset Per-App Language and Region In-App Web Data Audit and Removal Configuration Profile Workshop Inbox and Files App Sharing Alternate Pudd1e Icon Lock Screen Footnote Lock Screen Behavior Home Screen and Notification Extras Messages Archive and Export Photo Library Originals Audit and Export Voicemail and Call History Export Podcast and Music Statistics and Export Accounts and Profiles Inventory Contact Interaction History App Snapshot Inspection and Removal Scan Workshop Image and PDF Workshop Sensor Workshop Text and Clipboard Workshop Contacts and Calendar Export", "IPA 预扫描与检查 明文秘密泄露审计 按应用部分重置 按应用强制语言与地区 应用内 Web 数据审计与删除 配置描述文件工坊 收件箱与“文件”应用共享 Pudd1e 自身的备用图标 锁定屏幕脚注文字 锁定屏幕行为调整 主屏幕与通知小调整 信息存档与导出 照片图库原图审计与导出 语音信箱与通话记录导出 播客与音乐统计与导出 账户与配置描述文件清点 联系人往来记录 应用快照检查与删除 扫描工坊 图片与 PDF 工坊 传感器工坊 文本与剪贴板工坊 通讯录与日历导出", "Escaneo e inspección de IPA Auditoría de secretos en texto plano Restablecimiento parcial por app Idioma y región por app Auditoría y borrado de datos web Taller de perfiles de configuración Bandeja de entrada y app Archivos Icono alternativo de Pudd1e Texto al pie de la pantalla bloqueada Comportamiento de la pantalla bloqueada Extras de inicio y notificaciones Archivo y exportación de mensajes Auditoría y exportación de originales Exportar buzón de voz y llamadas Estadísticas y exportación de podcasts y música Inventario de cuentas y perfiles Historial de interacciones Inspección y borrado de instantáneas Taller de escaneo Taller de imágenes y PDF Taller de sensores Taller de texto y portapapeles Exportar contactos y calendario")),
+        Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue, detail: L("匿名で送信できます")),
+        Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断"),
+             keywords: CL("アクセス経路 hotd0g 接続診断 デバイス情報", "access route hotd0g connection diagnostics device information", "访问路径 hotd0g 连接诊断 设备信息", "ruta de acceso hotd0g diagnóstico de conexión información del dispositivo")),
+        Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー"),
+             keywords: CL("アクセントカラー 言語 テーマ", "accent color language theme", "强调色 语言 主题", "color de acento idioma tema")),
+        Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
+        Item(route: .featureTests, section: L("その他"),
+             title: CL("機能テスト", "Feature Tests", "功能测试", "Prueba de funciones"),
+             symbol: "checklist", color: .green,
+             detail: CL("全ての機能を開いて結果を付けられます", "Open every feature and record results", "打开全部功能并记录结果", "Abrir cada función y anotar resultados")),
     ]
-    private let sections = [L("閲覧"), L("管理"), L("作成"), L("その他")]
+    private let sections = [L("管理"), L("閲覧"), L("作成"),
+                            CL("カスタマイズ", "Customization", "自定义", "Personalización"),
+                            L("その他")]
     private func shown(_ section: String) -> [Item] {
         items.filter {
             $0.section == section &&
             (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
-             || $0.detail.localizedCaseInsensitiveContains(query))
+             || $0.detail.localizedCaseInsensitiveContains(query)
+             || $0.keywords.localizedCaseInsensitiveContains(query))
         }
+    }
+
+    @State private var confirmingRespring = false
+    @State private var showingRespring = false
+
+    private var respringShown: Bool {
+        query.isEmpty
+            || CL("リスプリング SpringBoard 再起動", "respring SpringBoard restart",
+                  "注销 SpringBoard 重启", "respring SpringBoard reinicio")
+                .localizedCaseInsensitiveContains(query)
     }
 
     var body: some View {
@@ -52,13 +101,25 @@ struct ToolsView: View {
             uniqueKeysWithValues: sections.map { ($0, shown($0)) })
         NavigationStack(path: $router.toolsPath) {
             List {
-                if query.isEmpty {
+                if respringShown {
                     Section {
-                        RespringActionRow()
-                    } header: {
-                        Text(L("リスプリング"))
-                    } footer: {
-                        Text(L("SpringBoardを再起動します。適用や復元のあとに実行してください。反映されない場合は端末を再起動してください。"))
+                        Button { confirmingRespring = true } label: {
+                            HStack(spacing: DS.rowSpacing) {
+                                RowIcon(symbol: "arrow.triangle.2.circlepath",
+                                        color: .orange)
+                                Text(L("リスプリング"))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(
+                            L("SpringBoardを再起動します。適用や復元のあとに実行してください。反映されない場合は端末を再起動してください。"))
                     }
                 }
                 if shownBySection.values.allSatisfy({ $0.isEmpty }) {
@@ -85,6 +146,17 @@ struct ToolsView: View {
             .navigationTitle(L("ツール"))
             .tabRootSettingsButton()
             .searchable(text: $query, prompt: L("ツールを検索"))
+            .confirmationDialog(L("リスプリングしますか？"),
+                                isPresented: $confirmingRespring,
+                                titleVisibility: .visible) {
+                Button(L("リスプリング")) { showingRespring = true }
+                Button(L("キャンセル"), role: .cancel) {}
+            } message: {
+                Text(L("SpringBoardを再起動します。一時的にロック画面へ戻る場合があります。変更が反映されない場合は、端末を再起動してください。"))
+            }
+            .fullScreenCover(isPresented: $showingRespring) {
+                NeoSpringView()
+            }
             .navigationDestination(for: ToolRoute.self) { route in
                 switch route {
                 case .profilesAndCode: ProfilesAndCodeView()
@@ -100,6 +172,10 @@ struct ToolsView: View {
                 case .log: LogView()
                 case .daemonPlan: DaemonPlanView()
                 case .spoof: SpoofView()
+                case .candidates: CandidatesView()
+                case .moreFeatures: MoreFeaturesView()
+                case .workshops: WorkshopsView()
+                case .featureTests: FeatureTestsView()
                 }
             }
         }
@@ -128,6 +204,7 @@ struct ProfilesAndCodeView: View {
     @State private var exportURLs: [UUID: URL] = [:]
     @State private var importText = ""
     @State private var resultText = ""
+    @State private var saveResultText = ""
     @State private var photoItem: PhotosPickerItem?
     @State private var importingFile = false
     @State private var exportingPhotoFile = false
@@ -143,8 +220,18 @@ struct ProfilesAndCodeView: View {
         var profile: Profile?
     }
 
+    /// Device-identity presets are never carried by a shared
+    /// code, JSON file or particle photo, and are not applied
+    /// when an older code that contains them is restored.
+    private static let identifierPresetIDs: Set<String> = [
+        "spoofDuo", "salesSuffixLLA",
+    ]
+
     private var onIDs: [String] {
-        Presets.all.filter { store.isPresetOn($0) }.map(\.id)
+        Presets.all.filter {
+            store.isPresetOn($0)
+                && !Self.identifierPresetIDs.contains($0.id)
+        }.map(\.id)
     }
 
     private func codeString(for payload: UnifiedPayload) -> String {
@@ -159,26 +246,57 @@ struct ProfilesAndCodeView: View {
     private var currentPayload: UnifiedPayload {
         let name = newName.isEmpty ? L("無題のプロファイル") : newName
         let profile = store.currentProfile(name: name)
+        let shareable = store.shareableProfile(profile)
         return UnifiedPayload(presets: onIDs,
-                              profile: profile.values.isEmpty ? nil : profile)
+                              profile: shareable.values.isEmpty ? nil : shareable)
     }
 
     private var currentCode: String { codeString(for: currentPayload) }
 
+    /// JSON carries the same unified payload as the string and
+    /// the particle photo: preset state and profile values
+    /// together, with device-identity items left out.
+    private func jsonData(for payload: UnifiedPayload) -> Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? encoder.encode(payload)
+    }
+
     private var currentJSON: String {
-        guard let data = store.exportData(for: currentPayload.profile
-                ?? Profile(name: L("無題のプロファイル"), date: Date(), values: [:])),
+        guard let data = jsonData(for: currentPayload),
               let text = String(data: data, encoding: .utf8) else { return "" }
         return text
     }
 
+    /// Sharing needs something to share: at least one preset
+    /// on, or staged profile values.
+    private var hasShareableContent: Bool {
+        !onIDs.isEmpty || currentPayload.profile != nil
+    }
+
+    /// Rendered once per preset-state/appearance combination.
+    /// Without this cache, every keystroke in the profile-name
+    /// field re-rendered the full-size particle image.
+    private static var particleCache: [String: UIImage] = [:]
+
     private var particleImage: UIImage? {
         let on = Set(Presets.all.enumerated()
-            .filter { store.isPresetOn($0.element) }.map { $0.offset })
-        return ParticleCode.render(onIndices: on,
-                                   count: Presets.all.count,
-                                   listHash: ParticleCode.listHash(Presets.all.map(\.id)),
-                                   dark: colorScheme == .dark)
+            .filter { store.isPresetOn($0.element)
+                && !Self.identifierPresetIDs.contains($0.element.id) }
+            .map { $0.offset })
+        let key = "\(Presets.all.count)|\(colorScheme == .dark)|"
+            + on.sorted().map(String.init).joined(separator: ",")
+        if let cached = Self.particleCache[key] { return cached }
+        let image = ParticleCode.render(
+            onIndices: on,
+            count: Presets.all.count,
+            listHash: ParticleCode.listHash(Presets.all.map(\.id)),
+            dark: colorScheme == .dark)
+        if let image {
+            if Self.particleCache.count > 8 { Self.particleCache.removeAll() }
+            Self.particleCache[key] = image
+        }
+        return image
     }
 
     /// PNG data for saving: the blue particles carry the preset
@@ -203,6 +321,19 @@ struct ProfilesAndCodeView: View {
                     .primaryAction()
                     .disabled(store.staged.isEmpty)
                 }
+                if store.staged.isEmpty {
+                    Text(L("先に変更を予約してください。"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if !hasShareableContent {
+                    Label(CL("オンになっているプリセットも、予約中の変更もありません。共有する内容がないため、共有は無効です。",
+                             "No preset is on and no change is staged. There is nothing to share, so sharing is disabled.",
+                             "没有开启的预设，也没有待应用的更改。没有可分享的内容，因此已禁用分享。",
+                             "Ningún preajuste está activado ni hay cambios en espera. No hay nada que compartir, así que compartir está desactivado."),
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let image = particleImage {
                     Image(uiImage: image)
                         .resizable()
@@ -216,9 +347,11 @@ struct ProfilesAndCodeView: View {
                     } label: {
                         Label(L("写真に保存"), systemImage: "photo.badge.plus.fill")
                     }
+                    .disabled(!hasShareableContent)
                     Button { exportingPhotoFile = true } label: {
                         Label(L("ファイルに保存"), systemImage: "folder.badge.plus")
                     }
+                    .disabled(!hasShareableContent)
                 }
                 Text(currentCode)
                     .font(.system(.footnote, design: .monospaced))
@@ -226,14 +359,20 @@ struct ProfilesAndCodeView: View {
                 ShareLink(item: currentCode) {
                     Label(L("設定コードを共有"), systemImage: "square.and.arrow.up")
                 }
+                .disabled(!hasShareableContent)
                 ShareLink(item: currentJSON) {
                     Label(L("JSONを共有"), systemImage: "square.and.arrow.up")
                 }
+                .disabled(!hasShareableContent)
                 Button {
                     UIPasteboard.general.string = currentCode
-                    resultText = L("コピーしました。")
+                    saveResultText = L("コピーしました。")
                 } label: {
                     Label(L("コピー"), systemImage: "doc.on.doc.fill")
+                }
+                .disabled(!hasShareableContent)
+                if !saveResultText.isEmpty {
+                    Text(saveResultText).font(.footnote).foregroundStyle(.secondary)
                 }
             } header: {
                 Text(L("保存と共有"))
@@ -256,18 +395,23 @@ struct ProfilesAndCodeView: View {
                         HStack(spacing: DS.rowSpacing) {
                             Button(L("予約する")) { store.applyProfile(profile) }
                                 .primaryAction()
-                            ShareLink(item: codeString(for: UnifiedPayload(
-                                presets: nil,
-                                profile: store.shareableProfile(profile)))) {
-                                Label(L("設定コードを共有"), systemImage: "square.and.arrow.up")
+                            Menu {
+                                ShareLink(item: codeString(for: UnifiedPayload(
+                                    presets: nil,
+                                    profile: store.shareableProfile(profile)))) {
+                                    Label(L("設定コードを共有"), systemImage: "square.and.arrow.up")
+                                }
+                                .disabled(store.shareableProfile(profile).values.isEmpty)
+                                if let url = exportURLs[profile.id] {
+                                    ShareLink(item: url) {
+                                        Label(L("JSONを共有"), systemImage: "square.and.arrow.up")
+                                    }
+                                    .disabled(store.shareableProfile(profile).values.isEmpty)
+                                }
+                            } label: {
+                                Label(L("共有"), systemImage: "square.and.arrow.up")
                             }
                             .secondaryAction()
-                            if let url = exportURLs[profile.id] {
-                                ShareLink(item: url) {
-                                    Label(L("JSONを共有"), systemImage: "square.and.arrow.up")
-                                }
-                                .secondaryAction()
-                            }
                             Spacer()
                             Button(role: .destructive) { deleting = profile } label: {
                                 Image(systemName: "trash")
@@ -317,6 +461,8 @@ struct ProfilesAndCodeView: View {
         .onChange(of: store.profiles.count) { _ in refreshExports() }
         .onChange(of: photoItem) { item in
             guard let item else { return }
+            // Reset so choosing the same photo again still loads.
+            photoItem = nil
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self) {
                     load(fromData: data)
@@ -345,11 +491,18 @@ struct ProfilesAndCodeView: View {
         }
         .fileImporter(isPresented: $importingFile,
                       allowedContentTypes: [.json, .image, .png, .jpeg, .text, .plainText]) { result in
-            if case .success(let url) = result,
-               url.startAccessingSecurityScopedResource() {
+            switch result {
+            case .success(let url) where url.startAccessingSecurityScopedResource():
                 defer { url.stopAccessingSecurityScopedResource() }
-                guard let data = try? Data(contentsOf: url) else { return }
-                load(fromData: data)
+                if let data = try? Data(contentsOf: url) {
+                    load(fromData: data)
+                } else {
+                    resultText = L("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真のいずれかを確認してください。")
+                }
+            case .failure:
+                resultText = L("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真のいずれかを確認してください。")
+            default:
+                break
             }
         }
         .fileExporter(isPresented: $exportingPhotoFile,
@@ -357,7 +510,7 @@ struct ProfilesAndCodeView: View {
                       contentType: .png,
                       defaultFilename: "Pudd1e-Setup-Code") { result in
             if case .success = result {
-                resultText = L("ファイルに保存しました。")
+                saveResultText = L("ファイルに保存しました。")
             }
         }
     }
@@ -367,9 +520,18 @@ struct ProfilesAndCodeView: View {
     private func refreshExports() {
         var urls: [UUID: URL] = [:]
         for profile in store.profiles {
-            guard let data = store.exportData(for: profile) else { continue }
+            guard let data = jsonData(for: UnifiedPayload(
+                    presets: nil,
+                    profile: store.shareableProfile(profile)))
+            else { continue }
+            // A profile name may contain "/" and other path
+            // characters; keep the export file name safe.
+            let safeName = profile.name
+                .components(separatedBy: CharacterSet(charactersIn: "/:\\"))
+                .joined(separator: "-")
             let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent(profile.name + ".pudd1e.json")
+                .appendingPathComponent(
+                    (safeName.isEmpty ? "profile" : safeName) + ".pudd1e.json")
             try? data.write(to: url)
             urls[profile.id] = url
         }
@@ -382,6 +544,10 @@ struct ProfilesAndCodeView: View {
     private func restore(ids: Set<String>) -> Int {
         var stagedCount = 0
         for preset in Presets.all {
+            // Device-identity presets are not part of a shared
+            // code: never switch them on or off from one.
+            guard !Self.identifierPresetIDs.contains(preset.id)
+            else { continue }
             let want = ids.contains(preset.id)
             if want != store.isPresetOn(preset) {
                 store.togglePreset(preset)
@@ -391,14 +557,51 @@ struct ProfilesAndCodeView: View {
         return stagedCount
     }
 
+    private func sameValues(_ a: [String: ProfileValue],
+                            _ b: [String: ProfileValue]) -> Bool {
+        guard a.count == b.count else { return false }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return a.allSatisfy { key, value in
+            guard let other = b[key],
+                  let left = try? encoder.encode(value),
+                  let right = try? encoder.encode(other)
+            else { return false }
+            return left == right
+        }
+    }
+
+    /// Stages a restored profile without piling up copies:
+    /// restoring the same profile again reuses the saved one
+    /// instead of inserting another entry (or a duplicate
+    /// identifier) every time.
+    @discardableResult
+    private func restoreProfile(_ imported: Profile) -> Profile {
+        var profile = store.shareableProfile(imported)
+        if let existing = store.profiles.first(where: {
+            $0.id == profile.id
+                || ($0.name == profile.name
+                    && sameValues(store.shareableProfile($0).values,
+                                  profile.values))
+        }) {
+            store.applyProfile(store.shareableProfile(existing))
+            return existing
+        }
+        if store.profiles.contains(where: { $0.id == profile.id }) {
+            profile.id = UUID()
+        }
+        store.addProfile(profile, applying: true)
+        return profile
+    }
+
     private func restore(payload: UnifiedPayload) {
         var stagedCount = 0
         if let presets = payload.presets {
             stagedCount += restore(ids: Set(presets))
         }
         if let profile = payload.profile {
-            store.addProfile(profile, applying: true)
-            stagedCount += profile.values.count
+            let restored = restoreProfile(profile)
+            stagedCount += store.shareableProfile(restored).values.count
         }
         resultText = L("\(stagedCount) 件の変更を予約しました。")
     }
@@ -408,10 +611,19 @@ struct ProfilesAndCodeView: View {
     /// unification (including under the former name).
     private func restore(fromText rawText: String) {
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Unified JSON: preset state and profile values together.
+        if let data = trimmed.data(using: .utf8),
+           let payload = try? JSONDecoder().decode(UnifiedPayload.self,
+                                                   from: data),
+           payload.presets != nil || payload.profile != nil {
+            restore(payload: payload)
+            return
+        }
+        // Profile JSON issued before the unification.
         if let data = trimmed.data(using: .utf8),
            let profile = store.importedProfile(from: data) {
-            store.addProfile(profile, applying: true)
-            resultText = L("プロファイル「\(profile.name)」を読み込み、\(profile.values.count) 件の変更を予約しました。")
+            let restored = restoreProfile(profile)
+            resultText = L("プロファイル「\(restored.name)」を読み込み、\(store.shareableProfile(restored).values.count) 件の変更を予約しました。")
             return
         }
         var text = trimmed
@@ -477,6 +689,14 @@ struct ProfilesAndCodeView: View {
             ids = decoded.indices
                 .filter { $0 >= 0 && $0 < Presets.all.count }
                 .map { Presets.all[$0].id }
+        } else if decoded.count < Presets.all.count,
+                  decoded.listHash == ParticleCode.listHash(
+                      Array(Presets.all.prefix(decoded.count)).map(\.id)) {
+            // Photos saved before presets were appended carry
+            // the shorter list; the indices still line up.
+            ids = decoded.indices
+                .filter { $0 >= 0 && $0 < decoded.count }
+                .map { Presets.all[$0].id }
         } else {
             // Photos saved before the AOD low-update preset was
             // removed carry one extra entry at its old position;
@@ -504,7 +724,7 @@ struct ProfilesAndCodeView: View {
     private func saveToPhotos(_ data: Data) async {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
-            resultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
+            saveResultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
             return
         }
         do {
@@ -515,9 +735,9 @@ struct ProfilesAndCodeView: View {
                 let request = PHAssetCreationRequest.forAsset()
                 request.addResource(with: .photo, data: data, options: nil)
             }
-            resultText = L("写真に保存しました。")
+            saveResultText = L("写真に保存しました。")
         } catch {
-            resultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
+            saveResultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
         }
     }
 
@@ -1116,8 +1336,18 @@ enum ParticleCode {
 
     // MARK: Rendering
 
+    /// Last rendered pattern. The profile screen re-renders on
+    /// every keystroke; drawing 1600x1600 particles each time
+    /// made it stutter, so an unchanged pattern is reused.
+    private static var renderCache: (key: String, image: UIImage)?
+
     static func render(onIndices: Set<Int>, count: Int,
                        listHash: UInt8, dark: Bool = false) -> UIImage? {
+        let cacheKey = "\(count)-\(listHash)-\(dark)-"
+            + onIndices.sorted().map(String.init).joined(separator: ",")
+        if let renderCache, renderCache.key == cacheKey {
+            return renderCache.image
+        }
         let size: CGFloat = 1600
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -1139,7 +1369,7 @@ enum ParticleCode {
             userInterfaceStyle: dark ? .dark : .light)
         let background = UIColor.secondarySystemGroupedBackground
             .resolvedColor(with: traits)
-        return renderer.image { ctx in
+        let image = renderer.image { ctx in
             background.setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
             let center = size / 2
@@ -1230,6 +1460,8 @@ enum ParticleCode {
                 }
             }
         }
+        renderCache = (cacheKey, image)
+        return image
     }
 
     // MARK: Decoding

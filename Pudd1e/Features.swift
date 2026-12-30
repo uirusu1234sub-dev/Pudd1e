@@ -42,12 +42,24 @@ struct BackupInfo: Identifiable {
     let kind: BackupKind
 }
 
+/// A Gestalt value as stored in a profile. Every property-list
+/// kind is representable — boolean, integer, unsigned integer,
+/// double, string, array, dictionary, data and date — so saving
+/// a profile never silently drops a value for its kind. Only a
+/// value that is not a property-list value at all (for example
+/// JSON null) cannot be stored; `init?` returns nil for it and
+/// the caller reports the keys it could not include.
 enum ProfileValue: Codable {
     case bool(Bool)
     case int(Int64)
+    case uint(UInt64)
     case double(Double)
     case string(String)
     case ints([Int])
+    case array([ProfileValue])
+    case dictionary([String: ProfileValue])
+    case data(Data)
+    case date(Date)
     case remove
 
     private enum CodingKeys: String, CodingKey { case type, value }
@@ -56,10 +68,37 @@ enum ProfileValue: Codable {
         switch try c.decode(String.self, forKey: .type) {
         case "bool": self = .bool(try c.decode(Bool.self, forKey: .value))
         case "int": self = .int(try c.decode(Int64.self, forKey: .value))
+        case "uint": self = .uint(try c.decode(UInt64.self, forKey: .value))
         case "double": self = .double(try c.decode(Double.self, forKey: .value))
         case "string": self = .string(try c.decode(String.self, forKey: .value))
         case "ints": self = .ints(try c.decode([Int].self, forKey: .value))
-        default: self = .remove
+        case "array":
+            let values = try c.decode([ProfileValue].self, forKey: .value)
+            // "remove" is only meaningful for a whole key, never
+            // inside a value; reject it instead of dropping it.
+            guard values.allSatisfy({ $0.anyValue != nil }) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .value, in: c,
+                    debugDescription: "Array element is not a value.")
+            }
+            self = .array(values)
+        case "dictionary":
+            let values = try c.decode([String: ProfileValue].self, forKey: .value)
+            guard values.values.allSatisfy({ $0.anyValue != nil }) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .value, in: c,
+                    debugDescription: "Dictionary entry is not a value.")
+            }
+            self = .dictionary(values)
+        case "data": self = .data(try c.decode(Data.self, forKey: .value))
+        case "date": self = .date(try c.decode(Date.self, forKey: .value))
+        case "remove": self = .remove
+        default:
+            // An unknown kind must fail the whole import rather
+            // than silently turn into a removal.
+            throw DecodingError.dataCorruptedError(
+                forKey: .type, in: c,
+                debugDescription: "Unknown profile value kind.")
         }
     }
     func encode(to encoder: Encoder) throws {
@@ -67,9 +106,14 @@ enum ProfileValue: Codable {
         switch self {
         case .bool(let v): try c.encode("bool", forKey: .type); try c.encode(v, forKey: .value)
         case .int(let v): try c.encode("int", forKey: .type); try c.encode(v, forKey: .value)
+        case .uint(let v): try c.encode("uint", forKey: .type); try c.encode(v, forKey: .value)
         case .double(let v): try c.encode("double", forKey: .type); try c.encode(v, forKey: .value)
         case .string(let v): try c.encode("string", forKey: .type); try c.encode(v, forKey: .value)
         case .ints(let v): try c.encode("ints", forKey: .type); try c.encode(v, forKey: .value)
+        case .array(let v): try c.encode("array", forKey: .type); try c.encode(v, forKey: .value)
+        case .dictionary(let v): try c.encode("dictionary", forKey: .type); try c.encode(v, forKey: .value)
+        case .data(let v): try c.encode("data", forKey: .type); try c.encode(v, forKey: .value)
+        case .date(let v): try c.encode("date", forKey: .type); try c.encode(v, forKey: .value)
         case .remove: try c.encode("remove", forKey: .type)
         }
     }
@@ -78,9 +122,26 @@ enum ProfileValue: Codable {
         switch self {
         case .bool(let v): return NSNumber(value: v)
         case .int(let v): return NSNumber(value: v)
+        case .uint(let v): return NSNumber(value: v)
         case .double(let v): return NSNumber(value: v)
         case .string(let v): return v
         case .ints(let v): return v
+        case .array(let v):
+            var values: [Any] = []
+            for element in v {
+                guard let any = element.anyValue else { return nil }
+                values.append(any)
+            }
+            return values
+        case .dictionary(let v):
+            var values: [String: Any] = [:]
+            for (key, element) in v {
+                guard let any = element.anyValue else { return nil }
+                values[key] = any
+            }
+            return values
+        case .data(let v): return v
+        case .date(let v): return v
         case .remove: return nil
         }
     }
@@ -88,13 +149,45 @@ enum ProfileValue: Codable {
     init?(_ any: Any) {
         if let n = any as? NSNumber {
             if CFGetTypeID(n) == CFBooleanGetTypeID() { self = .bool(n.boolValue) }
-            else if n.doubleValue == Double(n.int64Value) { self = .int(n.int64Value) }
-            else { self = .double(n.doubleValue) }
+            else if CFNumberGetType(n as CFNumber) == .float32Type
+                        || CFNumberGetType(n as CFNumber) == .float64Type
+                        || CFNumberGetType(n as CFNumber) == .floatType
+                        || CFNumberGetType(n as CFNumber) == .doubleType
+                        || CFNumberGetType(n as CFNumber) == .cgFloatType {
+                self = .double(n.doubleValue)
+            } else if n.uint64Value > UInt64(Int64.max),
+                      n.doubleValue == Double(n.uint64Value) {
+                self = .uint(n.uint64Value)
+            } else { self = .int(n.int64Value) }
         } else if let s = any as? String { self = .string(s) }
+        else if let d = any as? Date { self = .date(d) }
+        else if let d = any as? Data { self = .data(d) }
         else if let a = any as? [Any] {
-            let ints = a.compactMap { ($0 as? NSNumber)?.intValue }
-            guard ints.count == a.count else { return nil }
-            self = .ints(ints)
+            // Plain integer arrays keep the compact form; booleans
+            // and every other kind keep their own kind per element.
+            let ints = a.compactMap { element -> Int? in
+                guard let n = element as? NSNumber,
+                      CFGetTypeID(n) != CFBooleanGetTypeID(),
+                      n.doubleValue == Double(n.intValue) else { return nil }
+                return n.intValue
+            }
+            if ints.count == a.count {
+                self = .ints(ints)
+            } else {
+                var values: [ProfileValue] = []
+                for element in a {
+                    guard let value = ProfileValue(element) else { return nil }
+                    values.append(value)
+                }
+                self = .array(values)
+            }
+        } else if let d = any as? [String: Any] {
+            var values: [String: ProfileValue] = [:]
+            for (key, element) in d {
+                guard let value = ProfileValue(element) else { return nil }
+                values[key] = value
+            }
+            self = .dictionary(values)
         } else { return nil }
     }
 }
@@ -145,7 +238,7 @@ enum KnownKeys {
         "7brdL5xrEUWnlF9C0kdg5A": L("高輝度AOD"),
         "YlEtTtHlNesRBMal1CqRaA": "Dynamic Island",
         "SAGvsp6O6kAQ4fEfDJpC4Q": L("Liquid Glass低電力"),
-        "UIParallaxCapability": L("壁紙の視差効果"),
+        "mmu76v66k1dAtghToInT8g": L("壁紙の視差効果"),
         "a1r7npIrhXsZ7SmKRKC1eA": L("HDR写真表示"),
         "6IejgN+1Fmu5/QrZFOIeNw": L("PWM調光フラグ"),
         "QHxt+hGLaBPbQJbXiUJX3w": L("起動・終了音"),
@@ -174,6 +267,28 @@ enum KnownKeys {
         "yK+xavymRGZ3xWc1tb8XDg": L("販売地域サフィックス"),
         "+1TeoctsaQC55zwHZ6MESg": L("オーディオ構成"),
         "+3Uf0Pm5F8Xy7Onyvko0vA": L("デバイス区分"),
+        "po+GVxlZvPQi8BE6RHBDHQ": "DisplayPort",
+        "rb2tKZxlj0Gm2tBmUQSLqQ": CL("オーディオインテリジェンス", "Audio Intelligence", "音频智能", "Inteligencia de audio"),
+        "XNCjqOupLM/S8fNyxRNQTA": CL("写真のクリーンアップ", "Photos Clean Up", "照片清理", "Limpiar en Fotos"),
+        "Oji6HRoPi7rH7HPdWVakuw": CL("内部設定バンドル", "Internal Settings Bundle", "内部设置包", "Paquete de ajustes internos"),
+        "K/R1GfGfCkXvEhaPS2Vrng": CL("端末内Siri理解（列挙値）", "On-Device Siri Understanding (enum)", "设备端 Siri 理解（枚举值）", "Comprensión de Siri en el dispositivo (enum)"),
+        "iyfxmLogGVIaH7aEgqwcIA": "green-tea",
+        "4snMZS8LJkSctKypt2m+xA": "not-green-tea",
+        "hiHut/WR+B9Lx/vd0WyeNg": "WAPI",
+        "CoWnN4xo783YGn4wLrUatA": L("DisplayPort出力"),
+        "aVL5GE3tx0LSCI/ErfrJGA": L("オーディオミックス"),
+        "/EVOCjM/Nmb2roP5ebtEFA": L("FaceTimeの空間オーディオ"),
+        "yhHcB0iH0d1XzPO/CFd3ow": "Apple Pencil",
+        "uKc7FPnEO++lVhHWHFlGbQ": L("iPadとして扱う"),
+        "mG0AnH/Vy1veoqoLRAIgTA": L("Medusaフローティング"),
+        "UCG5MkVahJxG1YULbbd5Bg": L("Medusaオーバーレイ"),
+        "ZYqko/XM5zD3XBfN5RmaXA": L("Medusa固定"),
+        "nVh/gwNpy7Jv1NOk00CMrw": L("Medusaピクチャ・イン・ピクチャ"),
+        "M1n2sAqf33NAOgZRGxQYBA": L("パーソナル翻訳"),
+        "YgYIIViDt1kgzyIsIV61vA": L("手書き合成"),
+        "TusANsf9Lfe3P/9fIXXSrQ": L("常時待ち受けのHey Siri"),
+        "aadL+4GFBDe6DdsUD2HGGw": L("ストアデモモード"),
+        "zHeENZu+wbg7PUprwNwBWg": L("販売地域サフィックス（RegionInfo）"),
         ]
     }
 }
@@ -258,6 +373,7 @@ extension Store {
                 }
                 let root = try self.readRootPublic()
                 await MainActor.run {
+                    self.rootItems = root
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
                     self.loaded = true
                     self.staged.removeAll()
@@ -302,7 +418,7 @@ extension Store {
                     self.refreshBackups()
                     self.recordHistory(title: L("バックアップ作成"), detail: name)
                     self.show(L("バックアップを作成しました"),
-                              L("現在のMobileGestaltを保存しました。「ツール」＞「バックアップ」から復元や書き出しができます。"))
+                              L("現在のMobileGestaltを保存しました。バックアップタブから復元や書き出しができます。"))
                 }
             } catch {
                 await MainActor.run {
@@ -355,6 +471,16 @@ extension Store {
         return Profile(name: name, date: Date(), values: values)
     }
 
+    /// Staged keys whose value cannot be stored in a profile
+    /// (not a property-list value). Saving reports these instead
+    /// of dropping them silently.
+    var profileDroppedKeys: [String] {
+        staged.compactMap { key, change in
+            if case .set(let v) = change, ProfileValue(v) == nil { return key }
+            return nil
+        }.sorted()
+    }
+
     /// A copy safe to share: device-identity keys are stripped.
     func shareableProfile(_ profile: Profile) -> Profile {
         var copy = profile
@@ -364,22 +490,60 @@ extension Store {
 
     func saveProfile(name: String) {
         let profile = currentProfile(name: name)
+        let dropped = profileDroppedKeys
         guard !profile.values.isEmpty else {
-            show(L("保存できません"), L("先に変更を予約してください。"))
+            if dropped.isEmpty {
+                show(L("保存できません"), L("先に変更を予約してください。"))
+            } else {
+                show(L("保存できません"),
+                     CL("プロファイルに含められない値が \(dropped.count) 件あります：\(dropped.joined(separator: ", "))",
+                        "\(dropped.count) value(s) cannot be included in a profile: \(dropped.joined(separator: ", "))",
+                        "有 \(dropped.count) 个值无法包含在配置文件中：\(dropped.joined(separator: ", "))",
+                        "\(dropped.count) valor(es) no se pueden incluir en un perfil: \(dropped.joined(separator: ", "))"))
+            }
             return
         }
         profiles.insert(profile, at: 0)
         saveJSON(profiles, to: profilesURL)
         recordHistory(title: L("プロファイル保存"), detail: L("\(name)（\(profile.values.count) 件）"))
-        show(L("保存しました"), L("プロファイル「\(name)」"))
+        if dropped.isEmpty {
+            show(L("保存しました"), L("プロファイル「\(name)」"))
+        } else {
+            show(L("保存しました"),
+                 L("プロファイル「\(name)」") + "\n"
+                     + CL("含められなかった値が \(dropped.count) 件あります：\(dropped.joined(separator: ", "))",
+                          "\(dropped.count) value(s) could not be included: \(dropped.joined(separator: ", "))",
+                          "有 \(dropped.count) 个值未能包含：\(dropped.joined(separator: ", "))",
+                          "\(dropped.count) valor(es) no se pudieron incluir: \(dropped.joined(separator: ", "))"))
+        }
     }
 
     func applyProfile(_ profile: Profile) {
+        var dropped: [String] = []
         for (key, value) in profile.values {
-            if let any = value.anyValue { staged[key] = .set(any) } else { staged[key] = .remove }
+            switch value {
+            case .remove:
+                staged[key] = .remove
+            default:
+                if let any = value.anyValue {
+                    staged[key] = .set(any)
+                } else {
+                    // Never turn an unreadable value into a removal.
+                    dropped.append(key)
+                }
+            }
         }
         appendLog(L("プロファイルを予約：") + profile.name)
         recordHistory(title: L("プロファイル予約"), detail: profile.name)
+        if !dropped.isEmpty {
+            let keys = dropped.sorted().joined(separator: ", ")
+            show(CL("一部の値を予約できませんでした", "Some Values Could Not Be Queued",
+                    "部分值无法暂存", "Algunos valores no se pudieron poner en espera"),
+                 CL("読み取れない値が \(dropped.count) 件あります：\(keys)",
+                    "\(dropped.count) value(s) could not be read: \(keys)",
+                    "有 \(dropped.count) 个值无法读取：\(keys)",
+                    "\(dropped.count) valor(es) no se pudieron leer: \(keys)"))
+        }
     }
 
     func deleteProfile(_ profile: Profile) {
@@ -400,6 +564,9 @@ extension Store {
     func importedProfile(from data: Data) -> Profile? {
         guard var profile = try? JSONDecoder().decode(Profile.self, from: data)
         else { return nil }
+        // An imported profile must never stage another device's
+        // identity keys, even if the file contains them.
+        profile = shareableProfile(profile)
         profile.id = UUID()
         profile.date = Date()
         return profile
@@ -407,7 +574,10 @@ extension Store {
 
     /// Keeps an imported profile and, when restoring, also
     /// stages its values.
-    func addProfile(_ profile: Profile, applying: Bool) {
+    func addProfile(_ imported: Profile, applying: Bool) {
+        // Imported profiles (file, string or photo) never carry
+        // device-identity keys into this device.
+        let profile = shareableProfile(imported)
         profiles.insert(profile, at: 0)
         saveJSON(profiles, to: profilesURL)
         recordHistory(title: L("プロファイル読み込み"), detail: profile.name)

@@ -18,6 +18,12 @@ final class Store: ObservableObject {
     @Published var loaded = false
     @Published var busy = false
     @Published var extra: [String: Any] = [:]
+    /// Every top-level MobileGestalt item, including CacheExtra
+    /// itself, so no item is hidden from the individual settings
+    /// screen. CacheExtra values are edited below; the other
+    /// top-level items are cache integrity data and are shown
+    /// read-only rather than rewritten.
+    @Published var rootItems: [String: Any] = [:]
     @Published var staged: [String: StagedValue] = [:]
     @Published var log: [String] = []
     @Published var message: String?
@@ -107,10 +113,11 @@ final class Store: ObservableObject {
                 let root = try self.readRoot()
                 await MainActor.run {
                     self.root = root
+                    self.rootItems = root
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
                     self.loaded = true
                     self.busy = false
-                    self.appendLog(L("読み込み完了：CacheExtra \(self.extra.count ?? 0) 件"))
+                    self.appendLog(L("読み込み完了：CacheExtra \(self.extra.count) 件"))
                 }
             } catch {
                 await MainActor.run {
@@ -211,6 +218,54 @@ final class Store: ObservableObject {
     }
 
     func stage(key: String, value: StagedValue) { staged[key] = value }
+
+    /// Every CacheExtra key that can be handled: keys present on
+    /// this device, keys already reserved, every known key, and
+    /// every key used by a preset. Nothing present on the device
+    /// is filtered out, whatever its value type.
+    var allGestaltKeys: [String] {
+        var keys = Set(extra.keys)
+        keys.formUnion(staged.keys)
+        keys.formUnion(KnownKeys.names.keys)
+        for preset in Presets.all { keys.formUnion(preset.values.keys) }
+        return keys.sorted {
+            (KnownKeys.names[$0] ?? $0) < (KnownKeys.names[$1] ?? $1)
+        }
+    }
+
+    /// Category for search and sectioning: the category of the
+    /// single preset that uses the key, then identity / known /
+    /// other. Packs combine other presets, so a pack must not
+    /// claim the category of every key it touches.
+    func gestaltCategory(for key: String) -> String {
+        if let preset = Presets.all.first(where: {
+            $0.category != L("パック") && $0.values[key] != nil
+        }) {
+            return preset.category
+        }
+        if Self.identityKeys.contains(key) {
+            return CL("端末識別子", "Device Identity", "设备标识", "Identidad del dispositivo")
+        }
+        if KnownKeys.names[key] != nil {
+            return CL("既知の項目", "Known Items", "已知项目", "Elementos conocidos")
+        }
+        return CL("その他の項目", "Other Items", "其他项目", "Otros elementos")
+    }
+
+    /// Key-editor staging goes through the same dangerous-edit
+    /// lock as individual settings. Presets and profiles stage
+    /// through their own reviewed flows.
+    @discardableResult
+    func stageField(key: String, value: StagedValue) -> Bool {
+        guard UserDefaults.standard.bool(
+            forKey: "poth0le.allowDangerousKeys") else { return false }
+        staged[key] = value
+        return true
+    }
+
+    var dangerousEditingEnabled: Bool {
+        UserDefaults.standard.bool(forKey: "poth0le.allowDangerousKeys")
+    }
 
     // MARK: - Individual settings (every Gestalt item as a toggle)
 
@@ -340,6 +395,7 @@ final class Store: ObservableObject {
                 let root = try self.readRoot()
                 await MainActor.run {
                     self.root = root
+                    self.rootItems = root
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
                     self.staged.removeAll()
                     self.lastBackupName = backupName
@@ -400,7 +456,7 @@ final class Store: ObservableObject {
             for (key, change) in changes {
                 switch change {
                 case .set(let value):
-                    guard let got = checkExtra[key], Self.valuesEqual(got, value) else {
+                    guard let got = checkExtra[key], Self.sameValueAndKind(got, value) else {
                         throw NSError(domain: "Pudd1e", code: -5, userInfo: [
                             NSLocalizedDescriptionKey: L("キー \(key) が書き込まれたか確認できませんでした。")])
                     }
@@ -443,6 +499,7 @@ final class Store: ObservableObject {
                 let root = try self.readRoot()
                 await MainActor.run {
                     self.root = root
+                    self.rootItems = root
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
                     self.staged.removeAll()
                     self.busy = false
@@ -527,6 +584,7 @@ final class Store: ObservableObject {
             return n.stringValue
         }
         if let s = value as? String { return s }
+        if let d = value as? Date { return d.formatted(date: .abbreviated, time: .standard) }
         if let d = value as? Data { return L("データ \(d.count) バイト") }
         if let a = value as? [Any] { return L("配列 \(a.count) 件") }
         if let d = value as? [String: Any] { return L("辞書 \(d.count) 件") }

@@ -6,7 +6,7 @@ enum ToolRoute: String, Hashable, CaseIterable {
     case profilesAndCode, feedback, individualSettings, files, apps, backups, history
     case wallpaper
     case diagnostics, appearance, log
-    case daemonPlan, spoof
+    case daemonPlan, spoof, candidates, moreFeatures, workshops, featureTests
 }
 
 /// Destinations below the presets tab. The key editor lives at

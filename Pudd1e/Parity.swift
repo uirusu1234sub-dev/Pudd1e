@@ -311,7 +311,9 @@ struct DaemonPlanView: View {
         ("com.apple.atwakeup", "ATWAKEUP", L("定期的な起動処理。"), true),
         ("com.apple.vpn", "VPN", L("VPN関連の常駐処理。"), true),
     ]
-    @State private var selected: Set<String> = []
+    @State private var selected: Set<String> = [] {
+        didSet { exportURL = nil }
+    }
     @State private var exportURL: URL?
     @State private var query = ""
 
@@ -385,6 +387,7 @@ struct PosterPackView: View {
     @State private var packs: [(String, URL, Int)] = []
     @State private var importing = false
     @State private var message: String?
+    @State private var pendingDelete: (String, URL, Int)?
 
     private var directory: URL {
         let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -409,8 +412,7 @@ struct PosterPackView: View {
                         Label(L("対応ツールへ渡す（共有）"), systemImage: "square.and.arrow.up")
                     }
                     Button(role: .destructive) {
-                        try? FileManager.default.removeItem(at: pack.1)
-                        reload()
+                        pendingDelete = pack
                     } label: { Label(L("削除"), systemImage: "trash") }
                 }
             }
@@ -423,6 +425,22 @@ struct PosterPackView: View {
         .navigationTitle("PosterBoard")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { reload() }
+        .confirmationDialog(
+            L("このパックを削除しますか？"),
+            isPresented: Binding(
+                get: { pendingDelete != nil },
+                set: { if !$0 { pendingDelete = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(L("削除"), role: .destructive) {
+                if let pack = pendingDelete {
+                    try? FileManager.default.removeItem(at: pack.1)
+                    reload()
+                }
+                pendingDelete = nil
+            }
+            Button(L("キャンセル"), role: .cancel) { pendingDelete = nil }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .zip]) { result in
             guard case .success(let url) = result else { return }
             let scoped = url.startAccessingSecurityScopedResource()
@@ -461,27 +479,39 @@ struct SpoofView: View {
     @State private var subtype = 0
     @State private var message: String?
 
+    private var locked: Bool { !store.dangerousEditingEnabled }
+
     private let subtypes: [(Int, String)] = [
         (0, L("変更しない")),
         (2436, L("2436（iPhone X系・ホームバー）")),
         (2556, L("2556（Dynamic Island系）")),
         (2736, L("2736（iPhone Air系）")),
+        (2796, L("2796（Dynamic Island系）")),
+        (2976, L("2976（Dynamic Island系）")),
+        (2622, L("2622（Dynamic Island系）")),
+        (2868, L("2868（Dynamic Island系）")),
+        (2670, L("2670（Dynamic Island系）")),
     ]
 
     var body: some View {
         List {
+            if locked { Section { CandidateLockBanner() } }
             Section {
                 TextField(L("ProductType（例：iPhone17,1）"), text: $productType)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
+                    .disabled(locked)
                 TextField(L("機種名（例：iPhone 17 Pro）"), text: $modelName)
                     .autocorrectionDisabled()
+                    .disabled(locked)
                 Picker(L("サブタイプ"), selection: $subtype) {
                     ForEach(subtypes, id: \.0) { entry in
                         Text(entry.1).tag(entry.0)
                     }
                 }
+                .disabled(locked)
                 Button(L("変更を予約する")) { stage() }
+                    .disabled(locked)
             } header: {
                 Text(L("機種偽装"))
             } footer: {
@@ -508,6 +538,7 @@ struct SpoofView: View {
     }
 
     private func stage() {
+        guard !locked else { return }
         var staged = 0
         let product = productType.trimmingCharacters(in: .whitespaces)
         if !product.isEmpty {
@@ -517,15 +548,31 @@ struct SpoofView: View {
         let name = modelName.trimmingCharacters(in: .whitespaces)
         if !name.isEmpty {
             store.stage(key: "Z/dqyWS6OZTRy10UcmUAhw", value: .set(name))
+            store.stage(key: "bbtR9jQx50Fv5Af/affNtA", value: .set(name))
+            var traits = (store.effectiveValue(
+                for: "oPeik/9e8lQWMszEjbPzng") as? [String: Any]) ?? [:]
+            traits["ArtworkDeviceProductDescription"] = name
+            if subtype != 0 {
+                traits["ArtworkDeviceSubtype"] = NSNumber(value: subtype)
+            }
+            store.stage(key: "oPeik/9e8lQWMszEjbPzng", value: .set(traits))
             staged += 1
         }
         if subtype != 0 {
-            store.stage(key: "oPeik/9e8lQWMszEjbPzng",
-                        value: .set(["ArtworkDeviceSubtype": NSNumber(value: subtype)]))
+            // Merge into the current ArtworkTraits instead of
+            // replacing the whole dictionary, so its other
+            // subkeys are not silently dropped.
+            var traits = (store.effectiveValue(
+                for: "oPeik/9e8lQWMszEjbPzng") as? [String: Any]) ?? [:]
+            traits["ArtworkDeviceSubtype"] = NSNumber(value: subtype)
+            if !name.isEmpty {
+                traits["ArtworkDeviceProductDescription"] = name
+            }
+            store.stage(key: "oPeik/9e8lQWMszEjbPzng", value: .set(traits))
             staged += 1
         }
         message = staged > 0
-            ? L("\(staged)件の変更を予約しました。「キー編集」から適用してください。")
+            ? L("\(staged)件の変更を予約しました。下の適用ボタンから適用してください。")
             : L("変更する項目を入力してください。")
     }
 }

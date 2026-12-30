@@ -1,0 +1,4239 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Pudd1e — additional tools: app data, file editing, sharing,
+// diagnostics and Shortcuts. Every write outside this app's own
+// container first keeps a verified backup of the previous state
+// inside the container and can be restored from the same screen.
+// Dangerous items stay behind the same lock and red warning as
+// dangerous Gestalt editing. Anything not confirmed on
+// iPhone SE 3 / iOS 27.3 says so in the app.
+import AppIntents
+import Compression
+import CryptoKit
+import Darwin
+import Foundation
+import Network
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+// MARK: - Catalogue
+
+enum MoreFeature: String, CaseIterable, Identifiable {
+    case appData, evacuation, splashAds, liquidGlassTuning
+    case fileEditor, wifiShare, storage, crashLogs
+    case ringtones, exports, network, shortcuts
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .appData:
+            return CL("アプリデータのバックアップ・移行", "App Data Backup and Transfer", "应用数据备份与迁移", "Copia y transferencia de datos de apps")
+        case .evacuation:
+            return CL("証明書が切れる前のアプリデータ退避", "Evacuate App Data Before Signing Expires", "签名到期前暂存应用数据", "Resguardar datos antes de que caduque la firma")
+        case .splashAds:
+            return CL("起動時広告のキャッシュ封鎖", "Block Splash Ad Caches", "封锁启动广告缓存", "Bloquear cachés de anuncios de inicio")
+        case .liquidGlassTuning:
+            return CL("Liquid Glassの細かい調整", "Liquid Glass Fine-Tuning", "Liquid Glass 细节调整", "Ajuste fino de Liquid Glass")
+        case .fileEditor:
+            return CL("ファイル編集", "File Editor", "文件编辑", "Editor de archivos")
+        case .wifiShare:
+            return CL("Wi-Fiファイル共有", "Wi-Fi File Sharing", "Wi-Fi 文件共享", "Compartir archivos por Wi-Fi")
+        case .storage:
+            return CL("ストレージ分析と重複ファイル探し", "Storage Analysis and Duplicates", "存储分析与重复文件", "Análisis de almacenamiento y duplicados")
+        case .crashLogs:
+            return CL("クラッシュログの確認", "Crash Logs", "崩溃日志", "Registros de fallos")
+        case .ringtones:
+            return CL("システム着信音の取り込み", "Import System Ringtones", "导入系统铃声", "Importar tonos del sistema")
+        case .exports:
+            return CL("ボイスメモとSafariブックマークの書き出し", "Export Voice Memos and Safari Bookmarks", "导出语音备忘录与 Safari 书签", "Exportar notas de voz y marcadores de Safari")
+        case .network:
+            return CL("ネットワーク診断", "Network Diagnostics", "网络诊断", "Diagnóstico de red")
+        case .shortcuts:
+            return CL("ショートカット連携", "Shortcuts", "快捷指令", "Atajos")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .appData:
+            return CL("保存、復元、別の端末への移行", "Back up, restore and transfer", "备份、恢复与迁移", "Copiar, restaurar y transferir")
+        case .evacuation:
+            return CL("容量をほぼ使わずに退避して戻す", "Snapshot with almost no extra space", "几乎不占空间地暂存并恢复", "Instantánea casi sin espacio extra")
+        case .splashAds:
+            return CL("広告キャッシュを作らせない", "Stop ad caches from regenerating", "阻止广告缓存重新生成", "Evitar que se regeneren los anuncios")
+        case .liquidGlassTuning:
+            return CL("反射やDockなどの見た目を調整", "Adjust specular highlights, Dock and more", "调整反光、程序坞等外观", "Ajustar reflejos, Dock y más")
+        case .fileEditor:
+            return CL("plist、SQLite、Hex、圧縮と展開", "plist, SQLite, Hex, compress and extract", "plist、SQLite、Hex、压缩与解压", "plist, SQLite, Hex, comprimir y extraer")
+        case .wifiShare:
+            return CL("PIN認証付き、自動で停止", "PIN protected, stops automatically", "PIN 保护，自动停止", "Con PIN y parada automática")
+        case .storage:
+            return CL("容量の内訳と重複を確認", "See usage breakdown and duplicates", "查看容量明细与重复文件", "Ver uso y duplicados")
+        case .crashLogs:
+            return CL("落ちた記録とメモリ不足の記録", "Crash and memory-pressure records", "崩溃与内存不足记录", "Fallos y presión de memoria")
+        case .ringtones:
+            return CL("好きな音声を着信音として登録", "Register audio as a ringtone", "将音频注册为铃声", "Registrar audio como tono")
+        case .exports:
+            return CL("元の音質とブックマークを保存", "Save originals and bookmarks", "保存原音质与书签", "Guardar originales y marcadores")
+        case .network:
+            return CL("公開IP、DNS、ポート、TLSを確認", "Check public IP, DNS, ports and TLS", "检查公网 IP、DNS、端口与 TLS", "Comprobar IP pública, DNS, puertos y TLS")
+        case .shortcuts:
+            return CL("Gestalt編集も選んで実行", "Run Gestalt edits by choice", "选择并执行 Gestalt 编辑", "Ejecutar ediciones de Gestalt a elección")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .appData: return "externaldrive.badge.timemachine"
+        case .evacuation: return "lifepreserver.fill"
+        case .splashAds: return "rectangle.slash"
+        case .liquidGlassTuning: return "drop.fill"
+        case .fileEditor: return "doc.text.fill"
+        case .wifiShare: return "wifi"
+        case .storage: return "chart.pie.fill"
+        case .crashLogs: return "waveform.path.ecg"
+        case .ringtones: return "bell.fill"
+        case .exports: return "square.and.arrow.up.fill"
+        case .network: return "network"
+        case .shortcuts: return "bolt.square.fill"
+        }
+    }
+
+    var color: IconColor {
+        switch self {
+        case .appData, .evacuation: return .green
+        case .splashAds, .crashLogs: return .red
+        case .liquidGlassTuning, .wifiShare, .network: return .blue
+        case .fileEditor, .storage: return .orange
+        case .ringtones, .exports: return .pink
+        case .shortcuts: return .indigo
+        }
+    }
+
+    var dangerous: Bool {
+        switch self {
+        case .appData, .evacuation, .splashAds,
+             .liquidGlassTuning, .fileEditor, .ringtones:
+            return true
+        default:
+            return false
+        }
+    }
+
+    var section: String {
+        switch self {
+        case .appData, .evacuation, .storage, .exports:
+            return CL("データ", "Data", "数据", "Datos")
+        case .splashAds, .liquidGlassTuning, .ringtones, .shortcuts:
+            return CL("カスタマイズ", "Customization", "自定义", "Personalización")
+        case .fileEditor, .wifiShare, .crashLogs, .network:
+            return CL("ツール", "Tools", "工具", "Herramientas")
+        }
+    }
+}
+
+// MARK: - Backup-first file engine
+
+enum MoreFiles {
+    static var root: URL {
+        Store.supportDirectory.appendingPathComponent(
+            "MoreBackups", isDirectory: true)
+    }
+
+    static func error(_ ja: String, _ en: String,
+                      _ zh: String, _ es: String) -> NSError {
+        NSError(domain: "Pudd1e", code: -60,
+                userInfo: [NSLocalizedDescriptionKey: CL(ja, en, zh, es)])
+    }
+
+    static func checkPath(_ path: String) throws {
+        guard path.hasPrefix("/private/var/mobile/")
+                || path.hasPrefix("/private/var/containers/")
+                || path.hasPrefix("/private/var/preferences/")
+        else {
+            throw error("対象の場所が確認できないため、何も変更していません。",
+                        "The target location could not be confirmed, so nothing was changed.",
+                        "无法确认目标位置，因此未做任何更改。",
+                        "No se pudo confirmar la ubicación, así que no se cambió nada.")
+        }
+    }
+
+    struct Entry: Codable {
+        var path: String
+        var existed: Bool
+        var fileName: String?
+    }
+    struct Record: Codable {
+        var feature: String
+        var date: Date
+        var safety: Bool
+        var entries: [Entry]
+        var directory: URL = URL(fileURLWithPath: "/")
+        private enum CodingKeys: String, CodingKey {
+            case feature, date, safety, entries
+        }
+    }
+
+    @discardableResult
+    static func backup(store: Store, feature: String,
+                       paths: [String], safety: Bool = false) throws -> Record {
+        let unique = Array(Set(paths)).sorted()
+        for path in unique { try checkPath(path) }
+        let stamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+        let directory = root.appendingPathComponent(feature)
+            .appendingPathComponent(
+                stamp + "-" + String(UUID().uuidString.prefix(8)),
+                isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        var entries: [Entry] = []
+        do {
+            for (index, path) in unique.enumerated() {
+                let parent = (path as NSString).deletingLastPathComponent
+                let data: Data? = try store.withAccessPath(parent) {
+                    FileManager.default.contents(atPath: path)
+                }
+                if let data {
+                    let name = "\(index).bin"
+                    let url = directory.appendingPathComponent(name)
+                    try data.write(to: url, options: .atomic)
+                    guard try Data(contentsOf: url) == data else {
+                        throw error("変更前のバックアップを確認できなかったため、何も変更していません。",
+                                    "The pre-change backup could not be verified, so nothing was changed.",
+                                    "无法验证更改前的备份，因此未做任何更改。",
+                                    "No se pudo verificar la copia previa, así que no se cambió nada.")
+                    }
+                    entries.append(Entry(path: path, existed: true, fileName: name))
+                } else {
+                    entries.append(Entry(path: path, existed: false, fileName: nil))
+                }
+            }
+            var record = Record(feature: feature, date: Date(),
+                                safety: safety, entries: entries)
+            record.directory = directory
+            try JSONEncoder().encode(record).write(
+                to: directory.appendingPathComponent("manifest.json"),
+                options: .atomic)
+            return record
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error("変更前のバックアップを作成できなかったため、何も変更していません。",
+                        "The pre-change backup could not be created, so nothing was changed.",
+                        "无法创建更改前的备份，因此未做任何更改。",
+                        "No se pudo crear la copia previa, así que no se cambió nada.")
+        }
+    }
+
+    static func records(feature: String) -> [Record] {
+        let directory = root.appendingPathComponent(feature)
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil)) ?? []
+        return children.compactMap { child in
+            guard let data = try? Data(contentsOf:
+                    child.appendingPathComponent("manifest.json")),
+                  var record = try? JSONDecoder().decode(Record.self, from: data)
+            else { return nil }
+            record.directory = child
+            return record
+        }.sorted { $0.date > $1.date }
+    }
+
+    @discardableResult
+    static func restoreLatest(store: Store, feature: String) throws -> Int {
+        guard let record = records(feature: feature)
+            .first(where: { !$0.safety }) else {
+            throw error("戻せるバックアップがまだありません。",
+                        "There is no backup to restore yet.",
+                        "尚无可恢复的备份。",
+                        "Aún no hay una copia para restaurar.")
+        }
+        _ = try backup(store: store, feature: feature,
+                       paths: record.entries.map(\.path), safety: true)
+        for entry in record.entries {
+            try checkPath(entry.path)
+            let parent = (entry.path as NSString).deletingLastPathComponent
+            try store.withAccessPath(parent) {
+                if entry.existed, let name = entry.fileName {
+                    let data = try Data(contentsOf:
+                        record.directory.appendingPathComponent(name))
+                    try FileManager.default.createDirectory(
+                        atPath: parent, withIntermediateDirectories: true)
+                    try data.write(to: URL(fileURLWithPath: entry.path))
+                    guard FileManager.default.contents(atPath: entry.path) == data
+                    else {
+                        throw error("復元後の確認ができませんでした。",
+                                    "The restored file could not be verified.",
+                                    "无法验证恢复后的文件。",
+                                    "No se pudo verificar el archivo restaurado.")
+                    }
+                } else if FileManager.default.fileExists(atPath: entry.path) {
+                    try FileManager.default.removeItem(atPath: entry.path)
+                }
+            }
+        }
+        return record.entries.count
+    }
+
+    static func writeMany(store: Store, feature: String,
+                          files: [(String, Data?)]) throws {
+        guard !files.isEmpty else { return }
+        _ = try backup(store: store, feature: feature, paths: files.map(\.0))
+        var originals: [String: Data?] = [:]
+        do {
+            for (path, data) in files {
+                let parent = (path as NSString).deletingLastPathComponent
+                try store.withAccessPath(parent) {
+                    if originals[path] == nil {
+                        originals[path] = FileManager.default.contents(atPath: path)
+                    }
+                    if let data {
+                        try FileManager.default.createDirectory(
+                            atPath: parent, withIntermediateDirectories: true)
+                        try data.write(to: URL(fileURLWithPath: path))
+                        guard FileManager.default.contents(atPath: path) == data else {
+                            throw error("書き込み後の確認ができませんでした。元の状態に戻します。",
+                                        "The write could not be verified. Restoring the previous state.",
+                                        "无法验证写入结果。正在恢复原状。",
+                                        "No se pudo verificar la escritura. Restaurando el estado anterior.")
+                        }
+                    } else if FileManager.default.fileExists(atPath: path) {
+                        try FileManager.default.removeItem(atPath: path)
+                    }
+                }
+            }
+        } catch {
+            for (path, original) in originals {
+                let parent = (path as NSString).deletingLastPathComponent
+                _ = try? store.withAccessPath(parent) {
+                    if let original {
+                        try? original.write(to: URL(fileURLWithPath: path))
+                    } else {
+                        try? FileManager.default.removeItem(atPath: path)
+                    }
+                }
+            }
+            throw error
+        }
+    }
+
+    static func write(store: Store, feature: String,
+                      path: String, data: Data?) throws {
+        try writeMany(store: store, feature: feature, files: [(path, data)])
+    }
+
+    static func read(store: Store, path: String) throws -> Data? {
+        try checkPath(path)
+        let parent = (path as NSString).deletingLastPathComponent
+        return try store.withAccessPath(parent) {
+            FileManager.default.contents(atPath: path)
+        }
+    }
+
+    static func readPlist(store: Store, path: String) throws -> [String: Any] {
+        guard let data = try read(store: store, path: path) else { return [:] }
+        guard let object = try? PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil),
+              let dict = object as? [String: Any] else {
+            throw error("対象の設定ファイルが読み取れなかったため、何も変更していません。",
+                        "The settings file could not be read, so nothing was changed.",
+                        "无法读取设置文件，因此未做任何更改。",
+                        "No se pudo leer el archivo de ajustes, así que no se cambió nada.")
+        }
+        return dict
+    }
+
+    static func editPlist(store: Store, feature: String, path: String,
+                          _ mutate: (inout [String: Any]) -> Bool) throws {
+        var dict = try readPlist(store: store, path: path)
+        guard mutate(&dict) else { return }
+        guard PropertyListSerialization.propertyList(dict, isValidFor: .binary)
+        else {
+            throw error("編集後の内容が正しいplistにならなかったため、書き込んでいません。",
+                        "The edited content was not a valid plist, so it was not written.",
+                        "编辑后的内容不是有效的 plist，因此未写入。",
+                        "El contenido editado no era un plist válido, así que no se escribió.")
+        }
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: dict, format: .binary, options: 0)
+        try write(store: store, feature: feature, path: path, data: data)
+    }
+
+    /// Bounded recursive file listing under one granted root.
+    static func scan(store: Store, root: String, maxDepth: Int = 6,
+                     limit: Int = 6000) throws -> [(path: String, size: Int64)] {
+        try checkPath(root)
+        return try store.withAccessPath(root) {
+            var found: [(path: String, size: Int64)] = []
+            func walk(_ path: String, _ depth: Int) {
+                guard depth <= maxDepth, found.count < limit else { return }
+                let names = (try? FileManager.default
+                    .contentsOfDirectory(atPath: path)) ?? []
+                for name in names.sorted() {
+                    guard found.count < limit else { return }
+                    let child = path + "/" + name
+                    var isDirectory: ObjCBool = false
+                    guard FileManager.default.fileExists(
+                        atPath: child, isDirectory: &isDirectory) else { continue }
+                    if isDirectory.boolValue {
+                        walk(child, depth + 1)
+                    } else {
+                        let size = (try? FileManager.default
+                            .attributesOfItem(atPath: child)[.size] as? NSNumber)?
+                            .int64Value ?? 0
+                        found.append((child, size))
+                    }
+                }
+            }
+            walk(root, 0)
+            return found
+        }
+    }
+
+    static func directories(store: Store, root: String, maxDepth: Int = 5,
+                            limit: Int = 3000) throws -> [String] {
+        try checkPath(root)
+        return try store.withAccessPath(root) {
+            var found: [String] = []
+            func walk(_ path: String, _ depth: Int) {
+                guard depth <= maxDepth, found.count < limit else { return }
+                let names = (try? FileManager.default
+                    .contentsOfDirectory(atPath: path)) ?? []
+                for name in names.sorted() {
+                    guard found.count < limit else { return }
+                    let child = path + "/" + name
+                    var isDirectory: ObjCBool = false
+                    guard FileManager.default.fileExists(
+                        atPath: child, isDirectory: &isDirectory),
+                          isDirectory.boolValue else { continue }
+                    found.append(child)
+                    walk(child, depth + 1)
+                }
+            }
+            walk(root, 0)
+            return found
+        }
+    }
+}
+
+// MARK: - Shared screen pieces
+
+@MainActor
+final class MoreRunner: ObservableObject {
+    @Published var busy = false
+    @Published var message: String?
+
+    func run(store: Store, feature: MoreFeature, success: String,
+             _ work: @escaping (Store) async throws -> String?) {
+        guard !busy else { return }
+        busy = true
+        message = nil
+        Task.detached(priority: .userInitiated) {
+            do {
+                let extra = try await work(store)
+                await MainActor.run {
+                    self.busy = false
+                    self.message = extra ?? success
+                    store.appendLog(feature.title + "：" + (extra ?? success))
+                    store.recordHistory(title: feature.title,
+                                        detail: extra ?? success)
+                    store.refreshBackups()
+                }
+            } catch {
+                await MainActor.run {
+                    self.busy = false
+                    self.message = error.localizedDescription
+                    store.appendLog(feature.title + "：" + error.localizedDescription)
+                }
+            }
+        }
+    }
+}
+
+struct MoreNotice: View {
+    var body: some View {
+        Text(CL("変更する前に自動でバックアップを作成し、この画面から元に戻せます。iPhone SE 3 / iOS 27.3での実機確認はまだのため、効かない場合があります。",
+                "A backup is created automatically before each change and can be restored from this screen. This has not yet been confirmed on iPhone SE 3 / iOS 27.3, so it may not take effect.",
+                "每次更改前都会自动创建备份，并可在此画面恢复。尚未在 iPhone SE 3 / iOS 27.3 上实机确认，可能不会生效。",
+                "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde esta pantalla. Aún no se ha confirmado en iPhone SE 3 / iOS 27.3, así que puede no surtir efecto."))
+            .font(.footnote).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct MoreRestoreSection: View {
+    @EnvironmentObject var store: Store
+    @ObservedObject var runner: MoreRunner
+    let feature: MoreFeature
+    var disabled = false
+
+    var body: some View {
+        Section {
+            Button {
+                runner.run(store: store, feature: feature,
+                           success: CL("元に戻しました。反映にはリスプリングや再起動が必要な場合があります。",
+                                       "Restored. A respring or restart may be needed for it to take effect.",
+                                       "已恢复。可能需要注销或重启才能生效。",
+                                       "Restaurado. Puede hacer falta un respring o reinicio para que surta efecto.")) { store in
+                    _ = try MoreFiles.restoreLatest(
+                        store: store, feature: feature.rawValue)
+                    return nil
+                }
+            } label: {
+                Label(CL("変更前の状態に戻す", "Restore the Previous State",
+                         "恢复更改前的状态", "Restaurar el estado anterior"),
+                      systemImage: "arrow.uturn.backward")
+            }
+            .disabled(disabled || runner.busy)
+            if runner.busy {
+                HStack(spacing: DS.rowSpacing) {
+                    ProgressView()
+                    Text(CL("処理中…", "Working…", "处理中…", "Procesando…"))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if let message = runner.message {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } header: {
+            Text(CL("元に戻す", "Restore", "恢复", "Restaurar"))
+        } footer: {
+            MoreNotice()
+        }
+    }
+}
+
+/// App picker shared by the per-app tools.
+struct MoreAppPicker: View {
+    @EnvironmentObject var store: Store
+    @Binding var selected: AppEntry?
+    @State private var apps: [AppEntry] = []
+    @State private var query = ""
+
+    private var shown: [AppEntry] {
+        let base = query.isEmpty ? apps : apps.filter {
+            $0.name.localizedCaseInsensitiveContains(query)
+                || $0.identifier.localizedCaseInsensitiveContains(query)
+        }
+        return Array(base.prefix(80))
+    }
+
+    var body: some View {
+        Section {
+            TextField(CL("アプリを検索", "Search apps", "搜索应用", "Buscar apps"),
+                      text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if apps.isEmpty {
+                HStack(spacing: DS.rowSpacing) {
+                    ProgressView()
+                    Text(CL("アプリ一覧を取得中…", "Loading apps…",
+                            "正在获取应用列表…", "Cargando apps…"))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            ForEach(shown) { app in
+                Button {
+                    selected = app
+                } label: {
+                    HStack(spacing: DS.rowSpacing) {
+                        VStack(alignment: .leading, spacing: DS.textSpacing) {
+                            Text(app.name).foregroundStyle(.primary).lineLimit(1)
+                            Text(app.identifier)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(.secondary).lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if selected?.identifier == app.identifier {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(Color.accentColor)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        } header: {
+            Text(CL("対象のアプリ", "Target App", "目标应用", "App de destino"))
+        } footer: {
+            Text(CL("対象のアプリは閉じてから実行してください。",
+                    "Close the target app before running this.",
+                    "执行前请关闭目标应用。",
+                    "Cierra la app de destino antes de ejecutarlo."))
+        }
+        .onAppear {
+            guard apps.isEmpty else { return }
+            let store = self.store
+            Task.detached(priority: .userInitiated) {
+                let result = store.installedApps()
+                await MainActor.run { apps = result }
+            }
+        }
+    }
+}
+
+// MARK: - Hub
+
+struct MoreFeaturesView: View {
+    @State private var query = ""
+
+    private var sections: [String] {
+        [CL("データ", "Data", "数据", "Datos"),
+         CL("カスタマイズ", "Customization", "自定义", "Personalización"),
+         CL("ツール", "Tools", "工具", "Herramientas")]
+    }
+
+    private func shown(_ section: String) -> [MoreFeature] {
+        MoreFeature.allCases.filter {
+            $0.section == section
+                && (query.isEmpty
+                    || $0.title.localizedCaseInsensitiveContains(query)
+                    || $0.detail.localizedCaseInsensitiveContains(query))
+        }
+    }
+
+    var body: some View {
+        List {
+            if sections.allSatisfy({ shown($0).isEmpty }) {
+                ContentUnavailableView.search(text: query)
+                    .listRowBackground(Color.clear)
+            }
+            ForEach(sections, id: \.self) { section in
+                let items = shown(section)
+                if !items.isEmpty {
+                    Section(section) {
+                        ForEach(items) { feature in
+                            NavigationLink {
+                                MoreDetailView(feature: feature)
+                            } label: {
+                                HStack(spacing: DS.rowSpacing) {
+                                    RowLabel(title: feature.title,
+                                             detail: feature.detail,
+                                             symbol: feature.symbol,
+                                             color: feature.color)
+                                    InfoButton(title: feature.title,
+                                               message: feature.detail + "\n\n"
+                                                + CL("変更する前に自動でバックアップを作成し、各画面から元に戻せます。iPhone SE 3 / iOS 27.3での実機確認はまだのため、効かない場合があります。",
+                                                     "A backup is created automatically before each change and can be restored from each screen. This has not yet been confirmed on iPhone SE 3 / iOS 27.3, so it may not take effect.",
+                                                     "每次更改前都会自动创建备份，并可在各画面恢复。尚未在 iPhone SE 3 / iOS 27.3 上实机确认，可能不会生效。",
+                                                     "Se crea una copia automáticamente antes de cada cambio y se puede restaurar desde cada pantalla. Aún no se ha confirmado en iPhone SE 3 / iOS 27.3, así que puede no surtir efecto."),
+                                               caution: feature.dangerous)
+                                }
+                            }
+                            .accessibilityHint(feature.detail)
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(CL("その他のツール", "More Tools", "更多工具", "Más herramientas"))
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query,
+                    prompt: CL("ツールを検索", "Search tools",
+                               "搜索工具", "Buscar herramientas"))
+    }
+}
+
+struct MoreDetailView: View {
+    let feature: MoreFeature
+    var body: some View {
+        Group {
+            switch feature {
+            case .appData: MoreAppDataView()
+            case .evacuation: MoreEvacuationView()
+            case .splashAds: MoreSplashAdsView()
+            case .liquidGlassTuning: MoreLiquidGlassView()
+            case .fileEditor: MoreFileEditorView()
+            case .wifiShare: MoreWiFiShareView()
+            case .storage: MoreStorageView()
+            case .crashLogs: MoreCrashLogsView()
+            case .ringtones: MoreRingtonesView()
+            case .exports: MoreExportsView()
+            case .network: MoreNetworkView()
+            case .shortcuts: MoreShortcutsView()
+            }
+        }
+        .navigationTitle(feature.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Tree copy and ZIP
+
+enum MoreTree {
+    /// Copies a directory tree. With clone=true each file first
+    /// tries APFS clonefile, which shares storage until either
+    /// side changes; plain copying is the fallback.
+    @discardableResult
+    static func copy(from source: String, to destination: String,
+                     clone: Bool = false, limit: Int = 8000) throws -> Int {
+        var count = 0
+        func walk(_ src: String, _ dst: String) throws {
+            guard count < limit else { return }
+            try FileManager.default.createDirectory(
+                atPath: dst, withIntermediateDirectories: true)
+            let names = (try? FileManager.default
+                .contentsOfDirectory(atPath: src)) ?? []
+            for name in names.sorted() {
+                guard count < limit else { return }
+                if name == "Caches" || name == "tmp" { continue }
+                let childSrc = src + "/" + name
+                let childDst = dst + "/" + name
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(
+                    atPath: childSrc, isDirectory: &isDirectory) else { continue }
+                if isDirectory.boolValue {
+                    try walk(childSrc, childDst)
+                } else {
+                    if FileManager.default.fileExists(atPath: childDst) {
+                        try FileManager.default.removeItem(atPath: childDst)
+                    }
+                    var done = false
+                    if clone {
+                        done = childSrc.withCString { s in
+                            childDst.withCString { d in
+                                clonefile(s, d, 0) == 0
+                            }
+                        }
+                    }
+                    if !done {
+                        try FileManager.default.copyItem(
+                            atPath: childSrc, toPath: childDst)
+                    }
+                    count += 1
+                }
+            }
+        }
+        try walk(source, destination)
+        return count
+    }
+
+    static func fileCount(_ path: String) -> Int {
+        var count = 0
+        guard let walker = FileManager.default.enumerator(atPath: path)
+        else { return 0 }
+        for case let name as String in walker {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(
+                atPath: path + "/" + name, isDirectory: &isDirectory),
+               !isDirectory.boolValue {
+                count += 1
+            }
+        }
+        return count
+    }
+}
+
+enum MoreZip {
+    struct Entry {
+        var name: String
+        var data: Data
+    }
+
+    private static let crcTable: [UInt32] = (0..<256).map { value in
+        var crc = UInt32(value)
+        for _ in 0..<8 {
+            crc = (crc & 1) != 0 ? (0xEDB88320 ^ (crc >> 1)) : (crc >> 1)
+        }
+        return crc
+    }
+
+    static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xFFFFFFFF
+        for byte in data {
+            crc = crcTable[Int((crc ^ UInt32(byte)) & 0xFF)] ^ (crc >> 8)
+        }
+        return crc ^ 0xFFFFFFFF
+    }
+
+    /// Stored (uncompressed) ZIP, readable everywhere.
+    static func write(entries: [Entry], to url: URL) throws {
+        var out = Data()
+        var central = Data()
+        func append16(_ value: Int, to data: inout Data) {
+            var v = UInt16(truncatingIfNeeded: value).littleEndian
+            withUnsafeBytes(of: &v) { data.append(contentsOf: $0) }
+        }
+        func append32(_ value: UInt32, to data: inout Data) {
+            var v = value.littleEndian
+            withUnsafeBytes(of: &v) { data.append(contentsOf: $0) }
+        }
+        for entry in entries {
+            let name = Data(entry.name.utf8)
+            let crc = crc32(entry.data)
+            let offset = UInt32(out.count)
+            append32(0x04034B50, to: &out)
+            append16(20, to: &out); append16(0x0800, to: &out)
+            append16(0, to: &out); append16(0, to: &out); append16(0, to: &out)
+            append32(crc, to: &out)
+            append32(UInt32(entry.data.count), to: &out)
+            append32(UInt32(entry.data.count), to: &out)
+            append16(name.count, to: &out); append16(0, to: &out)
+            out.append(name)
+            out.append(entry.data)
+
+            append32(0x02014B50, to: &central)
+            append16(20, to: &central); append16(20, to: &central)
+            append16(0x0800, to: &central); append16(0, to: &central)
+            append16(0, to: &central); append16(0, to: &central)
+            append32(crc, to: &central)
+            append32(UInt32(entry.data.count), to: &central)
+            append32(UInt32(entry.data.count), to: &central)
+            append16(name.count, to: &central)
+            append16(0, to: &central); append16(0, to: &central)
+            append16(0, to: &central); append16(0, to: &central)
+            append32(0, to: &central)
+            append32(offset, to: &central)
+            central.append(name)
+        }
+        let centralOffset = UInt32(out.count)
+        out.append(central)
+        append32(0x06054B50, to: &out)
+        append16(0, to: &out); append16(0, to: &out)
+        append16(entries.count, to: &out); append16(entries.count, to: &out)
+        append32(UInt32(central.count), to: &out)
+        append32(centralOffset, to: &out)
+        append16(0, to: &out)
+        try out.write(to: url, options: .atomic)
+    }
+
+    /// Reads stored and deflated entries, verifying CRC-32.
+    static func read(url: URL) throws -> [Entry] {
+        let data = try Data(contentsOf: url)
+        let bytes = [UInt8](data)
+        func u16(_ i: Int) -> Int {
+            guard i + 1 < bytes.count else { return 0 }
+            return Int(bytes[i]) | Int(bytes[i + 1]) << 8
+        }
+        func u32(_ i: Int) -> Int {
+            guard i + 3 < bytes.count else { return 0 }
+            return Int(bytes[i]) | Int(bytes[i + 1]) << 8
+                | Int(bytes[i + 2]) << 16 | Int(bytes[i + 3]) << 24
+        }
+        var entries: [Entry] = []
+        var offset = 0
+        while offset + 30 <= bytes.count, u32(offset) == 0x04034B50 {
+            let method = u16(offset + 8)
+            let crc = UInt32(u32(offset + 14))
+            let compressedSize = u32(offset + 18)
+            let size = u32(offset + 22)
+            let nameLength = u16(offset + 26)
+            let extraLength = u16(offset + 28)
+            let nameStart = offset + 30
+            let dataStart = nameStart + nameLength + extraLength
+            guard dataStart + compressedSize <= bytes.count,
+                  nameStart + nameLength <= bytes.count else { break }
+            let name = String(bytes: bytes[nameStart..<(nameStart + nameLength)],
+                              encoding: .utf8) ?? ""
+            let payload = Data(bytes[dataStart..<(dataStart + compressedSize)])
+            let decoded: Data?
+            switch method {
+            case 0:
+                decoded = payload
+            case 8:
+                decoded = inflate(payload, expected: size)
+            default:
+                decoded = nil
+            }
+            if let decoded, !name.hasSuffix("/"),
+               crc32(decoded) == crc {
+                entries.append(Entry(name: name, data: decoded))
+            }
+            offset = dataStart + compressedSize
+        }
+        guard !entries.isEmpty else {
+            throw MoreFiles.error("ZIPとして読み取れませんでした。",
+                                  "Could not read this as a ZIP file.",
+                                  "无法将其作为 ZIP 文件读取。",
+                                  "No se pudo leer como archivo ZIP.")
+        }
+        return entries
+    }
+
+    private static func inflate(_ data: Data, expected: Int) -> Data? {
+        guard expected > 0 else { return Data() }
+        var destination = [UInt8](repeating: 0, count: expected)
+        let written = data.withUnsafeBytes { source -> Int in
+            guard let base = source.bindMemory(to: UInt8.self).baseAddress
+            else { return 0 }
+            return compression_decode_buffer(
+                &destination, expected, base, data.count,
+                nil, COMPRESSION_ZLIB)
+        }
+        guard written == expected else { return nil }
+        return Data(destination)
+    }
+
+    /// Collects a directory tree as ZIP entries under a prefix.
+    static func entries(root: String, prefix: String,
+                        limit: Int = 4000) -> [Entry] {
+        var result: [Entry] = []
+        guard let walker = FileManager.default.enumerator(atPath: root)
+        else { return result }
+        for case let name as String in walker {
+            guard result.count < limit else { break }
+            if name.contains("/Caches/") || name.hasPrefix("Caches/") { continue }
+            let path = root + "/" + name
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(
+                atPath: path, isDirectory: &isDirectory),
+                  !isDirectory.boolValue,
+                  let data = FileManager.default.contents(atPath: path)
+            else { continue }
+            result.append(Entry(name: prefix + "/" + name, data: data))
+        }
+        return result
+    }
+}
+
+// MARK: - 1. App data backup and transfer
+
+struct MoreAppDataView: View {
+    @EnvironmentObject var store: Store
+    @StateObject private var runner = MoreRunner()
+    @State private var selected: AppEntry?
+    @State private var backups: [URL] = []
+    @State private var shareURL: URL?
+    @State private var importing = false
+    @State private var confirmRestore: URL?
+    @State private var confirmDelete: URL?
+    @State private var pendingZip: URL?
+
+    private var root: URL {
+        Store.supportDirectory.appendingPathComponent(
+            "AppDataBackups", isDirectory: true)
+    }
+    private var locked: Bool { !store.dangerousEditingEnabled }
+
+    var body: some View {
+        List {
+            if locked { Section { CandidateLockBanner() } }
+            MoreAppPicker(selected: $selected)
+            Section {
+                Button {
+                    guard let app = selected else { return }
+                    runner.run(store: store, feature: .appData,
+                               success: CL("バックアップを作成しました。",
+                                           "Backup created.",
+                                           "已创建备份。",
+                                           "Copia creada.")) { store in
+                        try Self.backup(store: store, app: app)
+                    }
+                } label: {
+                    Label(CL("このアプリのデータを保存", "Back Up This App's Data",
+                             "保存此应用的数据", "Guardar los datos de esta app"),
+                          systemImage: "externaldrive.badge.timemachine")
+                }
+                .disabled(locked || selected == nil || runner.busy)
+                Button { importing = true } label: {
+                    Label(CL("ZIPから復元・移行", "Restore or Transfer from ZIP",
+                             "从 ZIP 恢复或迁移", "Restaurar o transferir desde ZIP"),
+                          systemImage: "shippingbox.fill")
+                }
+                .disabled(locked || selected == nil || runner.busy)
+            } header: {
+                Text(CL("保存と移行", "Backup and Transfer", "备份与迁移", "Copia y transferencia"))
+            } footer: {
+                Text(CL("DocumentsとLibraryを保存します。キャッシュと一時ファイルは含みません。復元する前に、現在のデータを自動で退避します。",
+                        "Saves Documents and Library, without caches or temporary files. Current data is kept automatically before restoring.",
+                        "保存 Documents 与 Library，不含缓存与临时文件。恢复前会自动保留当前数据。",
+                        "Guarda Documents y Library, sin cachés ni temporales. Antes de restaurar se conserva lo actual."))
+            }
+            Section {
+                if backups.isEmpty {
+                    Text(CL("保存済みのバックアップはありません。",
+                            "No saved backups yet.",
+                            "尚无已保存的备份。",
+                            "Aún no hay copias guardadas."))
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(backups, id: \.path) { url in
+                    HStack(spacing: DS.rowSpacing) {
+                        VStack(alignment: .leading, spacing: DS.textSpacing) {
+                            Text(url.deletingLastPathComponent().lastPathComponent)
+                                .lineLimit(1)
+                            Text(url.lastPathComponent)
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Menu {
+                            Button { confirmRestore = url } label: {
+                                Label(CL("選択中のアプリへ復元", "Restore to Selected App",
+                                         "恢复到所选应用", "Restaurar en la app elegida"),
+                                      systemImage: "arrow.uturn.backward")
+                            }
+                            .disabled(locked || selected == nil || runner.busy)
+                            Button {
+                                shareURL = Self.zip(url)
+                            } label: {
+                                Label(CL("ZIPで共有", "Share as ZIP",
+                                         "以 ZIP 分享", "Compartir como ZIP"),
+                                      systemImage: "square.and.arrow.up")
+                            }
+                            Button(role: .destructive) {
+                                confirmDelete = url
+                            } label: {
+                                Label(CL("削除", "Delete", "删除", "Eliminar"),
+                                      systemImage: "trash")
+                            }
+                            .disabled(locked || runner.busy)
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .font(.system(size: 21))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: DS.tapTarget, height: DS.tapTarget)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                if runner.busy {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("処理中…", "Working…", "处理中…", "Procesando…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let message = runner.message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let shareURL {
+                    ShareLink(item: shareURL) {
+                        Label(CL("ZIPを共有", "Share ZIP", "分享 ZIP", "Compartir ZIP"),
+                              systemImage: "square.and.arrow.up")
+                    }
+                }
+            } header: {
+                Text(CL("保存済み", "Saved", "已保存", "Guardado"))
+            } footer: {
+                MoreNotice()
+            }
+        }
+        .listStyle(.insetGrouped)
+        .onAppear(perform: reload)
+        .onChange(of: runner.busy) { if !$0 { reload() } }
+        .fileImporter(isPresented: $importing,
+                      allowedContentTypes: [.zip]) { result in
+            guard case .success(let url) = result, selected != nil else { return }
+            pendingZip = url
+        }
+        .confirmationDialog(
+            CL("ZIPから復元しますか？", "Restore from ZIP?",
+               "要从 ZIP 恢复吗？", "¿Restaurar desde ZIP?"),
+            isPresented: Binding(get: { pendingZip != nil },
+                                 set: { if !$0 { pendingZip = nil } }),
+            titleVisibility: .visible) {
+            Button(CL("復元", "Restore", "恢复", "Restaurar"),
+                   role: .destructive) {
+                if let url = pendingZip, let app = selected, !locked {
+                    runner.run(store: store, feature: .appData,
+                               success: CL("ZIPから復元しました。",
+                                           "Restored from ZIP.",
+                                           "已从 ZIP 恢复。",
+                                           "Restaurado desde ZIP.")) { store in
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        try Self.restoreZip(store: store, app: app, zip: url)
+                        return nil
+                    }
+                }
+                pendingZip = nil
+            }
+            .disabled(locked || selected == nil || runner.busy)
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) { pendingZip = nil }
+        } message: {
+            Text(CL("選択中のアプリの現在のデータは、復元前に自動で退避されます。",
+                    "The selected app's current data is kept automatically before restoring.",
+                    "恢复前会自动保留所选应用的当前数据。",
+                    "Los datos actuales de la app elegida se conservan antes de restaurar."))
+        }
+        .confirmationDialog(
+            CL("このバックアップを削除しますか？", "Delete This Backup?",
+               "要删除此备份吗？", "¿Eliminar esta copia?"),
+            isPresented: Binding(get: { confirmDelete != nil },
+                                 set: { if !$0 { confirmDelete = nil } }),
+            titleVisibility: .visible) {
+            Button(CL("削除", "Delete", "删除", "Eliminar"),
+                   role: .destructive) {
+                if let url = confirmDelete, !locked {
+                    try? FileManager.default.removeItem(
+                        at: url.deletingLastPathComponent())
+                    reload()
+                }
+                confirmDelete = nil
+            }
+            .disabled(locked || runner.busy)
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) { confirmDelete = nil }
+        } message: {
+            Text(CL("削除したバックアップは元に戻せません。",
+                    "A deleted backup cannot be recovered.",
+                    "删除的备份无法恢复。",
+                    "Una copia eliminada no se puede recuperar."))
+        }
+        .confirmationDialog(
+            CL("復元しますか？", "Restore?", "要恢复吗？", "¿Restaurar?"),
+            isPresented: Binding(get: { confirmRestore != nil },
+                                 set: { if !$0 { confirmRestore = nil } }),
+            titleVisibility: .visible) {
+            Button(CL("復元", "Restore", "恢复", "Restaurar"),
+                   role: .destructive) {
+                if let url = confirmRestore, let app = selected, !locked {
+                    runner.run(store: store, feature: .appData,
+                               success: CL("復元しました。対象のアプリを開き直してください。",
+                                           "Restored. Reopen the target app.",
+                                           "已恢复。请重新打开目标应用。",
+                                           "Restaurado. Vuelve a abrir la app.")) { store in
+                        try Self.restore(store: store, app: app, backup: url)
+                        return nil
+                    }
+                }
+                confirmRestore = nil
+            }
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) { confirmRestore = nil }
+        } message: {
+            Text(CL("現在のデータは復元前に自動で退避されます。",
+                    "Current data is kept automatically before restoring.",
+                    "恢复前会自动保留当前数据。",
+                    "Los datos actuales se conservan antes de restaurar."))
+        }
+    }
+
+    private func reload() {
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: nil)) ?? []
+        backups = children.flatMap { appDir in
+            ((try? FileManager.default.contentsOfDirectory(
+                at: appDir, includingPropertiesForKeys: nil)) ?? [])
+                .map { $0.appendingPathComponent("manifest.json") }
+                .filter { FileManager.default.fileExists(atPath: $0.path) }
+        }.sorted { $0.path > $1.path }
+    }
+
+    private static func container(_ app: AppEntry) throws -> String {
+        guard let container = GXCustomizationAccess.launchContainer(
+            for: app.identifier) else {
+            throw MoreFiles.error("アプリのデータ領域が見つかりませんでした。",
+                                  "The app's data container was not found.",
+                                  "未找到应用的数据容器。",
+                                  "No se encontró el contenedor de datos de la app.")
+        }
+        return container
+    }
+
+    private static func backup(store: Store, app: AppEntry) throws -> String {
+        let container = try container(app)
+        let stamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+        let destination = Store.supportDirectory
+            .appendingPathComponent("AppDataBackups", isDirectory: true)
+            .appendingPathComponent(app.identifier, isDirectory: true)
+            .appendingPathComponent(stamp, isDirectory: true)
+        var total = 0
+        for sub in ["Documents", "Library"] {
+            let source = container + "/" + sub
+            total += try store.withAccessPath(container) {
+                try MoreTree.copy(from: source,
+                                  to: destination.appendingPathComponent(sub).path)
+            }
+        }
+        let manifest: [String: String] = [
+            "identifier": app.identifier, "name": app.name,
+            "date": stamp, "files": String(total),
+        ]
+        try JSONSerialization.data(withJSONObject: manifest)
+            .write(to: destination.appendingPathComponent("manifest.json"),
+                   options: .atomic)
+        return CL("\(app.name)のデータを\(total)件保存しました。",
+                  "Saved \(total) files from \(app.name).",
+                  "已保存 \(app.name) 的 \(total) 个文件。",
+                  "Se guardaron \(total) archivos de \(app.name).")
+    }
+
+    private static func safetyCopy(store: Store, app: AppEntry,
+                                   container: String) throws {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+        let destination = Store.supportDirectory
+            .appendingPathComponent("AppDataBackups", isDirectory: true)
+            .appendingPathComponent(app.identifier, isDirectory: true)
+            .appendingPathComponent("safety-" + stamp, isDirectory: true)
+        var total = 0
+        for sub in ["Documents", "Library"] {
+            total += try store.withAccessPath(container) {
+                try MoreTree.copy(from: container + "/" + sub,
+                                  to: destination.appendingPathComponent(sub).path)
+            }
+        }
+        try JSONSerialization.data(withJSONObject: [
+            "identifier": app.identifier, "name": app.name,
+            "date": stamp, "files": String(total), "safety": "true",
+        ]).write(to: destination.appendingPathComponent("manifest.json"),
+                 options: .atomic)
+    }
+
+    private static func restore(store: Store, app: AppEntry,
+                                backup manifest: URL) throws {
+        let container = try container(app)
+        try safetyCopy(store: store, app: app, container: container)
+        let base = manifest.deletingLastPathComponent()
+        for sub in ["Documents", "Library"] {
+            let source = base.appendingPathComponent(sub).path
+            guard FileManager.default.fileExists(atPath: source) else { continue }
+            try store.withAccessPath(container) {
+                let destination = container + "/" + sub
+                if FileManager.default.fileExists(atPath: destination) {
+                    try FileManager.default.removeItem(atPath: destination)
+                }
+                _ = try MoreTree.copy(from: source, to: destination)
+            }
+        }
+    }
+
+    private static func restoreZip(store: Store, app: AppEntry,
+                                   zip: URL) throws {
+        let entries = try MoreZip.read(url: zip)
+        let container = try container(app)
+        try safetyCopy(store: store, app: app, container: container)
+        var files: [(String, Data?)] = []
+        for entry in entries {
+            let parts = entry.name.split(separator: "/").map(String.init)
+            guard let index = parts.firstIndex(where: {
+                $0 == "Documents" || $0 == "Library"
+            }) else { continue }
+            let relative = parts[index...].joined(separator: "/")
+            guard !relative.contains("..") else { continue }
+            files.append((container + "/" + relative, entry.data))
+        }
+        guard !files.isEmpty else {
+            throw MoreFiles.error("ZIPの中にDocumentsやLibraryが見つかりませんでした。",
+                                  "No Documents or Library folder was found in the ZIP.",
+                                  "ZIP 中未找到 Documents 或 Library 文件夹。",
+                                  "No se encontró Documents ni Library en el ZIP.")
+        }
+        try MoreFiles.writeMany(store: store, feature: "appDataZip",
+                                files: files)
+    }
+
+    private static func zip(_ manifest: URL) -> URL? {
+        let base = manifest.deletingLastPathComponent()
+        var entries: [MoreZip.Entry] = []
+        for sub in ["Documents", "Library"] {
+            entries += MoreZip.entries(
+                root: base.appendingPathComponent(sub).path, prefix: sub)
+        }
+        if let data = try? Data(contentsOf: manifest) {
+            entries.append(MoreZip.Entry(name: "manifest.json", data: data))
+        }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(base.lastPathComponent + ".zip")
+        try? MoreZip.write(entries: entries, to: url)
+        return url
+    }
+}
+
+// MARK: - 2. Evacuation before signing expires
+
+struct MoreEvacuationView: View {
+    @EnvironmentObject var store: Store
+    @StateObject private var runner = MoreRunner()
+    @State private var selected: AppEntry?
+    @State private var snapshots: [URL] = []
+    @State private var confirmRestore: URL?
+    @State private var confirmDelete: URL?
+
+    private var root: URL {
+        Store.supportDirectory.appendingPathComponent(
+            "Evacuations", isDirectory: true)
+    }
+    private var locked: Bool { !store.dangerousEditingEnabled }
+
+    var body: some View {
+        List {
+            if locked { Section { CandidateLockBanner() } }
+            MoreAppPicker(selected: $selected)
+            Section {
+                Button {
+                    guard let app = selected else { return }
+                    runner.run(store: store, feature: .evacuation,
+                               success: CL("退避しました。",
+                                           "Evacuated.",
+                                           "已暂存。",
+                                           "Resguardado.")) { store in
+                        try Self.evacuate(store: store, app: app)
+                    }
+                } label: {
+                    Label(CL("このアプリのデータを退避", "Evacuate This App's Data",
+                             "暂存此应用的数据", "Resguardar los datos de esta app"),
+                          systemImage: "lifepreserver.fill")
+                }
+                .disabled(locked || selected == nil || runner.busy)
+            } header: {
+                Text(CL("退避", "Evacuate", "暂存", "Resguardar"))
+            } footer: {
+                Text(CL("APFSの仕組みで容量をほぼ使わずに退避します。ただし、このアプリ自体を削除すると退避したデータも消えます。証明書が切れる前に、ZIPでも保存しておくことをおすすめします。",
+                        "Uses APFS cloning so it takes almost no extra space. Deleting this app also deletes the evacuated data, so also save a ZIP before signing expires.",
+                        "利用 APFS 克隆，几乎不占额外空间。但删除本应用也会删除暂存数据，建议在签名到期前另存 ZIP。",
+                        "Usa clonación APFS y casi no ocupa espacio. Si borras esta app también se borra lo resguardado; guarda también un ZIP."))
+            }
+            Section {
+                if snapshots.isEmpty {
+                    Text(CL("退避済みのデータはありません。",
+                            "Nothing evacuated yet.",
+                            "尚无暂存数据。",
+                            "Aún no hay nada resguardado."))
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(snapshots, id: \.path) { url in
+                    HStack(spacing: DS.rowSpacing) {
+                        VStack(alignment: .leading, spacing: DS.textSpacing) {
+                            Text(url.deletingLastPathComponent().lastPathComponent)
+                                .lineLimit(1)
+                            Text(url.lastPathComponent)
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Menu {
+                            Button { confirmRestore = url } label: {
+                                Label(CL("選択中のアプリへ戻す", "Restore to Selected App",
+                                         "恢复到所选应用", "Restaurar en la app elegida"),
+                                      systemImage: "arrow.uturn.backward")
+                            }
+                            .disabled(locked || selected == nil || runner.busy)
+                            Button(role: .destructive) {
+                                confirmDelete = url
+                            } label: {
+                                Label(CL("削除", "Delete", "删除", "Eliminar"),
+                                      systemImage: "trash")
+                            }
+                            .disabled(locked || runner.busy)
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .font(.system(size: 21))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: DS.tapTarget, height: DS.tapTarget)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                if runner.busy {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("処理中…", "Working…", "处理中…", "Procesando…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let message = runner.message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } header: {
+                Text(CL("退避済み", "Evacuated", "已暂存", "Resguardado"))
+            } footer: {
+                MoreNotice()
+            }
+        }
+        .listStyle(.insetGrouped)
+        .onAppear(perform: reload)
+        .onChange(of: runner.busy) { if !$0 { reload() } }
+        .confirmationDialog(
+            CL("戻しますか？", "Restore?", "要恢复吗？", "¿Restaurar?"),
+            isPresented: Binding(get: { confirmRestore != nil },
+                                 set: { if !$0 { confirmRestore = nil } }),
+            titleVisibility: .visible) {
+            Button(CL("戻す", "Restore", "恢复", "Restaurar"),
+                   role: .destructive) {
+                if let url = confirmRestore, let app = selected, !locked {
+                    runner.run(store: store, feature: .evacuation,
+                               success: CL("戻しました。対象のアプリを開き直してください。",
+                                           "Restored. Reopen the target app.",
+                                           "已恢复。请重新打开目标应用。",
+                                           "Restaurado. Vuelve a abrir la app.")) { store in
+                        try Self.restore(store: store, app: app, snapshot: url)
+                        return nil
+                    }
+                }
+                confirmRestore = nil
+            }
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) { confirmRestore = nil }
+        } message: {
+            Text(CL("現在のデータは戻す前に自動で退避されます。",
+                    "Current data is evacuated automatically first.",
+                    "恢复前会自动暂存当前数据。",
+                    "Los datos actuales se resguardan antes."))
+        }
+        .confirmationDialog(
+            CL("この退避データを削除しますか？", "Delete This Evacuated Data?",
+               "要删除此暂存数据吗？", "¿Eliminar estos datos resguardados?"),
+            isPresented: Binding(get: { confirmDelete != nil },
+                                 set: { if !$0 { confirmDelete = nil } }),
+            titleVisibility: .visible) {
+            Button(CL("削除", "Delete", "删除", "Eliminar"),
+                   role: .destructive) {
+                if let url = confirmDelete, !locked {
+                    try? FileManager.default.removeItem(at: url)
+                    reload()
+                }
+                confirmDelete = nil
+            }
+            .disabled(locked || runner.busy)
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) { confirmDelete = nil }
+        } message: {
+            Text(CL("削除した退避データは元に戻せません。",
+                    "Deleted evacuated data cannot be recovered.",
+                    "删除的暂存数据无法恢复。",
+                    "Los datos resguardados eliminados no se pueden recuperar."))
+        }
+    }
+
+    private func reload() {
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: nil)) ?? []
+        snapshots = children.flatMap { appDir in
+            (try? FileManager.default.contentsOfDirectory(
+                at: appDir, includingPropertiesForKeys: nil)) ?? []
+        }.sorted { $0.path > $1.path }
+    }
+
+    private static func container(_ app: AppEntry) throws -> String {
+        guard let container = GXCustomizationAccess.launchContainer(
+            for: app.identifier) else {
+            throw MoreFiles.error("アプリのデータ領域が見つかりませんでした。",
+                                  "The app's data container was not found.",
+                                  "未找到应用的数据容器。",
+                                  "No se encontró el contenedor de datos de la app.")
+        }
+        return container
+    }
+
+    private static func evacuate(store: Store, app: AppEntry) throws -> String {
+        let container = try container(app)
+        let stamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+        let destination = Store.supportDirectory
+            .appendingPathComponent("Evacuations", isDirectory: true)
+            .appendingPathComponent(app.identifier, isDirectory: true)
+            .appendingPathComponent(stamp, isDirectory: true)
+        var total = 0
+        for sub in ["Documents", "Library"] {
+            total += try store.withAccessPath(container) {
+                try MoreTree.copy(
+                    from: container + "/" + sub,
+                    to: destination.appendingPathComponent(sub).path,
+                    clone: true)
+            }
+        }
+        return CL("\(app.name)のデータを\(total)件退避しました。",
+                  "Evacuated \(total) files from \(app.name).",
+                  "已暂存 \(app.name) 的 \(total) 个文件。",
+                  "Se resguardaron \(total) archivos de \(app.name).")
+    }
+
+    private static func restore(store: Store, app: AppEntry,
+                                snapshot: URL) throws {
+        _ = try evacuate(store: store, app: app)
+        let container = try container(app)
+        for sub in ["Documents", "Library"] {
+            let source = snapshot.appendingPathComponent(sub).path
+            guard FileManager.default.fileExists(atPath: source) else { continue }
+            try store.withAccessPath(container) {
+                let destination = container + "/" + sub
+                if FileManager.default.fileExists(atPath: destination) {
+                    try FileManager.default.removeItem(atPath: destination)
+                }
+                _ = try MoreTree.copy(from: source, to: destination,
+                                      clone: true)
+            }
+        }
+    }
+}
+
+// MARK: - 3. Splash ad cache blocking
+
+struct MoreSplashAdsView: View {
+    @EnvironmentObject var store: Store
+    @StateObject private var runner = MoreRunner()
+    @State private var selected: AppEntry?
+    @State private var found: [String] = []
+    @State private var confirmBlock = false
+
+    private var locked: Bool { !store.dangerousEditingEnabled }
+    private static let keywords = [
+        "splash", "adcache", "ads_cache", "gdt", "pangle",
+        "bytedance", "applovin", "admob", "unityads", "vungle",
+        "inmobi", "mopub", "splashad", "launchad",
+    ]
+
+    var body: some View {
+        List {
+            if locked { Section { CandidateLockBanner() } }
+            MoreAppPicker(selected: $selected)
+            Section {
+                Button {
+                    guard let app = selected else { return }
+                    runner.run(store: store, feature: .splashAds,
+                               success: CL("探しました。",
+                                           "Search finished.",
+                                           "查找完成。",
+                                           "Búsqueda terminada.")) { store in
+                        let result = try Self.find(store: store, app: app)
+                        await MainActor.run { found = result }
+                        return CL("広告キャッシュの候補が\(result.count)件見つかりました。",
+                                  "Found \(result.count) ad cache candidates.",
+                                  "找到 \(result.count) 个广告缓存候选。",
+                                  "Se encontraron \(result.count) candidatos.")
+                    }
+                } label: {
+                    Label(CL("広告キャッシュを探す", "Find Ad Caches",
+                             "查找广告缓存", "Buscar cachés de anuncios"),
+                          systemImage: "magnifyingglass")
+                }
+                .disabled(selected == nil || runner.busy)
+                ForEach(found, id: \.self) { path in
+                    Text(path).font(.system(.caption, design: .monospaced))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button(role: .destructive) { confirmBlock = true } label: {
+                    Label(CL("見つかった候補を封鎖", "Block the Found Candidates",
+                             "封锁找到的候选", "Bloquear los candidatos"),
+                          systemImage: "rectangle.slash")
+                }
+                .disabled(locked || found.isEmpty || runner.busy)
+            } header: {
+                Text(CL("封鎖", "Block", "封锁", "Bloquear"))
+            } footer: {
+                Text(CL("封鎖する前に中身を自動でバックアップし、フォルダを書き込み不可にします。対象は主に一部のアプリのため、効かない場合があります。",
+                        "Contents are backed up automatically first, then the folders are made read-only. This mainly affects some apps and may not work.",
+                        "封锁前会自动备份内容，再将文件夹设为只读。主要对部分应用有效，可能无效。",
+                        "Primero se copia el contenido y luego las carpetas quedan de solo lectura. Solo afecta a algunas apps."))
+            }
+            MoreRestoreSection(runner: runner, feature: .splashAds,
+                               disabled: locked)
+        }
+        .listStyle(.insetGrouped)
+        .onChange(of: selected?.identifier) { _ in
+            // Candidates belong to the app they were found in;
+            // never block another app's folders by mistake.
+            found = []
+            confirmBlock = false
+        }
+        .confirmationDialog(
+            CL("封鎖しますか？", "Block?", "要封锁吗？", "¿Bloquear?"),
+            isPresented: $confirmBlock, titleVisibility: .visible) {
+            Button(CL("封鎖", "Block", "封锁", "Bloquear"),
+                   role: .destructive) {
+                guard let app = selected else { return }
+                let paths = found
+                runner.run(store: store, feature: .splashAds,
+                           success: CL("封鎖しました。対象のアプリを開き直してください。",
+                                       "Blocked. Reopen the target app.",
+                                       "已封锁。请重新打开目标应用。",
+                                       "Bloqueado. Vuelve a abrir la app.")) { store in
+                    try Self.block(store: store, app: app, paths: paths)
+                    return nil
+                }
+            }
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) {}
+        } message: {
+            Text(CL("中身は自動でバックアップされます。下の「変更前の状態に戻す」で戻せます。",
+                    "Contents are backed up automatically and can be restored below.",
+                    "内容会自动备份，可在下方恢复。",
+                    "El contenido se copia y se puede restaurar abajo."))
+        }
+    }
+
+    private static func find(store: Store, app: AppEntry) throws -> [String] {
+        guard let container = GXCustomizationAccess.launchContainer(
+            for: app.identifier) else {
+            throw MoreFiles.error("アプリのデータ領域が見つかりませんでした。",
+                                  "The app's data container was not found.",
+                                  "未找到应用的数据容器。",
+                                  "No se encontró el contenedor de datos de la app.")
+        }
+        var result: [String] = []
+        for sub in ["Library/Caches", "Documents", "Library"] {
+            let root = container + "/" + sub
+            let dirs = (try? MoreFiles.directories(
+                store: store, root: root, maxDepth: 3)) ?? []
+            for dir in dirs {
+                let name = (dir as NSString).lastPathComponent.lowercased()
+                if keywords.contains(where: { name.contains($0) }) {
+                    result.append(dir)
+                }
+            }
+        }
+        return Array(Set(result)).sorted()
+    }
+
+    private static func block(store: Store, app: AppEntry,
+                              paths: [String]) throws {
+        guard let container = GXCustomizationAccess.launchContainer(
+            for: app.identifier) else { return }
+        // Back up every file inside first.
+        var files: [String] = []
+        for path in paths {
+            files += ((try? MoreFiles.scan(store: store, root: path)) ?? [])
+                .map(\.path)
+        }
+        _ = try MoreFiles.backup(store: store, feature: "splashAds",
+                                 paths: files)
+        try store.withAccessPath(container) {
+            for path in paths {
+                let names = (try? FileManager.default
+                    .contentsOfDirectory(atPath: path)) ?? []
+                for name in names {
+                    try? FileManager.default.removeItem(atPath: path + "/" + name)
+                }
+                try? FileManager.default.setAttributes(
+                    [.posixPermissions: 0o555], ofItemAtPath: path)
+            }
+        }
+    }
+}
+
+// MARK: - 4. Liquid Glass fine-tuning
+
+struct MoreLiquidGlassView: View {
+    @EnvironmentObject var store: Store
+    @StateObject private var runner = MoreRunner()
+    @State private var states: [String: Bool] = [:]
+
+    private var locked: Bool { !store.dangerousEditingEnabled }
+    private static let path =
+        "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist"
+
+    private struct Item: Identifiable {
+        let key: String
+        let title: String
+        let detail: String
+        var id: String { key }
+    }
+
+    private var items: [Item] {
+        [
+            Item(key: "SBDisableSpecularEverywhere",
+                 title: CL("縁の反射を消す", "Remove Rim Highlights",
+                           "去除边缘反光", "Quitar reflejos del borde"),
+                 detail: CL("Dockやフォルダなどの明るい縁を弱めます。効かないという報告もあります。",
+                            "Weakens bright rims on the Dock, folders and more. Some reports say it has no effect.",
+                            "减弱程序坞、文件夹等的明亮边缘。也有报告称无效。",
+                            "Debilita los bordes brillantes. Hay informes de que no surte efecto.")),
+            Item(key: "com.apple.SwiftUI.DisableSolarium",
+                 title: CL("Liquid Glassを全体で無効化", "Disable Liquid Glass Everywhere",
+                           "全局禁用 Liquid Glass", "Desactivar Liquid Glass en todo"),
+                 detail: CL("対応する画面でガラスの見た目を止めます。表示が崩れる場合があります。",
+                            "Stops the glass look where supported. Layout may break in places.",
+                            "在受支持的画面停止玻璃外观。部分布局可能异常。",
+                            "Detiene el aspecto de cristal donde se admite. Puede romper diseños.")),
+            Item(key: "com.apple.SwiftUI.IgnoreSolariumLinkedOnCheck",
+                 title: CL("古いアプリにもLiquid Glassを適用", "Apply Liquid Glass to Older Apps",
+                           "让旧应用也使用 Liquid Glass", "Aplicar Liquid Glass a apps antiguas"),
+                 detail: CL("古い作りのアプリでもガラスの見た目を使わせます。",
+                            "Makes older apps use the glass look too.",
+                            "让旧版应用也使用玻璃外观。",
+                            "Hace que las apps antiguas usen el cristal.")),
+            Item(key: "MetalForceHudEnabled",
+                 title: CL("Metalの性能表示", "Metal Performance Overlay",
+                           "Metal 性能显示", "Superposición de rendimiento Metal"),
+                 detail: CL("対応するアプリでフレームレートなどを表示します。通常のアプリでは表示されない場合があります。",
+                            "Shows frame rate and more in supported apps. Regular apps may not show it.",
+                            "在受支持的应用中显示帧率等。普通应用可能不显示。",
+                            "Muestra fotogramas en apps compatibles. Las normales pueden no mostrarlo.")),
+        ]
+    }
+
+    var body: some View {
+        List {
+            if locked { Section { CandidateLockBanner() } }
+            Section {
+                ForEach(items) { item in
+                    HStack(spacing: DS.rowSpacing) {
+                        RowIcon(symbol: "drop.fill", color: .blue)
+                        VStack(alignment: .leading, spacing: DS.textSpacing) {
+                            Text(item.title)
+                            Text(item.key)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(.secondary).lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        InfoButton(title: item.title, message: item.detail,
+                                   caution: true)
+                        Toggle("", isOn: Binding(
+                            get: { states[item.key] ?? false },
+                            set: { set(item, on: $0) }))
+                            .labelsHidden()
+                            .disabled(locked || runner.busy)
+                    }
+                }
+            } header: {
+                Text(CL("見た目の調整", "Appearance Tuning", "外观调整", "Ajuste de apariencia"))
+            } footer: {
+                Text(CL("反映にはリスプリングが必要です。効かない場合は下の「変更前の状態に戻す」で戻してください。",
+                        "A respring is needed. If nothing changes, restore below.",
+                        "需要注销才能生效。若无变化，请在下方恢复。",
+                        "Hace falta un respring. Si no cambia nada, restaura abajo."))
+            }
+            MoreRestoreSection(runner: runner, feature: .liquidGlassTuning,
+                               disabled: locked)
+        }
+        .listStyle(.insetGrouped)
+        .onAppear(perform: load)
+        .onChange(of: runner.busy) { if !$0 { load() } }
+    }
+
+    private func load() {
+        let store = self.store
+        let keys = items.map(\.key)
+        Task.detached(priority: .userInitiated) {
+            let dict = (try? MoreFiles.readPlist(
+                store: store, path: Self.path)) ?? [:]
+            var result: [String: Bool] = [:]
+            for key in keys {
+                result[key] = (dict[key] as? NSNumber)?.boolValue ?? false
+            }
+            await MainActor.run { states = result }
+        }
+    }
+
+    private func set(_ item: Item, on: Bool) {
+        states[item.key] = on
+        runner.run(store: store, feature: .liquidGlassTuning,
+                   success: CL("変更しました。リスプリングすると反映される場合があります。",
+                               "Changed. A respring may apply it.",
+                               "已更改。注销后可能生效。",
+                               "Cambiado. Un respring puede aplicarlo.")) { store in
+            try MoreFiles.editPlist(store: store,
+                                    feature: "liquidGlassTuning",
+                                    path: Self.path) { dict in
+                if on {
+                    dict[item.key] = NSNumber(value: true)
+                } else {
+                    dict.removeValue(forKey: item.key)
+                }
+                return true
+            }
+            return nil
+        }
+    }
+}
+
+// MARK: - 5. File editor (plist / SQLite / Hex / ZIP)
+
+struct MoreFileEditorView: View {
+    private let roots: [(String, String, String, IconColor)] = [
+        ("Library", "/private/var/mobile/Library", "books.vertical.fill", .blue),
+        ("Media", "/private/var/mobile/Media", "photo.stack.fill", .pink),
+        ("Containers", "/private/var/mobile/Containers", "shippingbox.fill", .orange),
+    ]
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(roots, id: \.1) { root in
+                    NavigationLink {
+                        MoreEditorDirectoryView(path: root.1, title: root.0)
+                    } label: {
+                        RowLabel(title: root.0, detail: root.1,
+                                 symbol: root.2, color: root.3)
+                    }
+                }
+            } footer: {
+                Text(CL("plist、SQLite、テキスト、Hexを編集できます。ZIPの圧縮と展開もできます。変更する前に自動でバックアップを作成します。",
+                        "Edit plist, SQLite, text and Hex files, and compress or extract ZIP files. A backup is created automatically before each change.",
+                        "可编辑 plist、SQLite、文本与 Hex，也可压缩与解压 ZIP。每次更改前都会自动备份。",
+                        "Edita plist, SQLite, texto y Hex, y comprime o extrae ZIP. Se crea una copia antes de cada cambio."))
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+}
+
+struct MoreEditorDirectoryView: View {
+    @EnvironmentObject var store: Store
+    let path: String
+    let title: String
+    @State private var entries: [FileEntry] = []
+    @State private var loading = true
+    @State private var query = ""
+    @State private var message: String?
+
+    private var shown: [FileEntry] {
+        query.isEmpty ? entries : entries.filter {
+            $0.name.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                if loading {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("読み込み中…", "Loading…", "加载中…", "Cargando…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(shown) { entry in
+                    if entry.isDirectory {
+                        NavigationLink {
+                            MoreEditorDirectoryView(path: entry.path,
+                                                    title: entry.name)
+                        } label: {
+                            RowLabel(title: entry.name,
+                                     detail: CL("フォルダ", "Folder", "文件夹", "Carpeta"),
+                                     symbol: "folder.fill", color: .blue)
+                        }
+                    } else {
+                        NavigationLink {
+                            MoreEditorFileView(entry: entry)
+                        } label: {
+                            RowLabel(
+                                title: entry.name,
+                                detail: ByteCountFormatter.string(
+                                    fromByteCount: entry.size, countStyle: .file),
+                                symbol: "doc.fill", color: .gray)
+                        }
+                    }
+                }
+                if !loading && shown.isEmpty {
+                    ContentUnavailableView(
+                        CL("空のフォルダです", "Empty Folder", "空文件夹", "Carpeta vacía"),
+                        systemImage: "folder")
+                        .listRowBackground(Color.clear)
+                }
+            } header: {
+                Text(path).font(.system(.caption, design: .monospaced))
+                    .textCase(nil)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query,
+                    prompt: CL("名前で検索", "Search by name",
+                               "按名称搜索", "Buscar por nombre"))
+        .onAppear(perform: load)
+    }
+
+    private func load() {
+        guard loading else { return }
+        let store = self.store
+        let path = self.path
+        Task.detached(priority: .userInitiated) {
+            do {
+                let result = try store.listDirectory(path)
+                await MainActor.run { entries = result; loading = false }
+            } catch {
+                await MainActor.run {
+                    message = error.localizedDescription
+                    loading = false
+                }
+            }
+        }
+    }
+}
+
+struct MoreEditorFileView: View {
+    @EnvironmentObject var store: Store
+    let entry: FileEntry
+    @StateObject private var runner = MoreRunner()
+    @State private var data: Data?
+    @State private var text = ""
+    @State private var plistRows: [(key: String, value: String, kind: String,
+                                    kindValue: Store.ValueKind, isReal: Bool)] = []
+    @State private var sqliteRows: [String] = []
+    @State private var queryText = "SELECT name FROM sqlite_master WHERE type='table'"
+    @State private var hexOffset = ""
+    @State private var hexByte = ""
+    @State private var shareURL: URL?
+    @State private var editKey: String?
+    @State private var editValue = ""
+    @State private var editKind: Store.ValueKind?
+    @State private var editIsReal = false
+    @State private var plistError: String?
+    @State private var confirmWriteQuery = false
+    @State private var loadFailed = false
+    @State private var loadFinished = false
+    @State private var textTruncated = false
+    @State private var textNotUTF8 = false
+    @State private var plistLoadFailed = false
+
+    private var locked: Bool { !store.dangerousEditingEnabled }
+    private var lowerName: String { entry.name.lowercased() }
+    private var isPlist: Bool { lowerName.hasSuffix(".plist") }
+    private var isSQLite: Bool {
+        lowerName.hasSuffix(".db") || lowerName.hasSuffix(".sqlite")
+            || lowerName.hasSuffix(".sqlite3")
+    }
+    private var isZip: Bool { lowerName.hasSuffix(".zip") }
+
+    var body: some View {
+        List {
+            if locked { Section { CandidateLockBanner() } }
+            Section {
+                LabeledContent(CL("パス", "Path", "路径", "Ruta")) {
+                    Text(entry.path)
+                        .font(.system(.caption, design: .monospaced))
+                        .multilineTextAlignment(.trailing)
+                }
+                LabeledContent(CL("サイズ", "Size", "大小", "Tamaño"),
+                               value: ByteCountFormatter.string(
+                                fromByteCount: entry.size, countStyle: .file))
+                Button {
+                    runner.run(store: store, feature: .fileEditor,
+                               success: CL("圧縮しました。",
+                                           "Compressed.",
+                                           "已压缩。",
+                                           "Comprimido.")) { store in
+                        guard let data = try MoreFiles.read(
+                            store: store, path: entry.path) else {
+                            throw MoreFiles.error("ファイルが読み取れませんでした。",
+                                                  "The file could not be read.",
+                                                  "无法读取文件。",
+                                                  "No se pudo leer el archivo.")
+                        }
+                        let url = Store.supportDirectory
+                            .appendingPathComponent("Exports", isDirectory: true)
+                            .appendingPathComponent(entry.name + ".zip")
+                        try FileManager.default.createDirectory(
+                            at: url.deletingLastPathComponent(),
+                            withIntermediateDirectories: true)
+                        try MoreZip.write(
+                            entries: [MoreZip.Entry(name: entry.name, data: data)],
+                            to: url)
+                        await MainActor.run { shareURL = url }
+                        return CL("ZIPを作成しました。下から共有できます。",
+                                  "ZIP created. Share it below.",
+                                  "已创建 ZIP，可在下方分享。",
+                                  "ZIP creado. Compártelo abajo.")
+                    }
+                } label: {
+                    Label(CL("ZIPに圧縮", "Compress to ZIP", "压缩为 ZIP", "Comprimir en ZIP"),
+                          systemImage: "archivebox.fill")
+                }
+                .disabled(runner.busy)
+                if isZip {
+                    Button {
+                        runner.run(store: store, feature: .fileEditor,
+                                   success: CL("展開しました。",
+                                               "Extracted.",
+                                               "已解压。",
+                                               "Extraído.")) { store in
+                            guard let data = try MoreFiles.read(
+                                store: store, path: entry.path) else {
+                                throw MoreFiles.error("ファイルが読み取れませんでした。",
+                                                      "The file could not be read.",
+                                                      "无法读取文件。",
+                                                      "No se pudo leer el archivo.")
+                            }
+                            let temporary = FileManager.default.temporaryDirectory
+                                .appendingPathComponent(UUID().uuidString + ".zip")
+                            try data.write(to: temporary)
+                            defer { try? FileManager.default.removeItem(at: temporary) }
+                            let entries = try MoreZip.read(url: temporary)
+                            let destination = Store.supportDirectory
+                                .appendingPathComponent("Exports", isDirectory: true)
+                                .appendingPathComponent(
+                                    entry.name + "-extracted", isDirectory: true)
+                            for item in entries {
+                                guard !item.name.contains("..") else { continue }
+                                let url = destination.appendingPathComponent(item.name)
+                                try FileManager.default.createDirectory(
+                                    at: url.deletingLastPathComponent(),
+                                    withIntermediateDirectories: true)
+                                try item.data.write(to: url, options: .atomic)
+                            }
+                            return CL("\(entries.count)件を展開しました。",
+                                      "Extracted \(entries.count) files.",
+                                      "已解压 \(entries.count) 个文件。",
+                                      "Se extrajeron \(entries.count) archivos.")
+                        }
+                    } label: {
+                        Label(CL("ZIPを展開", "Extract ZIP", "解压 ZIP", "Extraer ZIP"),
+                              systemImage: "shippingbox.fill")
+                    }
+                    .disabled(runner.busy)
+                }
+                if let shareURL {
+                    ShareLink(item: shareURL) {
+                        Label(CL("ZIPを共有", "Share ZIP", "分享 ZIP", "Compartir ZIP"),
+                              systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
+
+            if isPlist {
+                Section {
+                    if plistLoadFailed {
+                        Label(CL("このplistは読み取れなかったため、編集できません。",
+                                 "This plist could not be read, so it cannot be edited.",
+                                 "无法读取此 plist，因此不能编辑。",
+                                 "Este plist no se pudo leer, así que no se puede editar."),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    ForEach(plistRows, id: \.key) { row in
+                        Button {
+                            editKey = row.key
+                            editValue = row.value
+                            editKind = row.kindValue
+                            editIsReal = row.isReal
+                        } label: {
+                            HStack(spacing: DS.rowSpacing) {
+                                VStack(alignment: .leading, spacing: DS.textSpacing) {
+                                    Text(row.key).foregroundStyle(.primary)
+                                        .lineLimit(1).truncationMode(.middle)
+                                    Text(row.value).font(.footnote)
+                                        .foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                Text(row.kind).font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(locked || plistLoadFailed
+                                  || row.kindValue == .other)
+                    }
+                    if plistRows.isEmpty && !plistLoadFailed {
+                        Text(CL("項目がありません。", "No items.", "没有项目。", "Sin elementos."))
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("plist")
+                } footer: {
+                    Text(CL("文字列、数値、ブール値を編集できます。辞書や配列はそのまま保持します。",
+                            "Edit strings, numbers and booleans. Dictionaries and arrays are kept as they are.",
+                            "可编辑字符串、数值与布尔值。字典与数组保持原样。",
+                            "Edita cadenas, números y booleanos. Diccionarios y listas se conservan."))
+                }
+            } else if isSQLite {
+                Section {
+                    TextField("SQL", text: $queryText, axis: .vertical)
+                        .font(.system(.caption, design: .monospaced))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button {
+                        if isReadOnlyQuery { runQuery() }
+                        else { confirmWriteQuery = true }
+                    } label: {
+                        Label(CL("実行", "Run", "执行", "Ejecutar"),
+                              systemImage: "play.fill")
+                    }
+                    .disabled(runner.busy || (locked && !isReadOnlyQuery))
+                    ForEach(sqliteRows, id: \.self) { row in
+                        Text(row).font(.system(.caption, design: .monospaced))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                } header: {
+                    Text("SQLite")
+                } footer: {
+                    Text(CL("読み取りはそのまま実行できます。書き換えるSQLは、変更前のバックアップを作成してから実行します。",
+                            "Read queries run directly. Writing SQL first creates a pre-change backup.",
+                            "读取查询可直接执行。写入 SQL 会先创建更改前备份。",
+                            "Las consultas de lectura se ejecutan directamente. Escribir crea antes una copia."))
+                }
+            } else {
+                Section {
+                    if loadFinished && loadFailed {
+                        Label(CL("ファイルが読み取れなかったため、保存できません。",
+                                 "The file could not be read, so it cannot be saved.",
+                                 "无法读取文件，因此不能保存。",
+                                 "No se pudo leer el archivo, así que no se puede guardar."),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if textTruncated {
+                        Label(CL("ファイルが大きいため先頭だけを表示しています。切り捨てを防ぐため、保存は無効です。",
+                                 "Only the beginning is shown because the file is large. Saving is disabled to prevent truncation.",
+                                 "文件较大，仅显示开头。为防止截断，已禁用保存。",
+                                 "Solo se muestra el principio porque el archivo es grande. Guardar está desactivado para evitar truncarlo."),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if textNotUTF8 {
+                        Label(CL("UTF-8のテキストとして読み取れなかったため、保存できません。",
+                                 "This could not be read as UTF-8 text, so it cannot be saved.",
+                                 "无法以 UTF-8 文本读取，因此不能保存。",
+                                 "No se pudo leer como texto UTF-8, así que no se puede guardar."),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    TextEditor(text: $text)
+                        .font(.system(.caption, design: .monospaced))
+                        .frame(minHeight: 180)
+                        .disabled(!canSaveText)
+                    Button {
+                        saveText()
+                    } label: {
+                        Label(CL("テキストとして保存", "Save as Text",
+                                 "以文本保存", "Guardar como texto"),
+                              systemImage: "square.and.arrow.down.fill")
+                    }
+                    .disabled(locked || runner.busy || !canSaveText)
+                } header: {
+                    Text(CL("テキスト", "Text", "文本", "Texto"))
+                }
+            }
+
+            Section {
+                Text(hexPreview)
+                    .font(.system(.caption, design: .monospaced))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                HStack(spacing: DS.rowSpacing) {
+                    TextField(CL("位置（10進数）", "Offset (decimal)",
+                                 "偏移（十进制）", "Posición (decimal)"),
+                              text: $hexOffset)
+                        .keyboardType(.numberPad)
+                    TextField(CL("値（16進数）", "Value (hex)",
+                                 "值（十六进制）", "Valor (hex)"),
+                              text: $hexByte)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                }
+                Button {
+                    saveHex()
+                } label: {
+                    Label(CL("1バイトを書き換える", "Write One Byte",
+                             "写入一个字节", "Escribir un byte"),
+                          systemImage: "pencil")
+                }
+                .disabled(locked || runner.busy || loadFailed || !loadFinished)
+            } header: {
+                Text("Hex")
+            } footer: {
+                Text(CL("先頭から最大512バイトを表示します。書き換える前に自動でバックアップを作成します。",
+                        "Shows up to the first 512 bytes. A backup is created before writing.",
+                        "显示开头最多 512 字节。写入前会自动备份。",
+                        "Muestra hasta los primeros 512 bytes. Se crea una copia antes de escribir."))
+            }
+
+            MoreRestoreSection(runner: runner, feature: .fileEditor,
+                               disabled: locked)
+                .alert(CL("保存できません", "Cannot Save", "无法保存", "No se puede guardar"),
+                       isPresented: Binding(get: { plistError != nil },
+                                            set: { if !$0 { plistError = nil } })) {
+                    Button("OK") { plistError = nil }
+                } message: {
+                    Text(plistError ?? "")
+                }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(entry.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: load)
+        .alert(CL("値を編集", "Edit Value", "编辑值", "Editar valor"),
+               isPresented: Binding(get: { editKey != nil },
+                                    set: { if !$0 { editKey = nil } })) {
+            TextField(CL("値", "Value", "值", "Valor"), text: $editValue)
+            Button(CL("保存", "Save", "保存", "Guardar")) { savePlist() }
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) { editKey = nil }
+        } message: {
+            Text((editKey ?? "") + "\n" + editHint)
+        }
+        .confirmationDialog(
+            CL("書き込むSQLを実行しますか？", "Run Writing SQL?",
+               "要执行写入 SQL 吗？", "¿Ejecutar SQL de escritura?"),
+            isPresented: $confirmWriteQuery, titleVisibility: .visible) {
+            Button(CL("実行", "Run", "执行", "Ejecutar"),
+                   role: .destructive) { runQuery() }
+                .disabled(locked || runner.busy)
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) {}
+        } message: {
+            Text(CL("このSQLはデータベースを変更します。実行前に自動でバックアップを作成します。\n\(queryText)",
+                    "This SQL changes the database. A backup is created automatically first.\n\(queryText)",
+                    "此 SQL 会更改数据库。执行前会自动创建备份。\n\(queryText)",
+                    "Este SQL cambia la base de datos. Primero se crea una copia automáticamente.\n\(queryText)"))
+        }
+    }
+
+    private var canSaveText: Bool {
+        loadFinished && !loadFailed && !textTruncated && !textNotUTF8
+    }
+
+    private var editHint: String {
+        switch editKind {
+        case .boolean:
+            return CL("ブール値です。true、false、1、0、yes、noのいずれかを入力してください。",
+                      "A boolean. Enter true, false, 1, 0, yes or no.",
+                      "布尔值。请输入 true、false、1、0、yes 或 no。",
+                      "Un booleano. Escribe true, false, 1, 0, yes o no.")
+        case .number where editIsReal:
+            return CL("実数です。例：1.5、-0.25",
+                      "A real number, for example 1.5 or -0.25.",
+                      "实数，例如 1.5 或 -0.25。",
+                      "Un número real, por ejemplo 1.5 o -0.25.")
+        case .number:
+            return CL("整数です。例：42、-3",
+                      "An integer, for example 42 or -3.",
+                      "整数，例如 42 或 -3。",
+                      "Un entero, por ejemplo 42 o -3.")
+        case .string:
+            return CL("文字列です。そのまま保存されます。",
+                      "A string. It is saved exactly as entered.",
+                      "字符串，将按输入原样保存。",
+                      "Una cadena. Se guarda tal como se escribe.")
+        default:
+            return CL("この型はここでは編集できません。",
+                      "This type cannot be edited here.",
+                      "此类型不能在此编辑。",
+                      "Este tipo no se puede editar aquí.")
+        }
+    }
+
+    /// Only plain reads run without the lock and confirmation.
+    /// A PRAGMA that assigns a value (PRAGMA user_version = 5,
+    /// PRAGMA journal_mode(WAL), PRAGMA foreign_keys(ON), …)
+    /// writes, so it is treated like any other writing SQL;
+    /// only the bare form and known inspection PRAGMAs read.
+    private var isReadOnlyQuery: Bool {
+        var sql = queryText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Leading comments and semicolons do not change the verb.
+        while true {
+            if sql.hasPrefix("--"),
+               let newline = sql.firstIndex(of: "\n") {
+                sql = String(sql[sql.index(after: newline)...])
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if sql.hasPrefix("/*"),
+                      let end = sql.range(of: "*/") {
+                sql = String(sql[end.upperBound...])
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if sql.hasPrefix(";") {
+                sql = String(sql.dropFirst())
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            } else { break }
+        }
+        let upper = sql.uppercased()
+        func word(_ verb: String) -> Bool {
+            upper == verb || upper.hasPrefix(verb + " ")
+                || upper.hasPrefix(verb + "\t") || upper.hasPrefix(verb + "\n")
+                || upper.hasPrefix(verb + "(")
+        }
+        if word("SELECT") || word("VALUES") || word("EXPLAIN") {
+            return true
+        }
+        if word("WITH") {
+            // A common table expression can still end in a write.
+            let writes = ["INSERT", "UPDATE", "DELETE", "REPLACE"]
+            let tokens = upper.split { !$0.isLetter && $0 != "_" }
+                .map(String.init)
+            return !tokens.contains { writes.contains($0) }
+                && tokens.contains("SELECT")
+        }
+        guard word("PRAGMA") else { return false }
+        let body = String(upper.dropFirst("PRAGMA".count))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if body.contains("=") { return false }
+        let name = body.prefix { $0.isLetter || $0 == "_" }
+        if body.dropFirst(name.count)
+            .trimmingCharacters(in: .whitespaces).hasPrefix("(") {
+            // PRAGMA name(value) assigns, except for inspections.
+            let inspections: Set<String> = [
+                "TABLE_INFO", "TABLE_XINFO", "INDEX_LIST", "INDEX_INFO",
+                "INDEX_XINFO", "FOREIGN_KEY_LIST", "INTEGRITY_CHECK",
+                "QUICK_CHECK", "FOREIGN_KEY_CHECK",
+            ]
+            return inspections.contains(String(name))
+        }
+        return !name.isEmpty
+    }
+
+    private var hexPreview: String {
+        guard let data else {
+            return CL("読み込み中…", "Loading…", "加载中…", "Cargando…")
+        }
+        let slice = data.prefix(512)
+        var lines: [String] = []
+        var index = 0
+        while index < slice.count {
+            let chunk = slice[index..<min(index + 16, slice.count)]
+            let hex = chunk.map { String(format: "%02X", $0) }
+                .joined(separator: " ")
+            lines.append(String(format: "%08X  %@", index, hex))
+            index += 16
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private func load() {
+        guard !loadFinished else { return }
+        let store = self.store
+        let path = entry.path
+        Task.detached(priority: .userInitiated) {
+            let loaded: Data?
+            do { loaded = try MoreFiles.read(store: store, path: path) }
+            catch { loaded = nil }
+            await MainActor.run { applyLoaded(loaded) }
+        }
+    }
+
+    /// Applies freshly read bytes to every editor. A failed read
+    /// is kept distinct from an empty file so saving can never
+    /// silently replace unread content with nothing.
+    @MainActor
+    private func applyLoaded(_ loaded: Data?) {
+        loadFinished = true
+        guard let loaded else {
+            loadFailed = true
+            data = nil
+            text = ""
+            textTruncated = false
+            textNotUTF8 = false
+            plistRows = []
+            plistLoadFailed = isPlist
+            return
+        }
+        loadFailed = false
+        data = loaded
+        textTruncated = loaded.count > 200_000
+        if let decoded = String(data: loaded.prefix(200_000),
+                                encoding: .utf8) {
+            text = decoded
+            textNotUTF8 = false
+        } else {
+            text = ""
+            textNotUTF8 = true
+        }
+        if isPlist {
+            if let object = try? PropertyListSerialization.propertyList(
+                    from: loaded, options: [], format: nil),
+               let dict = object as? [String: Any] {
+                plistLoadFailed = false
+                plistRows = dict.keys.sorted().map { key in
+                    let value = dict[key]
+                    let kind = Store.valueKind(of: value)
+                    var isReal = false
+                    if let number = value as? NSNumber,
+                       CFGetTypeID(number) != CFBooleanGetTypeID() {
+                        isReal = CFNumberIsFloatType(number as CFNumber)
+                    }
+                    // Show editable values exactly, not the
+                    // shortened description used for display.
+                    let shown: String
+                    switch kind {
+                    case .boolean:
+                        shown = (value as? NSNumber)?.boolValue == true
+                            ? "true" : "false"
+                    case .number:
+                        shown = (value as? NSNumber)?.stringValue ?? ""
+                    case .string:
+                        shown = value as? String ?? ""
+                    case .other:
+                        shown = Store.describe(value)
+                    }
+                    return (key, shown, kind.label, kind, isReal)
+                }
+            } else {
+                plistLoadFailed = true
+                plistRows = []
+            }
+        }
+    }
+
+    /// Re-reads the file after a save so the screen shows what
+    /// is actually on disk. Returns a note when the re-read
+    /// failed even though the save itself succeeded.
+    private func reloadAfterSave(store: Store) async -> String? {
+        let loaded: Data?
+        do { loaded = try MoreFiles.read(store: store, path: entry.path) }
+        catch { loaded = nil }
+        await MainActor.run { applyLoaded(loaded) }
+        return loaded == nil
+            ? CL("保存しましたが、保存後の再読み込みに失敗しました。",
+                 "Saved, but re-reading the file afterwards failed.",
+                 "已保存，但保存后重新读取失败。",
+                 "Se guardó, pero la relectura posterior falló.")
+            : nil
+    }
+
+    private func saveText() {
+        guard canSaveText else { return }
+        let newText = text
+        runner.run(store: store, feature: .fileEditor,
+                   success: CL("保存しました。", "Saved.", "已保存。", "Guardado.")) { store in
+            try MoreFiles.write(store: store, feature: "fileEditor",
+                                path: entry.path, data: Data(newText.utf8))
+            return await reloadAfterSave(store: store)
+        }
+    }
+
+    private func saveHex() {
+        guard let offset = Int(hexOffset.filter { $0.isNumber }),
+              let byte = UInt8(hexByte.trimmingCharacters(
+                in: .whitespaces), radix: 16) else {
+            runner.message = CL("位置と値を正しく入力してください。",
+                                "Enter a valid offset and value.",
+                                "请输入有效的偏移与值。",
+                                "Introduce una posición y un valor válidos.")
+            return
+        }
+        runner.run(store: store, feature: .fileEditor,
+                   success: CL("書き換えました。", "Written.", "已写入。", "Escrito.")) { store in
+            guard var current = try MoreFiles.read(
+                store: store, path: entry.path), offset < current.count else {
+                throw MoreFiles.error("位置がファイルの範囲外です。",
+                                      "The offset is outside the file.",
+                                      "偏移超出文件范围。",
+                                      "La posición está fuera del archivo.")
+            }
+            current[offset] = byte
+            try MoreFiles.write(store: store, feature: "fileEditor",
+                                path: entry.path, data: current)
+            return await reloadAfterSave(store: store)
+        }
+    }
+
+    private func savePlist() {
+        guard let key = editKey, let kind = editKind else { return }
+        let raw = editValue
+        let isReal = editIsReal
+        editKey = nil
+        // Validate strictly by the value's own type first.
+        // Nothing is silently converted: text that is not a
+        // valid boolean / integer / real number is an error,
+        // never a guessed replacement.
+        let converted: Any
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch kind {
+        case .boolean:
+            switch trimmed.lowercased() {
+            case "true", "1", "yes": converted = NSNumber(value: true)
+            case "false", "0", "no": converted = NSNumber(value: false)
+            default:
+                plistError = CL("ブール値として読み取れませんでした。true、false、1、0、yes、noのいずれかを入力してください。何も変更していません。",
+                                "That is not a boolean. Enter true, false, 1, 0, yes or no. Nothing was changed.",
+                                "无法将其读作布尔值。请输入 true、false、1、0、yes 或 no。未做任何更改。",
+                                "Eso no es un booleano. Escribe true, false, 1, 0, yes o no. No se cambió nada.")
+                return
+            }
+        case .number where isReal:
+            let pattern = "^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$"
+            guard trimmed.range(of: pattern, options: .regularExpression) != nil,
+                  let number = Double(trimmed), number.isFinite else {
+                plistError = CL("実数として読み取れませんでした。例：1.5、-0.25。何も変更していません。",
+                                "That is not a real number, for example 1.5 or -0.25. Nothing was changed.",
+                                "无法将其读作实数，例如 1.5 或 -0.25。未做任何更改。",
+                                "Eso no es un número real, por ejemplo 1.5 o -0.25. No se cambió nada.")
+                return
+            }
+            converted = NSNumber(value: number)
+        case .number:
+            let pattern = "^[+-]?\\d+$"
+            guard trimmed.range(of: pattern, options: .regularExpression) != nil,
+                  let number = Int64(trimmed) else {
+                plistError = CL("整数として読み取れませんでした。例：42、-3。何も変更していません。",
+                                "That is not an integer, for example 42 or -3. Nothing was changed.",
+                                "无法将其读作整数，例如 42 或 -3。未做任何更改。",
+                                "Eso no es un entero, por ejemplo 42 o -3. No se cambió nada.")
+                return
+            }
+            converted = NSNumber(value: number)
+        case .string:
+            converted = raw
+        case .other:
+            plistError = CL("この型はここでは編集できません。何も変更していません。",
+                            "This type cannot be edited here. Nothing was changed.",
+                            "此类型不能在此编辑。未做任何更改。",
+                            "Este tipo no se puede editar aquí. No se cambió nada.")
+            return
+        }
+        final class Applied { var value = false }
+        let applied = Applied()
+        runner.run(store: store, feature: .fileEditor,
+                   success: CL("保存しました。", "Saved.", "已保存。", "Guardado.")) { store in
+            try MoreFiles.editPlist(store: store, feature: "fileEditor",
+                                    path: entry.path) { dict in
+                // The value may have changed type since it was
+                // loaded; refuse instead of overwriting blindly.
+                guard Store.valueKind(of: dict[key]) == kind else {
+                    return false
+                }
+                dict[key] = converted
+                applied.value = true
+                return true
+            }
+            guard applied.value else {
+                throw MoreFiles.error("値の型が変わっていたため、保存しませんでした。再読み込みしてからやり直してください。",
+                                      "The value's type had changed, so it was not saved. Reload and try again.",
+                                      "值的类型已改变，因此未保存。请重新加载后再试。",
+                                      "El tipo del valor había cambiado, así que no se guardó. Vuelve a cargarlo e inténtalo de nuevo.")
+            }
+            return await reloadAfterSave(store: store)
+        }
+    }
+
+    private func runQuery() {
+        let sql = queryText
+        let readOnly = isReadOnlyQuery
+        runner.run(store: store, feature: .fileEditor,
+                   success: CL("実行しました。", "Done.", "已执行。", "Hecho.")) { store in
+            if !readOnly {
+                _ = try MoreFiles.backup(store: store, feature: "fileEditor",
+                                         paths: [entry.path])
+            }
+            let rows = try MoreSQLite.query(
+                store: store, path: entry.path, sql: sql,
+                readOnly: readOnly)
+            await MainActor.run { sqliteRows = rows }
+            return CL("\(rows.count)行を表示しています。",
+                      "Showing \(rows.count) rows.",
+                      "正在显示 \(rows.count) 行。",
+                      "Mostrando \(rows.count) filas.")
+        }
+    }
+}
+
+/// Minimal SQLite access through the system library, so no
+/// extra linking is needed.
+enum MoreSQLite {
+    private typealias OpenFn = @convention(c) (
+        UnsafePointer<CChar>, UnsafeMutablePointer<OpaquePointer?>,
+        Int32, UnsafePointer<CChar>?) -> Int32
+    private typealias PrepareFn = @convention(c) (
+        OpaquePointer?, UnsafePointer<CChar>, Int32,
+        UnsafeMutablePointer<OpaquePointer?>,
+        UnsafeMutablePointer<UnsafePointer<CChar>?>?) -> Int32
+    private typealias StepFn = @convention(c) (OpaquePointer?) -> Int32
+    private typealias ColumnCountFn = @convention(c) (OpaquePointer?) -> Int32
+    private typealias ColumnTextFn = @convention(c) (
+        OpaquePointer?, Int32) -> UnsafePointer<UInt8>?
+    private typealias FinalizeFn = @convention(c) (OpaquePointer?) -> Int32
+    private typealias CloseFn = @convention(c) (OpaquePointer?) -> Int32
+    private typealias ErrmsgFn = @convention(c) (
+        OpaquePointer?) -> UnsafePointer<CChar>?
+
+    private static func symbol<T>(_ name: String, as type: T.Type) -> T? {
+        guard let handle = dlopen("/usr/lib/libsqlite3.dylib", RTLD_NOW),
+              let pointer = dlsym(handle, name) else { return nil }
+        return unsafeBitCast(pointer, to: type)
+    }
+
+    static func query(store: Store, path: String, sql: String,
+                      readOnly: Bool, limit: Int = 200) throws -> [String] {
+        guard let open = symbol("sqlite3_open_v2", as: OpenFn.self),
+              let prepare = symbol("sqlite3_prepare_v2", as: PrepareFn.self),
+              let step = symbol("sqlite3_step", as: StepFn.self),
+              let columnCount = symbol("sqlite3_column_count",
+                                       as: ColumnCountFn.self),
+              let columnText = symbol("sqlite3_column_text",
+                                      as: ColumnTextFn.self),
+              let finalize = symbol("sqlite3_finalize", as: FinalizeFn.self),
+              let close = symbol("sqlite3_close", as: CloseFn.self),
+              let errmsg = symbol("sqlite3_errmsg", as: ErrmsgFn.self)
+        else {
+            throw MoreFiles.error("SQLiteが利用できませんでした。",
+                                  "SQLite was not available.",
+                                  "SQLite 不可用。",
+                                  "SQLite no estaba disponible.")
+        }
+        let parent = (path as NSString).deletingLastPathComponent
+        return try store.withAccessPath(parent) {
+            var database: OpaquePointer?
+            let flags: Int32 = readOnly ? 0x1 : 0x2 // READONLY / READWRITE
+            guard path.withCString({ open($0, &database, flags, nil) }) == 0,
+                  let database else {
+                throw MoreFiles.error("SQLiteファイルを開けませんでした。",
+                                      "Could not open the SQLite file.",
+                                      "无法打开 SQLite 文件。",
+                                      "No se pudo abrir el archivo SQLite.")
+            }
+            defer { _ = close(database) }
+            var statement: OpaquePointer?
+            let prepared = sql.withCString {
+                prepare(database, $0, -1, &statement, nil)
+            }
+            guard prepared == 0, let statement else {
+                let message = errmsg(database).map { String(cString: $0) } ?? ""
+                throw MoreFiles.error("SQLを実行できませんでした。\(message)",
+                                      "Could not run the SQL. \(message)",
+                                      "无法执行 SQL。\(message)",
+                                      "No se pudo ejecutar el SQL. \(message)")
+            }
+            defer { _ = finalize(statement) }
+            var rows: [String] = []
+            while rows.count < limit {
+                let result = step(statement)
+                if result == 100 { // ROW
+                    let count = columnCount(statement)
+                    var values: [String] = []
+                    for index in 0..<count {
+                        if let text = columnText(statement, index) {
+                            values.append(text.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) })
+                        } else {
+                            values.append("NULL")
+                        }
+                    }
+                    rows.append(values.joined(separator: " | "))
+                } else if result == 101 { // DONE
+                    break
+                } else {
+                    let message = errmsg(database).map {
+                        String(cString: $0)
+                    } ?? ""
+                    throw MoreFiles.error("SQLを実行できませんでした。\(message)",
+                                          "Could not run the SQL. \(message)",
+                                          "无法执行 SQL。\(message)",
+                                          "No se pudo ejecutar el SQL. \(message)")
+                }
+            }
+            return rows
+        }
+    }
+}
+
+// MARK: - 6. Wi-Fi file sharing
+
+@MainActor
+final class MoreWiFiServer: ObservableObject {
+    @Published var running = false
+    @Published var pin = ""
+    @Published var address = ""
+    @Published var message: String?
+
+    private var listener: NWListener?
+    private var stopTimer: Timer?
+    private let port: UInt16 = 18080
+
+    var folder: URL {
+        Store.supportDirectory.appendingPathComponent(
+            "WiFiShare", isDirectory: true)
+    }
+
+    func start() {
+        guard !running else { return }
+        try? FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true)
+        pin = String(format: "%06d", Int.random(in: 0...999_999))
+        do {
+            let parameters = NWParameters.tcp
+            parameters.allowLocalEndpointReuse = true
+            let listener = try NWListener(
+                using: parameters,
+                on: NWEndpoint.Port(rawValue: port)!)
+            self.listener = listener
+            listener.newConnectionHandler = { [weak self] connection in
+                Task { @MainActor in self?.handle(connection) }
+            }
+            listener.stateUpdateHandler = { [weak self] state in
+                Task { @MainActor in
+                    switch state {
+                    case .ready:
+                        self?.running = true
+                        self?.address = Self.localAddress() ?? ""
+                    case .failed(let error):
+                        self?.message = error.localizedDescription
+                        self?.stop()
+                    default:
+                        break
+                    }
+                }
+            }
+            listener.start(queue: .main)
+            // Automatic stop after ten minutes, always.
+            stopTimer?.invalidate()
+            stopTimer = Timer.scheduledTimer(
+                withTimeInterval: 600, repeats: false) { [weak self] _ in
+                Task { @MainActor in self?.stop() }
+            }
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    func stop() {
+        listener?.cancel()
+        listener = nil
+        stopTimer?.invalidate()
+        stopTimer = nil
+        running = false
+        pin = ""
+    }
+
+    private func handle(_ connection: NWConnection) {
+        connection.start(queue: .main)
+        receive(connection, buffer: Data())
+    }
+
+    private func receive(_ connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1,
+                           maximumLength: 1_048_576) { [weak self] data, _, isComplete, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                var all = buffer
+                if let data { all.append(data) }
+                if let headerEnd = all.range(of: Data("\r\n\r\n".utf8)) {
+                    let header = String(
+                        data: all[..<headerEnd.lowerBound],
+                        encoding: .utf8) ?? ""
+                    let length = Self.contentLength(header)
+                    let bodyStart = headerEnd.upperBound
+                    if all.count - bodyStart >= length || isComplete {
+                        let body = Data(all[bodyStart...])
+                        self.respond(connection, header: header, body: body)
+                        return
+                    }
+                }
+                if isComplete {
+                    connection.cancel()
+                } else {
+                    self.receive(connection, buffer: all)
+                }
+            }
+        }
+    }
+
+    private static func contentLength(_ header: String) -> Int {
+        for line in header.split(separator: "\r\n") {
+            let parts = line.split(separator: ":", maxSplits: 1)
+            if parts.count == 2,
+               parts[0].lowercased() == "content-length" {
+                return Int(parts[1].trimmingCharacters(
+                    in: .whitespaces)) ?? 0
+            }
+        }
+        return 0
+    }
+
+    private func respond(_ connection: NWConnection,
+                         header: String, body: Data) {
+        let firstLine = header.split(separator: "\r\n").first.map(String.init) ?? ""
+        let parts = firstLine.split(separator: " ").map(String.init)
+        guard parts.count >= 2 else {
+            send(connection, status: "400 Bad Request", body: Data())
+            return
+        }
+        let method = parts[0]
+        let target = parts[1]
+        let components = URLComponents(string: "http://local" + target)
+        let query = Dictionary(uniqueKeysWithValues:
+            (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        guard query["pin"] == pin, !pin.isEmpty else {
+            send(connection, status: "403 Forbidden",
+                 body: Data("PIN required".utf8))
+            return
+        }
+        let path = components?.path ?? "/"
+        if method == "GET", path == "/" {
+            send(connection, status: "200 OK",
+                 contentType: "text/html; charset=utf-8",
+                 body: Data(indexHTML().utf8))
+        } else if method == "GET", path == "/download",
+                  let name = query["name"] {
+            let safe = (name as NSString).lastPathComponent
+            let url = folder.appendingPathComponent(safe)
+            if let data = try? Data(contentsOf: url) {
+                send(connection, status: "200 OK",
+                     contentType: "application/octet-stream", body: data,
+                     extra: "Content-Disposition: attachment; filename=\"\(safe)\"\r\n")
+            } else {
+                send(connection, status: "404 Not Found", body: Data())
+            }
+        } else if method == "PUT", path == "/upload",
+                  let name = query["name"] {
+            let safe = (name as NSString).lastPathComponent
+            guard !safe.isEmpty, body.count <= 200_000_000 else {
+                send(connection, status: "400 Bad Request", body: Data())
+                return
+            }
+            try? FileManager.default.createDirectory(
+                at: folder, withIntermediateDirectories: true)
+            do {
+                try body.write(to: folder.appendingPathComponent(safe),
+                               options: .atomic)
+                send(connection, status: "200 OK", body: Data("OK".utf8))
+            } catch {
+                send(connection, status: "500 Internal Server Error",
+                     body: Data())
+            }
+        } else {
+            send(connection, status: "404 Not Found", body: Data())
+        }
+    }
+
+    private func indexHTML() -> String {
+        let names = ((try? FileManager.default.contentsOfDirectory(
+            atPath: folder.path)) ?? []).sorted()
+        let items = names.map { name in
+            let encoded = name.addingPercentEncoding(
+                withAllowedCharacters: .urlQueryAllowed) ?? name
+            return "<li><a href=\"/download?pin=\(pin)&name=\(encoded)\">\(name)</a></li>"
+        }.joined()
+        return """
+        <!doctype html><meta charset="utf-8">
+        <title>Pudd1e</title>
+        <h1>Pudd1e</h1>
+        <ul>\(items)</ul>
+        <input type="file" id="f">
+        <button onclick="up()">Upload</button>
+        <script>
+        async function up(){const f=document.getElementById('f').files[0];
+        if(!f)return;
+        await fetch('/upload?pin=\(pin)&name='+encodeURIComponent(f.name),
+        {method:'PUT',body:f});location.reload();}
+        </script>
+        """
+    }
+
+    private func send(_ connection: NWConnection, status: String,
+                      contentType: String = "text/plain; charset=utf-8",
+                      body: Data, extra: String = "") {
+        var head = "HTTP/1.1 \(status)\r\n"
+        head += "Content-Type: \(contentType)\r\n"
+        head += "Content-Length: \(body.count)\r\n"
+        head += extra
+        head += "Connection: close\r\n\r\n"
+        var payload = Data(head.utf8)
+        payload.append(body)
+        connection.send(content: payload,
+                        completion: .contentProcessed { _ in
+            connection.cancel()
+        })
+    }
+
+    private static func localAddress() -> String? {
+        var interfaces: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&interfaces) == 0, let first = interfaces
+        else { return nil }
+        defer { freeifaddrs(interfaces) }
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = cursor {
+            let name = String(cString: current.pointee.ifa_name)
+            if name == "en0",
+               let address = current.pointee.ifa_addr,
+               address.pointee.sa_family == UInt8(AF_INET) {
+                var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                if getnameinfo(address, socklen_t(address.pointee.sa_len),
+                               &host, socklen_t(host.count),
+                               nil, 0, NI_NUMERICHOST) == 0 {
+                    return String(cString: host)
+                }
+            }
+            cursor = current.pointee.ifa_next
+        }
+        return nil
+    }
+}
+
+struct MoreWiFiShareView: View {
+    @StateObject private var server = MoreWiFiServer()
+    @State private var files: [String] = []
+
+    var body: some View {
+        List {
+            Section {
+                if server.running {
+                    LabeledContent(CL("アドレス", "Address", "地址", "Dirección")) {
+                        Text("http://\(server.address):18080/?pin=\(server.pin)")
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    LabeledContent("PIN", value: server.pin)
+                    Button(role: .destructive) {
+                        server.stop()
+                    } label: {
+                        Label(CL("停止", "Stop", "停止", "Detener"),
+                              systemImage: "stop.fill")
+                    }
+                } else {
+                    Button {
+                        server.start()
+                    } label: {
+                        Label(CL("共有を開始", "Start Sharing",
+                                 "开始共享", "Iniciar uso compartido"),
+                              systemImage: "wifi")
+                    }
+                }
+                if let message = server.message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text(CL("Wi-Fiファイル共有", "Wi-Fi File Sharing",
+                        "Wi-Fi 文件共享", "Compartir por Wi-Fi"))
+            } footer: {
+                Text(CL("同じWi-Fiのパソコンから開けます。PINを知っている人だけが使えます。10分で自動的に停止し、画面を離れても停止します。",
+                        "Open it from a computer on the same Wi-Fi. Only people with the PIN can use it. It stops automatically after ten minutes and when you leave this screen.",
+                        "可在同一 Wi-Fi 的电脑上打开。只有知道 PIN 的人才能使用。10 分钟后自动停止，离开此画面也会停止。",
+                        "Ábrelo desde un ordenador en la misma Wi-Fi. Solo con el PIN. Se detiene a los diez minutos y al salir."))
+            }
+            Section {
+                if files.isEmpty {
+                    Text(CL("共有フォルダは空です。",
+                            "The shared folder is empty.",
+                            "共享文件夹为空。",
+                            "La carpeta compartida está vacía."))
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(files, id: \.self) { name in
+                    Text(name).lineLimit(1)
+                }
+                Button {
+                    reload()
+                } label: {
+                    Label(CL("一覧を更新", "Refresh List", "刷新列表", "Actualizar lista"),
+                          systemImage: "arrow.clockwise")
+                }
+            } header: {
+                Text(CL("共有フォルダ", "Shared Folder", "共享文件夹", "Carpeta compartida"))
+            }
+        }
+        .listStyle(.insetGrouped)
+        .onAppear(perform: reload)
+        .onDisappear { server.stop() }
+    }
+
+    private func reload() {
+        files = ((try? FileManager.default.contentsOfDirectory(
+            atPath: server.folder.path)) ?? []).sorted()
+    }
+}
+
+// MARK: - 7. Storage analysis and duplicates
+
+struct MoreStorageView: View {
+    @EnvironmentObject var store: Store
+    @StateObject private var runner = MoreRunner()
+    @State private var breakdown: [(name: String, size: Int64)] = []
+    @State private var largest: [(path: String, size: Int64)] = []
+    @State private var duplicates: [String] = []
+
+    var body: some View {
+        List {
+            Section {
+                Button {
+                    runner.run(store: store, feature: .storage,
+                               success: CL("分析しました。",
+                                           "Analysis finished.",
+                                           "分析完成。",
+                                           "Análisis terminado.")) { store in
+                        let result = try Self.analyze(store: store)
+                        await MainActor.run {
+                            breakdown = result.breakdown
+                            largest = result.largest
+                            duplicates = result.duplicates
+                        }
+                        return CL("重複の候補が\(result.duplicates.count)件見つかりました。",
+                                  "Found \(result.duplicates.count) duplicate candidates.",
+                                  "找到 \(result.duplicates.count) 个重复候选。",
+                                  "Se encontraron \(result.duplicates.count) duplicados.")
+                    }
+                } label: {
+                    Label(CL("分析を開始", "Start Analysis", "开始分析", "Iniciar análisis"),
+                          systemImage: "chart.pie.fill")
+                }
+                .disabled(runner.busy)
+                if runner.busy {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("処理中…", "Working…", "处理中…", "Procesando…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let message = runner.message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text(CL("見るだけです。何も削除しません。",
+                        "Read-only. Nothing is deleted.",
+                        "只读。不会删除任何内容。",
+                        "Solo lectura. No se borra nada."))
+            }
+            if !breakdown.isEmpty {
+                Section(CL("容量の内訳", "Usage Breakdown", "容量明细", "Detalle de uso")) {
+                    ForEach(breakdown, id: \.0) { item in
+                        LabeledContent(item.0, value: ByteCountFormatter.string(
+                            fromByteCount: item.1, countStyle: .file))
+                    }
+                }
+            }
+            if !largest.isEmpty {
+                Section(CL("大きいファイル", "Largest Files", "大文件", "Archivos grandes")) {
+                    ForEach(largest, id: \.0) { item in
+                        VStack(alignment: .leading, spacing: DS.textSpacing) {
+                            Text(item.0).font(.system(.caption, design: .monospaced))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(ByteCountFormatter.string(
+                                fromByteCount: item.1, countStyle: .file))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            if !duplicates.isEmpty {
+                Section(CL("重複ファイル", "Duplicate Files", "重复文件", "Archivos duplicados")) {
+                    ForEach(duplicates, id: \.self) { line in
+                        Text(line).font(.system(.caption, design: .monospaced))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    private static func analyze(store: Store) throws
+        -> (breakdown: [(name: String, size: Int64)],
+            largest: [(path: String, size: Int64)],
+            duplicates: [String]) {
+        let roots = [
+            ("Library", "/private/var/mobile/Library"),
+            ("Media", "/private/var/mobile/Media"),
+            ("Containers", "/private/var/mobile/Containers"),
+        ]
+        var breakdown: [(name: String, size: Int64)] = []
+        var all: [(path: String, size: Int64)] = []
+        for (name, root) in roots {
+            let files = (try? MoreFiles.scan(
+                store: store, root: root, maxDepth: 6, limit: 6000)) ?? []
+            breakdown.append((name, files.reduce(0) { $0 + $1.size }))
+            all += files
+        }
+        let largest = Array(all.sorted { $0.size > $1.size }.prefix(20))
+        // Duplicates: same size first, then SHA-256 for files up
+        // to 50 MB, bounded so the scan stays responsive.
+        var bySize: [Int64: [String]] = [:]
+        for file in all where file.size > 0 && file.size <= 50_000_000 {
+            bySize[file.size, default: []].append(file.path)
+        }
+        var byHash: [String: [String]] = [:]
+        var hashed = 0
+        for (_, paths) in bySize where paths.count > 1 {
+            for path in paths {
+                guard hashed < 400 else { break }
+                hashed += 1
+                guard let data = try? MoreFiles.read(store: store, path: path),
+                      let data else { continue }
+                let digest = SHA256.hash(data: data)
+                    .map { String(format: "%02x", $0) }.joined()
+                byHash[digest, default: []].append(path)
+            }
+        }
+        let duplicates = byHash.values.filter { $0.count > 1 }
+            .map { $0.sorted().joined(separator: "\n") }
+            .sorted()
+        return (breakdown, largest, duplicates)
+    }
+}
+
+// MARK: - 8. Crash logs
+
+struct MoreCrashLogsView: View {
+    @EnvironmentObject var store: Store
+    @StateObject private var runner = MoreRunner()
+    @State private var logs: [(path: String, size: Int64)] = []
+    @State private var preview = ""
+    @State private var shareURL: URL?
+
+    var body: some View {
+        List {
+            Section {
+                Button {
+                    runner.run(store: store, feature: .crashLogs,
+                               success: CL("読み込みました。",
+                                           "Loaded.",
+                                           "已加载。",
+                                           "Cargado.")) { store in
+                        let result = Self.find(store: store)
+                        await MainActor.run { logs = result }
+                        return CL("ログが\(result.count)件見つかりました。",
+                                  "Found \(result.count) logs.",
+                                  "找到 \(result.count) 个日志。",
+                                  "Se encontraron \(result.count) registros.")
+                    }
+                } label: {
+                    Label(CL("ログを探す", "Find Logs", "查找日志", "Buscar registros"),
+                          systemImage: "magnifyingglass")
+                }
+                .disabled(runner.busy)
+                if runner.busy {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("処理中…", "Working…", "处理中…", "Procesando…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let message = runner.message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text(CL("見るだけです。何も削除しません。メモリ不足の記録は名前にJetsamやmemoryが含まれます。",
+                        "Read-only. Nothing is deleted. Memory-pressure records contain Jetsam or memory in the name.",
+                        "只读。不会删除任何内容。内存不足记录的名称含 Jetsam 或 memory。",
+                        "Solo lectura. Los registros de memoria contienen Jetsam o memory."))
+            }
+            Section {
+                ForEach(logs, id: \.0) { log in
+                    Button {
+                        loadPreview(log.0)
+                    } label: {
+                        VStack(alignment: .leading, spacing: DS.textSpacing) {
+                            Text((log.0 as NSString).lastPathComponent)
+                                .foregroundStyle(.primary).lineLimit(1)
+                                .truncationMode(.middle)
+                            Text(ByteCountFormatter.string(
+                                fromByteCount: log.1, countStyle: .file))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                if logs.isEmpty {
+                    Text(CL("まだ探していません。",
+                            "Not searched yet.",
+                            "尚未查找。",
+                            "Aún no se ha buscado."))
+                        .foregroundStyle(.secondary)
+                }
+                if let shareURL {
+                    ShareLink(item: shareURL) {
+                        Label(CL("ログを共有", "Share Log", "分享日志", "Compartir registro"),
+                              systemImage: "square.and.arrow.up")
+                    }
+                }
+            } header: {
+                Text(CL("ログ", "Logs", "日志", "Registros"))
+            }
+            if !preview.isEmpty {
+                Section(CL("内容", "Contents", "内容", "Contenido")) {
+                    Text(preview)
+                        .font(.system(.caption, design: .monospaced))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    private static func find(store: Store) -> [(path: String, size: Int64)] {
+        var result: [(path: String, size: Int64)] = []
+        for root in ["/private/var/mobile/Library/Logs/CrashReporter",
+                     "/private/var/mobile/Library/Logs"] {
+            let files = (try? MoreFiles.scan(
+                store: store, root: root, maxDepth: 3, limit: 2000)) ?? []
+            result += files.filter {
+                let name = $0.path.lowercased()
+                return name.hasSuffix(".ips") || name.hasSuffix(".crash")
+                    || name.contains("jetsam") || name.contains("memory")
+            }
+        }
+        var seen = Set<String>()
+        return result.filter { seen.insert($0.0).inserted }
+            .sorted { $0.0 > $1.0 }
+    }
+
+    private func loadPreview(_ path: String) {
+        let store = self.store
+        Task.detached(priority: .userInitiated) {
+            let data = (try? MoreFiles.read(store: store, path: path)) ?? nil
+            await MainActor.run {
+                if let data {
+                    preview = String(data: data.prefix(20_000),
+                                     encoding: .utf8)
+                        ?? CL("テキストとして読めませんでした。",
+                              "Could not read as text.",
+                              "无法以文本读取。",
+                              "No se pudo leer como texto.")
+                    let url = FileManager.default.temporaryDirectory
+                        .appendingPathComponent(
+                            (path as NSString).lastPathComponent)
+                    try? data.write(to: url)
+                    shareURL = url
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 9. Ringtones
+
+struct MoreRingtonesView: View {
+    @EnvironmentObject var store: Store
+    @StateObject private var runner = MoreRunner()
+    @State private var importing = false
+    @State private var name = ""
+
+    private var locked: Bool { !store.dangerousEditingEnabled }
+    private static let directory =
+        "/private/var/mobile/Media/iTunes_Control/Ringtones"
+    private static let plist =
+        "/private/var/mobile/Media/iTunes_Control/iTunes/Ringtones.plist"
+
+    var body: some View {
+        List {
+            if locked { Section { CandidateLockBanner() } }
+            Section {
+                TextField(CL("着信音の名前", "Ringtone name",
+                             "铃声名称", "Nombre del tono"),
+                          text: $name)
+                Button { importing = true } label: {
+                    Label(CL("音声ファイルを選ぶ", "Choose an Audio File",
+                             "选择音频文件", "Elegir un archivo de audio"),
+                          systemImage: "bell.fill")
+                }
+                .disabled(locked || runner.busy)
+                if runner.busy {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("処理中…", "Working…", "处理中…", "Procesando…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let message = runner.message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } header: {
+                Text(CL("取り込み", "Import", "导入", "Importar"))
+            } footer: {
+                Text(CL("音声を着信音として登録します。登録する前に自動でバックアップを作成します。反映には再起動が必要な場合があります。",
+                        "Registers audio as a ringtone, backing up first. A restart may be needed.",
+                        "将音频注册为铃声，注册前会自动备份。可能需要重启。",
+                        "Registra el audio como tono, con copia previa. Puede hacer falta reiniciar."))
+            }
+            MoreRestoreSection(runner: runner, feature: .ringtones,
+                               disabled: locked)
+        }
+        .listStyle(.insetGrouped)
+        .fileImporter(isPresented: $importing,
+                      allowedContentTypes: [.audio]) { result in
+            guard case .success(let url) = result else { return }
+            let chosenName = name
+            runner.run(store: store, feature: .ringtones,
+                       success: CL("登録しました。設定のサウンドと触覚で確認してください。",
+                                   "Registered. Check in Settings, Sounds & Haptics.",
+                                   "已注册。请在设置的“声音与触感”中确认。",
+                                   "Registrado. Compruébalo en Ajustes, Sonidos y vibración.")) { store in
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let data = try Data(contentsOf: url)
+                let title = chosenName.isEmpty
+                    ? url.deletingPathExtension().lastPathComponent
+                    : chosenName
+                try Self.register(store: store, data: data, title: title)
+                return nil
+            }
+        }
+    }
+
+    private static func register(store: Store, data: Data,
+                                 title: String) throws {
+        let fileName = UUID().uuidString + ".m4r"
+        let destination = directory + "/" + fileName
+        // Read the existing list strictly. If it exists but
+        // cannot be read or understood, stop here: replacing
+        // it with a fresh list would erase every ringtone
+        // already registered.
+        var dict: [String: Any]
+        if let existing = try MoreFiles.read(store: store, path: plist) {
+            guard let object = try? PropertyListSerialization.propertyList(
+                    from: existing, options: [], format: nil),
+                  let parsed = object as? [String: Any] else {
+                throw MoreFiles.error("既存の着信音一覧が読み取れなかったため、登録を中止しました。既存の登録は変更していません。",
+                                      "The existing ringtone list could not be read, so registration was stopped. Existing registrations were not changed.",
+                                      "无法读取现有铃声列表，因此已中止注册。现有注册未做更改。",
+                                      "No se pudo leer la lista de tonos existente, así que se detuvo el registro. No se cambiaron los tonos existentes.")
+            }
+            dict = parsed
+        } else {
+            // No bytes came back: only a truly absent file may
+            // start a new list, not an unreadable one.
+            let parent = (plist as NSString).deletingLastPathComponent
+            let exists = try store.withAccessPath(parent) {
+                FileManager.default.fileExists(atPath: plist)
+            }
+            guard !exists else {
+                throw MoreFiles.error("既存の着信音一覧が読み取れなかったため、登録を中止しました。既存の登録は変更していません。",
+                                      "The existing ringtone list could not be read, so registration was stopped. Existing registrations were not changed.",
+                                      "无法读取现有铃声列表，因此已中止注册。现有注册未做更改。",
+                                      "No se pudo leer la lista de tonos existente, así que se detuvo el registro. No se cambiaron los tonos existentes.")
+            }
+            dict = [:]
+        }
+        var ringtones: [String: Any]
+        if let current = dict["Ringtones"] {
+            guard let parsed = current as? [String: Any] else {
+                throw MoreFiles.error("既存の着信音一覧が読み取れなかったため、登録を中止しました。既存の登録は変更していません。",
+                                      "The existing ringtone list could not be read, so registration was stopped. Existing registrations were not changed.",
+                                      "无法读取现有铃声列表，因此已中止注册。现有注册未做更改。",
+                                      "No se pudo leer la lista de tonos existente, así que se detuvo el registro. No se cambiaron los tonos existentes.")
+            }
+            ringtones = parsed
+        } else {
+            ringtones = [:]
+        }
+        ringtones[fileName] = [
+            "Name": title,
+            "GUID": UUID().uuidString,
+            "Total Time": NSNumber(value: 30_000),
+        ]
+        dict["Ringtones"] = ringtones
+        let plistData = try PropertyListSerialization.data(
+            fromPropertyList: dict, format: .binary, options: 0)
+        try MoreFiles.writeMany(store: store, feature: "ringtones",
+                                files: [(destination, data),
+                                        (plist, plistData)])
+    }
+}
+
+// MARK: - 10. Voice memo and Safari bookmark export
+
+struct MoreExportsView: View {
+    @EnvironmentObject var store: Store
+    @StateObject private var runner = MoreRunner()
+    @State private var memos: [(path: String, size: Int64)] = []
+    @State private var bookmarks: [String] = []
+    @State private var shareURL: URL?
+
+    var body: some View {
+        List {
+            Section {
+                Button {
+                    runner.run(store: store, feature: .exports,
+                               success: CL("探しました。",
+                                           "Search finished.",
+                                           "查找完成。",
+                                           "Búsqueda terminada.")) { store in
+                        let foundMemos = Self.findMemos(store: store)
+                        let foundBookmarks = Self.findBookmarks(store: store)
+                        await MainActor.run {
+                            memos = foundMemos
+                            bookmarks = foundBookmarks
+                        }
+                        return CL("ボイスメモ\(foundMemos.count)件、ブックマーク\(foundBookmarks.count)件が見つかりました。",
+                                  "Found \(foundMemos.count) voice memos and \(foundBookmarks.count) bookmarks.",
+                                  "找到 \(foundMemos.count) 个语音备忘录与 \(foundBookmarks.count) 个书签。",
+                                  "Se encontraron \(foundMemos.count) notas de voz y \(foundBookmarks.count) marcadores.")
+                    }
+                } label: {
+                    Label(CL("探す", "Find", "查找", "Buscar"),
+                          systemImage: "magnifyingglass")
+                }
+                .disabled(runner.busy)
+                if runner.busy {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("処理中…", "Working…", "处理中…", "Procesando…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let message = runner.message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                }
+                if let shareURL {
+                    ShareLink(item: shareURL) {
+                        Label(CL("書き出したファイルを共有", "Share Exported File",
+                                 "分享导出的文件", "Compartir archivo exportado"),
+                              systemImage: "square.and.arrow.up")
+                    }
+                }
+            } footer: {
+                Text(CL("元の音質のまま書き出します。見るだけのため、元のデータは変更しません。",
+                        "Exports at original quality. Read-only; originals are not changed.",
+                        "以原音质导出。只读，不更改原始数据。",
+                        "Exporta con calidad original. Solo lectura."))
+            }
+            if !memos.isEmpty {
+                Section(CL("ボイスメモ", "Voice Memos", "语音备忘录", "Notas de voz")) {
+                    ForEach(memos, id: \.0) { memo in
+                        Button {
+                            exportMemo(memo.0)
+                        } label: {
+                            HStack(spacing: DS.rowSpacing) {
+                                VStack(alignment: .leading,
+                                       spacing: DS.textSpacing) {
+                                    Text((memo.0 as NSString).lastPathComponent)
+                                        .foregroundStyle(.primary).lineLimit(1)
+                                    Text(ByteCountFormatter.string(
+                                        fromByteCount: memo.1, countStyle: .file))
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: "square.and.arrow.up")
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            if !bookmarks.isEmpty {
+                Section("Safari") {
+                    ForEach(bookmarks, id: \.self) { line in
+                        Text(line).font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                    Button {
+                        exportBookmarks()
+                    } label: {
+                        Label(CL("ブックマークを書き出す", "Export Bookmarks",
+                                 "导出书签", "Exportar marcadores"),
+                              systemImage: "bookmark.fill")
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    private static func findMemos(store: Store) -> [(path: String, size: Int64)] {
+        var result: [(path: String, size: Int64)] = []
+        for root in ["/private/var/mobile/Media/Recordings",
+                     "/private/var/mobile/Library/VoiceMemos"] {
+            let files = (try? MoreFiles.scan(
+                store: store, root: root, maxDepth: 4, limit: 2000)) ?? []
+            result += files.filter {
+                let name = $0.path.lowercased()
+                return name.hasSuffix(".m4a") || name.hasSuffix(".qta")
+                    || name.hasSuffix(".caf")
+            }
+        }
+        var seen = Set<String>()
+        return result.filter { seen.insert($0.0).inserted }
+            .sorted { $0.0 > $1.0 }
+    }
+
+    private static func findBookmarks(store: Store) -> [String] {
+        let path = "/private/var/mobile/Library/Safari/Bookmarks.db"
+        let rows = (try? MoreSQLite.query(
+            store: store, path: path,
+            sql: "SELECT title, url FROM bookmarks WHERE url IS NOT NULL LIMIT 500",
+            readOnly: true)) ?? []
+        if !rows.isEmpty { return rows }
+        // Fallback: pull URLs out of the database bytes.
+        guard let data = (try? MoreFiles.read(store: store, path: path)) ?? nil,
+              let text = String(data: data, encoding: .isoLatin1) else {
+            return []
+        }
+        var found: [String] = []
+        for part in text.split(whereSeparator: { $0.isWhitespace }) {
+            let value = String(part)
+            if value.hasPrefix("http://") || value.hasPrefix("https://") {
+                found.append(value)
+            }
+            if found.count >= 500 { break }
+        }
+        return Array(Set(found)).sorted()
+    }
+
+    private func exportMemo(_ path: String) {
+        let store = self.store
+        Task.detached(priority: .userInitiated) {
+            let data = (try? MoreFiles.read(store: store, path: path)) ?? nil
+            await MainActor.run {
+                guard let data else { return }
+                let folder = Store.supportDirectory
+                    .appendingPathComponent("Exports", isDirectory: true)
+                try? FileManager.default.createDirectory(
+                    at: folder, withIntermediateDirectories: true)
+                let url = folder.appendingPathComponent(
+                    (path as NSString).lastPathComponent)
+                try? data.write(to: url, options: .atomic)
+                shareURL = url
+            }
+        }
+    }
+
+    private func exportBookmarks() {
+        let folder = Store.supportDirectory
+            .appendingPathComponent("Exports", isDirectory: true)
+        try? FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("SafariBookmarks.txt")
+        try? Data(bookmarks.joined(separator: "\n").utf8)
+            .write(to: url, options: .atomic)
+        shareURL = url
+    }
+}
+
+// MARK: - 11. Network diagnostics
+
+struct MoreNetworkView: View {
+    @State private var host = "example.com"
+    @State private var port = "443"
+    @State private var lines: [String] = []
+    @State private var busy = false
+
+    var body: some View {
+        List {
+            Section {
+                TextField(CL("ホスト名", "Host name", "主机名", "Nombre de host"),
+                          text: $host)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                TextField(CL("ポート", "Port", "端口", "Puerto"), text: $port)
+                    .keyboardType(.numberPad)
+                Button {
+                    run()
+                } label: {
+                    Label(CL("診断を開始", "Start Diagnostics",
+                             "开始诊断", "Iniciar diagnóstico"),
+                          systemImage: "network")
+                }
+                .disabled(busy || host.isEmpty)
+                if busy {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("処理中…", "Working…", "处理中…", "Procesando…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Text(CL("公開IP、DNS、TCP接続、TLSとHTTPの応答を確認します。",
+                        "Checks public IP, DNS, TCP connection, TLS and HTTP response.",
+                        "检查公网 IP、DNS、TCP 连接、TLS 与 HTTP 响应。",
+                        "Comprueba IP pública, DNS, TCP, TLS y respuesta HTTP."))
+            }
+            if !lines.isEmpty {
+                Section(CL("結果", "Results", "结果", "Resultados")) {
+                    ForEach(lines, id: \.self) { line in
+                        Text(line).font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    private func run() {
+        busy = true
+        lines = []
+        let host = self.host.trimmingCharacters(in: .whitespaces)
+        let port = UInt16(self.port.filter { $0.isNumber }) ?? 443
+        Task { @MainActor in
+            var result: [String] = []
+            if let url = URL(string: "https://api.ipify.org"),
+               let (data, _) = try? await URLSession.shared.data(from: url),
+               let ip = String(data: data, encoding: .utf8) {
+                result.append(CL("公開IP：\(ip)",
+                                 "Public IP: \(ip)",
+                                 "公网 IP：\(ip)",
+                                 "IP pública: \(ip)"))
+            } else {
+                result.append(CL("公開IP：取得できませんでした",
+                                 "Public IP: unavailable",
+                                 "公网 IP：无法获取",
+                                 "IP pública: no disponible"))
+            }
+            let resolved = Self.resolve(host).joined(separator: ", ")
+            result.append(CL("DNS：\(resolved)", "DNS: \(resolved)", "DNS：\(resolved)", "DNS: \(resolved)"))
+            let tcp = await Self.tcpCheck(host: host, port: port)
+            result.append(tcp)
+            if let url = URL(string: "https://\(host)/") {
+                let start = Date()
+                if let (_, response) = try? await URLSession.shared.data(from: url),
+                   let http = response as? HTTPURLResponse {
+                    let elapsed = Int(Date().timeIntervalSince(start) * 1000)
+                    result.append(CL("TLSとHTTP：成功（\(http.statusCode)、\(elapsed)ミリ秒）",
+                                     "TLS and HTTP: OK (\(http.statusCode), \(elapsed) ms)",
+                                     "TLS 与 HTTP：成功（\(http.statusCode)，\(elapsed) 毫秒）",
+                                     "TLS y HTTP: correcto (\(http.statusCode), \(elapsed) ms)"))
+                } else {
+                    result.append(CL("TLSとHTTP：失敗しました",
+                                     "TLS and HTTP: failed",
+                                     "TLS 与 HTTP：失败",
+                                     "TLS y HTTP: falló"))
+                }
+            }
+            lines = result
+            busy = false
+        }
+    }
+
+    private static func resolve(_ host: String) -> [String] {
+        var hints = addrinfo()
+        hints.ai_family = AF_UNSPEC
+        hints.ai_socktype = SOCK_STREAM
+        var info: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, nil, &hints, &info) == 0, let first = info
+        else {
+            return [CL("解決できませんでした", "could not resolve",
+                       "无法解析", "no se pudo resolver")]
+        }
+        defer { freeaddrinfo(info) }
+        var addresses: [String] = []
+        var cursor: UnsafeMutablePointer<addrinfo>? = first
+        while let current = cursor {
+            if let address = current.pointee.ai_addr {
+                var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                if getnameinfo(address, current.pointee.ai_addrlen,
+                               &buffer, socklen_t(buffer.count),
+                               nil, 0, NI_NUMERICHOST) == 0 {
+                    addresses.append(String(cString: buffer))
+                }
+            }
+            cursor = current.pointee.ai_next
+        }
+        return Array(Set(addresses)).sorted()
+    }
+
+    private static func tcpCheck(host: String, port: UInt16) async -> String {
+        await withCheckedContinuation { continuation in
+            let connection = NWConnection(
+                host: NWEndpoint.Host(host),
+                port: NWEndpoint.Port(rawValue: port)!,
+                using: .tcp)
+            let start = Date()
+            var finished = false
+            connection.stateUpdateHandler = { state in
+                guard !finished else { return }
+                switch state {
+                case .ready:
+                    finished = true
+                    let elapsed = Int(Date().timeIntervalSince(start) * 1000)
+                    connection.cancel()
+                    continuation.resume(returning: CL(
+                        "TCP \(port)：接続できました（\(elapsed)ミリ秒）",
+                        "TCP \(port): connected (\(elapsed) ms)",
+                        "TCP \(port)：已连接（\(elapsed) 毫秒）",
+                        "TCP \(port): conectado (\(elapsed) ms)"))
+                case .failed, .cancelled:
+                    finished = true
+                    continuation.resume(returning: CL(
+                        "TCP \(port)：接続できませんでした",
+                        "TCP \(port): could not connect",
+                        "TCP \(port)：无法连接",
+                        "TCP \(port): no se pudo conectar"))
+                default:
+                    break
+                }
+            }
+            connection.start(queue: .global(qos: .userInitiated))
+            DispatchQueue.global().asyncAfter(deadline: .now() + 8) {
+                guard !finished else { return }
+                finished = true
+                connection.cancel()
+                continuation.resume(returning: CL(
+                    "TCP \(port)：時間切れです",
+                    "TCP \(port): timed out",
+                    "TCP \(port)：超时",
+                    "TCP \(port): tiempo agotado"))
+            }
+        }
+    }
+}
+
+// MARK: - 12. Shortcuts (including Gestalt editing by choice)
+
+enum MoreShortcuts {
+    static let writeEnabledKey = "poth0le.shortcutsWriteEnabled"
+    static let pendingRespringKey = "poth0le.pendingRespring"
+
+    static var writeEnabled: Bool {
+        UserDefaults.standard.bool(forKey: writeEnabledKey)
+    }
+
+    /// Write intents run only when the user has turned them on
+    /// in this screen (off by default) and confirmed in the
+    /// shortcut itself. The apply path always keeps a verified
+    /// pre-change backup first.
+    static func guardWrite(confirm: Bool) throws {
+        guard writeEnabled else {
+            throw MoreFiles.error(
+                "ショートカットからの書き換えが有効化されていません。Pudd1eの「ショートカット連携」でオンにしてください。",
+                "Writing from Shortcuts is not enabled. Turn it on in Pudd1e, under Shortcuts.",
+                "尚未启用通过快捷指令写入。请在 Pudd1e 的“快捷指令”中打开。",
+                "La escritura desde Atajos no está activada. Actívala en Pudd1e, en Atajos.")
+        }
+        guard confirm else {
+            throw MoreFiles.error(
+                "確認がオフのため、何も変更していません。ショートカットの「確認済み」をオンにしてください。",
+                "Confirmation is off, so nothing was changed. Turn on “Confirmed” in the shortcut.",
+                "确认已关闭，因此未做任何更改。请在快捷指令中打开“已确认”。",
+                "La confirmación está desactivada, así que no se cambió nada. Activa «Confirmado» en el atajo.")
+        }
+    }
+
+    @MainActor
+    static func loadedStore() async -> Store {
+        let store = Store()
+        store.loadExtras()
+        await store.loadAndWait()
+        return store
+    }
+
+    @MainActor
+    static func applyAndWait(_ store: Store) async throws {
+        guard !store.staged.isEmpty else { return }
+        store.apply()
+        while store.busy {
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        if let message = store.message {
+            throw MoreFiles.error(message, message, message, message)
+        }
+    }
+}
+
+struct MoreShortcutsView: View {
+    @EnvironmentObject var store: Store
+    @AppStorage(MoreShortcuts.writeEnabledKey)
+    private var writeEnabled = false
+
+    var body: some View {
+        List {
+            Section {
+                Toggle(isOn: $writeEnabled) {
+                    RowLabel(
+                        title: CL("ショートカットからの書き換えを許可",
+                                  "Allow Writing from Shortcuts",
+                                  "允许通过快捷指令写入",
+                                  "Permitir escribir desde Atajos"),
+                        detail: CL("既定ではオフです",
+                                   "Off by default",
+                                   "默认关闭",
+                                   "Desactivado por defecto"),
+                        symbol: "bolt.square.fill", color: .indigo)
+                }
+            } header: {
+                Text(CL("安全設定", "Safety", "安全设置", "Seguridad"))
+            } footer: {
+                Text(CL("オンにしても、ショートカット側で「確認済み」をオンにしないと書き換えません。変更する前に自動でバックアップを作成します。個別設定とキー編集は、設定で危険なGestaltキーの編集も有効化してください。",
+                        "Even when on, a shortcut must also have “Confirmed” on. A backup is created automatically before each change. Individual settings and key editing also need dangerous Gestalt key editing enabled in Settings.",
+                        "即使打开，快捷指令中也必须打开“已确认”。每次更改前都会自动备份。个别设置与键编辑还需在设置中启用危险 Gestalt 键编辑。",
+                        "Aunque esté activado, el atajo debe tener «Confirmado». Se crea una copia antes de cada cambio. Los ajustes individuales y la edición de claves también necesitan la edición peligrosa activada."))
+            }
+            Section {
+                ForEach(Self.actions, id: \.0) { action in
+                    RowLabel(title: action.0, detail: action.1,
+                             symbol: "bolt.fill", color: .indigo)
+                }
+            } header: {
+                Text(CL("使えるアクション", "Available Actions",
+                        "可用操作", "Acciones disponibles"))
+            } footer: {
+                Text(CL("ショートカットアプリでPudd1eを検索してください。Dynamic Islandの種類、プリセット、地域コード、フリップブック件数などを選んで実行できます。",
+                        "Search for Pudd1e in the Shortcuts app. Choose the Dynamic Island type, presets, region code, flipbook count and more.",
+                        "在快捷指令应用中搜索 Pudd1e。可选择 Dynamic Island 类型、预设、地区代码、翻页数量等。",
+                        "Busca Pudd1e en Atajos. Elige el tipo de Dynamic Island, preajustes, región, cantidad de flipbook y más."))
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    private static var actions: [(String, String)] {
+        [
+            (CL("Dynamic Islandを選ぶ", "Choose Dynamic Island",
+                "选择 Dynamic Island", "Elegir Dynamic Island"),
+             CL("有効化、常に描画、サブタイプを選べます",
+                "Enable, always render, or pick a subtype",
+                "可启用、始终绘制或选择子类型",
+                "Activar, dibujar siempre o elegir subtipo")),
+            (CL("プリセットを適用", "Apply a Preset",
+                "应用预设", "Aplicar un preajuste"),
+             CL("パックや各プリセットを選んでオン・オフ",
+                "Pick a pack or preset and turn it on or off",
+                "选择套装或预设并开关",
+                "Elige un paquete o preajuste y actívalo o desactívalo")),
+            (CL("個別設定を切り替える", "Toggle an Individual Setting",
+                "切换个别设置", "Alternar un ajuste individual"),
+             CL("Gestaltの項目を選んで切り替え",
+                "Pick a Gestalt item and toggle it",
+                "选择 Gestalt 项目并切换",
+                "Elige un elemento de Gestalt y altérnalo")),
+            (CL("キーを編集", "Edit a Key", "编辑键", "Editar una clave"),
+             CL("文字列、数値、ブール値、削除を選べます",
+                "Choose string, number, boolean or remove",
+                "可选择字符串、数值、布尔值或删除",
+                "Elige cadena, número, booleano o eliminar")),
+            (CL("プロファイルを適用", "Apply a Profile",
+                "应用配置文件", "Aplicar un perfil"),
+             CL("保存済みプロファイルの名前で適用",
+                "Apply a saved profile by name",
+                "按名称应用已保存的配置文件",
+                "Aplica un perfil guardado por nombre")),
+            (CL("Gestaltの値を読む", "Read a Gestalt Value",
+                "读取 Gestalt 值", "Leer un valor de Gestalt"),
+             CL("書き換えなしで現在の値を返します",
+                "Returns the current value without writing",
+                "不写入，返回当前值",
+                "Devuelve el valor actual sin escribir")),
+            (CL("リスプリング", "Respring", "注销", "Respring"),
+             CL("Pudd1eを開いてSpringBoardを再起動",
+                "Opens Pudd1e and restarts SpringBoard",
+                "打开 Pudd1e 并重启 SpringBoard",
+                "Abre Pudd1e y reinicia SpringBoard")),
+        ]
+    }
+}
+
+/// What to do with a chosen preset or setting.
+enum MoreSwitchAction: String, AppEnum {
+    case on, off, toggle
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation {
+        "オン・オフ"
+    }
+    static var caseDisplayRepresentations: [MoreSwitchAction: DisplayRepresentation] {
+        [
+            .on: "オンにする",
+            .off: "オフにする",
+            .toggle: "切り替える",
+        ]
+    }
+}
+
+/// Dynamic Island choices, by formal name.
+enum MoreDynamicIslandChoice: String, AppEnum {
+    case enable
+    case alwaysRenderOn
+    case alwaysRenderOff
+    case subtype2436
+    case subtype2556
+    case subtype2622
+    case subtype2670
+    case subtype2736
+    case subtype2796
+    case subtype2868
+    case subtype2976
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation {
+        "Dynamic Islandの種類"
+    }
+    static var caseDisplayRepresentations: [MoreDynamicIslandChoice: DisplayRepresentation] {
+        [
+            .enable: "Dynamic Islandを有効化",
+            .alwaysRenderOn: "Dynamic Islandを常に描画（オン）",
+            .alwaysRenderOff: "Dynamic Islandを常に描画（オフ）",
+            .subtype2436: "サブタイプ 2436（ホームバー）",
+            .subtype2556: "サブタイプ 2556",
+            .subtype2622: "サブタイプ 2622",
+            .subtype2670: "サブタイプ 2670",
+            .subtype2736: "サブタイプ 2736",
+            .subtype2796: "サブタイプ 2796",
+            .subtype2868: "サブタイプ 2868",
+            .subtype2976: "サブタイプ 2976",
+        ]
+    }
+
+    var presetID: String? {
+        switch self {
+        case .enable: return "dynamicIsland"
+        case .subtype2436: return "homeBar2436"
+        case .subtype2556: return "subtype2556"
+        case .subtype2622: return "subtype2622"
+        case .subtype2670: return "subtype2670"
+        case .subtype2736: return "subtype2736"
+        case .subtype2796: return "subtype2796"
+        case .subtype2868: return "subtype2868"
+        case .subtype2976: return "subtype2976"
+        case .alwaysRenderOn, .alwaysRenderOff: return nil
+        }
+    }
+}
+
+/// Preset choices, by formal name.
+enum MorePresetChoice: String, AppEnum {
+    case packPowerSave, packProLike, packAI, packDisplayMax
+    case packSELife, packIslandHomeBar, packCamera, packExperiment
+    case aod, aodFlipbook, aodVibrancy, aodHighLuminance
+    case dynamicIsland, liquidGlass, parallaxOff, hdrPhoto, pwm
+    case bootChime, chargeLimit, tapToWake, actionButton
+    case cameraControl, collisionSOS, stageManager, ipadApps
+    case ai, generative, siriAIMode
+    case regionUS, regionJP, regionHK, regionCN, regionTW
+    case regionUK, regionCA
+    case flipbook1, flipbook3, flipbook5
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation {
+        "プリセット"
+    }
+    static var caseDisplayRepresentations: [MorePresetChoice: DisplayRepresentation] {
+        [
+            .packPowerSave: "省電力パック",
+            .packProLike: "Proモデル向けパック",
+            .packAI: "インテリジェンスパック",
+            .packDisplayMax: "高輝度ディスプレイパック",
+            .packSELife: "長持ちパック",
+            .packIslandHomeBar: "Dynamic Islandとホームバー",
+            .packCamera: "カメラ機能パック",
+            .packExperiment: "実験用パック",
+            .aod: "常時表示（AOD）",
+            .aodFlipbook: "AODフリップブック",
+            .aodVibrancy: "AOD Vibrancy",
+            .aodHighLuminance: "高輝度AOD",
+            .dynamicIsland: "Dynamic Island",
+            .liquidGlass: "Liquid Glass 低電力",
+            .parallaxOff: "視差効果を止める",
+            .hdrPhoto: "HDR写真表示",
+            .pwm: "PWM調光フラグ",
+            .bootChime: "起動・終了音",
+            .chargeLimit: "充電上限",
+            .tapToWake: "タップでスリープ解除",
+            .actionButton: "アクションボタン設定",
+            .cameraControl: "カメラコントロール設定",
+            .collisionSOS: "衝突検出SOS",
+            .stageManager: "ステージマネージャ",
+            .ipadApps: "iPadアプリ互換",
+            .ai: "AI機能フラグ",
+            .generative: "生成モデルシステム",
+            .siriAIMode: "Siri AIモード",
+            .regionUS: "地域コード 米国（LL）",
+            .regionJP: "地域コード 日本（J）",
+            .regionHK: "地域コード 香港（ZA）",
+            .regionCN: "地域コード 中国本土（CH）",
+            .regionTW: "地域コード 台湾（TA）",
+            .regionUK: "地域コード 英国（B）",
+            .regionCA: "地域コード カナダ（C）",
+            .flipbook1: "フリップブック件数 1",
+            .flipbook3: "フリップブック件数 3",
+            .flipbook5: "フリップブック件数 5",
+        ]
+    }
+
+    var presetID: String {
+        switch self {
+        case .flipbook1: return "aodFlipbookCount1"
+        case .flipbook3: return "aodFlipbookCount3"
+        case .flipbook5: return "aodFlipbookCount5"
+        default: return rawValue
+        }
+    }
+}
+
+/// Value kind choices for key editing, by formal name.
+enum MoreValueKindChoice: String, AppEnum {
+    case string, number, boolean, remove
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation {
+        "値の種類"
+    }
+    static var caseDisplayRepresentations: [MoreValueKindChoice: DisplayRepresentation] {
+        [
+            .string: "文字列",
+            .number: "数値",
+            .boolean: "ブール値",
+            .remove: "削除",
+        ]
+    }
+}
+
+struct MoreChooseDynamicIslandIntent: AppIntent {
+    static var title: LocalizedStringResource = "Dynamic Islandを選ぶ"
+    static var description = IntentDescription(
+        "Dynamic Islandの有効化、常に描画、サブタイプを選んで適用します。変更する前に自動でバックアップを作成します。")
+
+    @Parameter(title: "Dynamic Islandの種類")
+    var choice: MoreDynamicIslandChoice
+
+    @Parameter(title: "確認済み", default: false)
+    var confirm: Bool
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("\(\.$choice)を適用する（確認済み：\(\.$confirm)）")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        try MoreShortcuts.guardWrite(confirm: confirm)
+        let store = await MoreShortcuts.loadedStore()
+        switch choice {
+        case .alwaysRenderOn:
+            try IslandRender.set(true, store: store)
+        case .alwaysRenderOff:
+            try IslandRender.set(false, store: store)
+        default:
+            guard let id = choice.presetID,
+                  let preset = Presets.all.first(where: { $0.id == id })
+            else {
+                throw MoreFiles.error("選んだ項目が見つかりませんでした。",
+                                      "The chosen item was not found.",
+                                      "未找到所选项目。",
+                                      "No se encontró el elemento elegido.")
+            }
+            if !store.isPresetOn(preset) {
+                store.togglePreset(preset)
+            }
+            try await MoreShortcuts.applyAndWait(store)
+        }
+        store.recordHistory(title: "Dynamic Island",
+                            detail: choice.rawValue)
+        return .result(dialog: "適用しました。リスプリングすると反映される場合があります。")
+    }
+}
+
+struct MoreApplyPresetIntent: AppIntent {
+    static var title: LocalizedStringResource = "プリセットを適用"
+    static var description = IntentDescription(
+        "パックやプリセットを選んで、オン、オフ、切り替えのどれかで適用します。変更する前に自動でバックアップを作成します。")
+
+    @Parameter(title: "プリセット")
+    var preset: MorePresetChoice
+
+    @Parameter(title: "オン・オフ")
+    var action: MoreSwitchAction
+
+    @Parameter(title: "確認済み", default: false)
+    var confirm: Bool
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("\(\.$preset)を\(\.$action)（確認済み：\(\.$confirm)）")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        try MoreShortcuts.guardWrite(confirm: confirm)
+        let store = await MoreShortcuts.loadedStore()
+        guard let found = Presets.all.first(
+            where: { $0.id == preset.presetID }) else {
+            throw MoreFiles.error("選んだプリセットが見つかりませんでした。",
+                                  "The chosen preset was not found.",
+                                  "未找到所选预设。",
+                                  "No se encontró el preajuste elegido.")
+        }
+        let isOn = store.isPresetOn(found)
+        switch action {
+        case .on where !isOn, .off where isOn, .toggle:
+            store.togglePreset(found)
+        default:
+            break
+        }
+        try await MoreShortcuts.applyAndWait(store)
+        return .result(dialog: "適用しました。リスプリングすると反映される場合があります。")
+    }
+}
+
+struct MoreToggleIndividualIntent: AppIntent {
+    static var title: LocalizedStringResource = "個別設定を切り替える"
+    static var description = IntentDescription(
+        "Gestaltの項目をキーで指定して切り替えます。変更する前に自動でバックアップを作成します。")
+
+    @Parameter(title: "Gestaltキー")
+    var key: String
+
+    @Parameter(title: "オン・オフ")
+    var action: MoreSwitchAction
+
+    @Parameter(title: "確認済み", default: false)
+    var confirm: Bool
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("\(\.$key)を\(\.$action)（確認済み：\(\.$confirm)）")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        try MoreShortcuts.guardWrite(confirm: confirm)
+        let store = await MoreShortcuts.loadedStore()
+        guard store.dangerousEditingEnabled else {
+            throw MoreFiles.error(
+                "危険なGestaltキーの編集が有効化されていません。Pudd1eの設定でオンにしてください。",
+                "Dangerous Gestalt key editing is not enabled. Turn it on in Pudd1e Settings.",
+                "尚未启用危险 Gestalt 键编辑。请在 Pudd1e 设置中打开。",
+                "La edición peligrosa de claves Gestalt no está activada. Actívala en los ajustes de Pudd1e.")
+        }
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard store.allGestaltKeys.contains(trimmed) else {
+            throw MoreFiles.error(
+                "そのGestaltキーは見つかりませんでした。個別設定で確認してください。",
+                "That Gestalt key was not found. Check Individual Settings.",
+                "未找到该 Gestalt 键。请在个别设置中确认。",
+                "No se encontró esa clave de Gestalt. Compruébala en Ajustes individuales.")
+        }
+        let isOn = store.isKeyOn(trimmed)
+        switch action {
+        case .on where !isOn, .off where isOn, .toggle:
+            store.toggleKey(trimmed)
+        default:
+            break
+        }
+        try await MoreShortcuts.applyAndWait(store)
+        return .result(dialog: "適用しました。リスプリングすると反映される場合があります。")
+    }
+}
+
+struct MoreEditKeyIntent: AppIntent {
+    static var title: LocalizedStringResource = "キーを編集"
+    static var description = IntentDescription(
+        "Gestaltのキーを、文字列、数値、ブール値、削除のどれかで編集します。変更する前に自動でバックアップを作成します。")
+
+    @Parameter(title: "Gestaltキー")
+    var key: String
+
+    @Parameter(title: "値の種類")
+    var kind: MoreValueKindChoice
+
+    @Parameter(title: "値")
+    var value: String
+
+    @Parameter(title: "確認済み", default: false)
+    var confirm: Bool
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("\(\.$key)を\(\.$kind)で\(\.$value)に編集する（確認済み：\(\.$confirm)）")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        try MoreShortcuts.guardWrite(confirm: confirm)
+        let store = await MoreShortcuts.loadedStore()
+        guard store.dangerousEditingEnabled else {
+            throw MoreFiles.error(
+                "危険なGestaltキーの編集が有効化されていません。Pudd1eの設定でオンにしてください。",
+                "Dangerous Gestalt key editing is not enabled. Turn it on in Pudd1e Settings.",
+                "尚未启用危险 Gestalt 键编辑。请在 Pudd1e 设置中打开。",
+                "La edición peligrosa de claves Gestalt no está activada. Actívala en los ajustes de Pudd1e.")
+        }
+        let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedValue = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        let staged: StagedValue
+        switch kind {
+        case .string:
+            staged = .set(trimmedValue)
+        case .number:
+            let digits = trimmedValue.filter { $0.isASCII && $0.isNumber }
+            guard digits == trimmedValue, let number = Int64(digits) else {
+                throw MoreFiles.error(
+                    "数値は数字だけで入力してください。",
+                    "Enter numbers using digits only.",
+                    "数值请只输入数字。",
+                    "Introduce el número solo con dígitos.")
+            }
+            staged = .set(NSNumber(value: number))
+        case .boolean:
+            staged = .set(NSNumber(value: ["true", "1", "yes", "on"]
+                .contains(trimmedValue.lowercased())))
+        case .remove:
+            staged = .remove
+        }
+        guard store.stageField(key: trimmedKey, value: staged) else {
+            throw MoreFiles.error(
+                "予約できませんでした。設定を確認してください。",
+                "Could not stage the change. Check Settings.",
+                "无法预约更改。请确认设置。",
+                "No se pudo preparar el cambio. Comprueba los ajustes.")
+        }
+        try await MoreShortcuts.applyAndWait(store)
+        return .result(dialog: "適用しました。リスプリングすると反映される場合があります。")
+    }
+}
+
+struct MoreApplyProfileIntent: AppIntent {
+    static var title: LocalizedStringResource = "プロファイルを適用"
+    static var description = IntentDescription(
+        "保存済みプロファイルを名前で選んで適用します。変更する前に自動でバックアップを作成します。")
+
+    @Parameter(title: "プロファイル名")
+    var name: String
+
+    @Parameter(title: "確認済み", default: false)
+    var confirm: Bool
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("プロファイル\(\.$name)を適用する（確認済み：\(\.$confirm)）")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        try MoreShortcuts.guardWrite(confirm: confirm)
+        let store = await MoreShortcuts.loadedStore()
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let profile = store.profiles.first(where: {
+            $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame
+        }) else {
+            throw MoreFiles.error(
+                "その名前のプロファイルが見つかりませんでした。",
+                "No profile with that name was found.",
+                "未找到该名称的配置文件。",
+                "No se encontró un perfil con ese nombre.")
+        }
+        store.applyProfile(profile)
+        try await MoreShortcuts.applyAndWait(store)
+        return .result(dialog: "適用しました。リスプリングすると反映される場合があります。")
+    }
+}
+
+struct MoreReadGestaltIntent: AppIntent {
+    static var title: LocalizedStringResource = "Gestaltの値を読む"
+    static var description = IntentDescription(
+        "Gestaltの現在の値を、書き換えなしで返します。")
+
+    @Parameter(title: "Gestaltキー")
+    var key: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("\(\.$key)の値を読む")
+    }
+
+    @MainActor
+    func perform() async throws
+        -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let store = await MoreShortcuts.loadedStore()
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = Store.describeWithKind(store.effectiveValue(for: trimmed))
+        return .result(value: value, dialog: "\(value)")
+    }
+}
+
+struct MoreRespringIntent: AppIntent {
+    static var title: LocalizedStringResource = "リスプリング"
+    static var description = IntentDescription(
+        "Pudd1eを開いてSpringBoardを再起動します。")
+    static var openAppWhenRun: Bool { true }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        UserDefaults.standard.set(true,
+                                  forKey: MoreShortcuts.pendingRespringKey)
+        return .result(dialog: "SpringBoardを再起動します。")
+    }
+}
+
+struct MoreAppShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: MoreChooseDynamicIslandIntent(),
+            phrases: [
+                "\(.applicationName)でDynamic Islandを選ぶ",
+                "\(.applicationName)のDynamic Islandを変更",
+            ],
+            shortTitle: "Dynamic Islandを選ぶ",
+            systemImageName: "capsule.fill")
+        AppShortcut(
+            intent: MoreApplyPresetIntent(),
+            phrases: [
+                "\(.applicationName)でプリセットを適用",
+            ],
+            shortTitle: "プリセットを適用",
+            systemImageName: "slider.horizontal.3")
+        AppShortcut(
+            intent: MoreRespringIntent(),
+            phrases: [
+                "\(.applicationName)でリスプリング",
+            ],
+            shortTitle: "リスプリング",
+            systemImageName: "arrow.triangle.2.circlepath")
+    }
+}

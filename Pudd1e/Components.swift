@@ -16,7 +16,8 @@ enum DS {
     static let rowSpacing: CGFloat = 12
     static let textSpacing: CGFloat = 2
     static let tapTarget: CGFloat = 44
-    static let infoWidth: CGFloat = 40
+    /// Info-button tap width: the full 44pt tap target.
+    static let infoWidth: CGFloat = 44
     static let imageRadius: CGFloat = 16
     static let emblem: CGFloat = 64
 }

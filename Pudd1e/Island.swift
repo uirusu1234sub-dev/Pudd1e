@@ -133,6 +133,11 @@ struct IslandToggleRow: View {
     @State private var enabled = false
     @State private var loaded = false
     @State private var busy = false
+    /// The value currently in the file. onChange only writes
+    /// when the switch differs from it, so setting `enabled`
+    /// from the file (or putting it back after a failed write)
+    /// is never mistaken for the user flipping the switch.
+    @State private var applied: Bool? = nil
 
     var body: some View {
         HStack(spacing: DS.rowSpacing) {
@@ -157,7 +162,7 @@ struct IslandToggleRow: View {
                 .disabled(!loaded || busy)
                 .sensoryFeedback(.selection, trigger: enabled)
                 .onChange(of: enabled) { value in
-                    guard loaded, !busy else { return }
+                    guard loaded, !busy, applied != value else { return }
                     apply(value)
                 }
         }
@@ -171,6 +176,7 @@ struct IslandToggleRow: View {
             do {
                 let on = try IslandRender.isOn(store: store)
                 await MainActor.run {
+                    applied = on
                     enabled = on
                     loaded = true
                     busy = false
@@ -190,6 +196,7 @@ struct IslandToggleRow: View {
             do {
                 try IslandRender.set(on, store: store)
                 await MainActor.run {
+                    applied = on
                     busy = false
                     store.appendLog(on
                         ? L("Dynamic Islandを常に描画：オン")

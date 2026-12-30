@@ -22,8 +22,13 @@ struct Preset: Identifiable {
 extension Preset {
     var group: String? {
         switch id {
-        case "regionUS", "regionJP": return L("地域コード")
-        case "homeBar2436", "subtype2556", "subtype2736": return L("サブタイプ")
+        case "regionUS", "regionJP", "regionHK", "regionCN",
+             "regionTW", "regionUK", "regionCA":
+            return L("地域コード")
+        case "homeBar2436", "subtype2556", "subtype2736",
+             "subtype2796", "subtype2976", "subtype2622",
+             "subtype2868", "subtype2670":
+            return L("サブタイプ")
         case "aodFlipbookCount1", "aodFlipbookCount3", "aodFlipbookCount5":
             return L("フリップブック件数")
         default: return choiceGroup
@@ -66,7 +71,7 @@ enum Presets {
                         "j8/Omm6s1lsmTDFsXjsBfA": NSNumber(value: 1),
                         "aoJSd/MXk7M40NgXTM6x+g": NSNumber(value: 1),
                         "qqrspu7CpuPdZwSDxNY+Fg": NSNumber(value: 1),
-                        "UIParallaxCapability": NSNumber(value: 0),
+                        "mmu76v66k1dAtghToInT8g": NSNumber(value: 0),
                         "SAGvsp6O6kAQ4fEfDJpC4Q": NSNumber(value: 1)],
                caution: true),
         Preset(id: "packProLike", category: L("パック"), title: L("Proモデル向けパック"),
@@ -105,7 +110,7 @@ enum Presets {
                         "j8/Omm6s1lsmTDFsXjsBfA": NSNumber(value: 1),
                         "aoJSd/MXk7M40NgXTM6x+g": NSNumber(value: 1),
                         "qqrspu7CpuPdZwSDxNY+Fg": NSNumber(value: 1),
-                        "UIParallaxCapability": NSNumber(value: 0),
+                        "mmu76v66k1dAtghToInT8g": NSNumber(value: 0),
                         "SAGvsp6O6kAQ4fEfDJpC4Q": NSNumber(value: 1),
                         "37NVydb//GP/GrhuTN+exg": NSNumber(value: 1),
                         "yZf3GTRMGTuwSV/lD7Cagw": NSNumber(value: 1),
@@ -162,7 +167,7 @@ enum Presets {
                symbol: "drop.fill", values: ["SAGvsp6O6kAQ4fEfDJpC4Q": NSNumber(value: 1)]),
         Preset(id: "parallaxOff", category: L("ディスプレイ"), title: L("視差効果を止める"),
                detail: L("端末の動きに合わせて壁紙が動くのを止めます。"),
-               symbol: "square.3.layers.3d.top.filled", values: ["UIParallaxCapability": NSNumber(value: 0)]),
+               symbol: "square.3.layers.3d.top.filled", values: ["mmu76v66k1dAtghToInT8g": NSNumber(value: 0)]),
         Preset(id: "hdrPhoto", category: L("ディスプレイ"), title: L("HDR写真表示"),
                detail: L("写真のHDR表示を有効にします。"),
                symbol: "photo.fill", values: ["a1r7npIrhXsZ7SmKRKC1eA": NSNumber(value: 1)]),
@@ -253,6 +258,95 @@ enum Presets {
         Preset(id: "srd", category: L("上級者向け"), title: L("SRDフラグ"),
                detail: L("SRD能力フラグを変更します。AppleのSRD端末として認められるものではありません。"),
                symbol: "shield.fill", values: ["XYlJKKkj2hztRP1NWWnhlw": NSNumber(value: 1)], caution: true),
+        // MARK: Appended later (kept at the end so blue-particle
+        // photos saved with the shorter list still line up)
+        Preset(id: "displayPort", category: L("ディスプレイ"), title: L("DisplayPort出力"),
+               detail: L("DisplayPort出力に対応しているものとして扱います。対応するハードウェアが別途必要です。"),
+               symbol: "display", values: ["CoWnN4xo783YGn4wLrUatA": NSNumber(value: 1)], caution: true),
+        Preset(id: "audioMix", category: L("デバイス"), title: L("オーディオミックス"),
+               detail: L("対応するメディアのオーディオミックス機能を有効にします。"),
+               symbol: "waveform.badge.magnifyingglass", values: ["aVL5GE3tx0LSCI/ErfrJGA": NSNumber(value: 1)]),
+        Preset(id: "spatialFaceTimeAudio", category: L("デバイス"), title: L("FaceTimeの空間オーディオ"),
+               detail: L("FaceTimeの空間オーディオ再生を有効にします。"),
+               symbol: "person.wave.2.fill", values: ["/EVOCjM/Nmb2roP5ebtEFA": NSNumber(value: 1)]),
+        Preset(id: "applePencil", category: L("デバイス"), title: "Apple Pencil",
+               detail: L("Apple Pencilの設定を表示します。対応するハードウェアが別途必要です。"),
+               symbol: "pencil.tip", values: ["yhHcB0iH0d1XzPO/CFd3ow": NSNumber(value: 1)]),
+        Preset(id: "ipadOSUI", category: L("デバイス"), title: L("iPadOSの画面"),
+               detail: L("iPadのマルチタスク機能（Medusa）を有効にし、画面をiPadOSに近づけます。動作が不安定になることがあります。問題があれば、バックアップから復元してください。"),
+               symbol: "ipad.landscape",
+               values: ["uKc7FPnEO++lVhHWHFlGbQ": NSNumber(value: 1),
+                        "mG0AnH/Vy1veoqoLRAIgTA": NSNumber(value: 1),
+                        "UCG5MkVahJxG1YULbbd5Bg": NSNumber(value: 1),
+                        "ZYqko/XM5zD3XBfN5RmaXA": NSNumber(value: 1),
+                        "nVh/gwNpy7Jv1NOk00CMrw": NSNumber(value: 1),
+                        "qeaj75wk3HF4DwQ8qbIi7g": NSNumber(value: 1)],
+               caution: true),
+        Preset(id: "siriOnDevice", category: L("インテリジェンス"), title: L("オンデバイスSiri"),
+               detail: L("端末上でSiriを理解する機能のフラグを変更します。Apple IntelligenceのSiri画面に影響することがあります。元の値は記録され、オフで戻ります。"),
+               symbol: "waveform.badge.plus", values: ["K/R1GfGfCkXvEhaPS2Vrng": NSNumber(value: 1)], caution: true),
+        Preset(id: "audioIntelligence", category: L("インテリジェンス"), title: L("オーディオインテリジェンス"),
+               detail: L("オーディオインテリジェンスに対応しているものとして扱います。ご利用いただけるかどうかは、ハードウェア、地域、およびAppleのサービスにより異なります。"),
+               symbol: "ear.badge.waveform", values: ["rb2tKZxlj0Gm2tBmUQSLqQ": NSNumber(value: 1)], caution: true),
+        Preset(id: "personalTranslator", category: L("インテリジェンス"), title: L("パーソナル翻訳"),
+               detail: L("パーソナル翻訳に対応しているものとして扱います。ご利用いただけるかどうかは、ハードウェア、地域、およびAppleのサービスにより異なります。"),
+               symbol: "translate", values: ["M1n2sAqf33NAOgZRGxQYBA": NSNumber(value: 1)], caution: true),
+        Preset(id: "photosCleanUp", category: L("インテリジェンス"), title: L("写真のクリーンアップ"),
+               detail: L("写真のクリーンアップに対応しているものとして扱います。ご利用いただけるかどうかは、ハードウェア、地域、およびAppleのサービスにより異なります。"),
+               symbol: "wand.and.stars.inverse", values: ["XNCjqOupLM/S8fNyxRNQTA": NSNumber(value: 1)], caution: true),
+        Preset(id: "handwritingSynthesis", category: L("インテリジェンス"), title: L("手書き合成"),
+               detail: L("手書き合成モデルに対応しているものとして扱います。ご利用いただけるかどうかは、ハードウェア、地域、およびAppleのサービスにより異なります。"),
+               symbol: "pencil.and.scribble", values: ["YgYIIViDt1kgzyIsIV61vA": NSNumber(value: 1)], caution: true),
+        Preset(id: "alwaysListeningSiri", category: L("インテリジェンス"), title: L("常時待ち受けのHey Siri"),
+               detail: L("常時待ち受けのHey Siriに対応しているものとして扱います。ご利用いただけるかどうかは、ハードウェアにより異なります。"),
+               symbol: "mic.badge.plus", values: ["TusANsf9Lfe3P/9fIXXSrQ": NSNumber(value: 1)], caution: true),
+        Preset(id: "regionHK", category: L("インテリジェンス"), title: L("地域コード 香港（ZA）"),
+               detail: L("地域コードをZAに変更します。販売地域のサフィックスはそのままです。"),
+               symbol: "globe.asia.australia.fill", values: ["h63QSdBCiT/z0WU6rdQv6Q": "ZA"], caution: true),
+        Preset(id: "regionCN", category: L("インテリジェンス"), title: L("地域コード 中国本土（CH）"),
+               detail: L("地域コードをCHに変更します。販売地域のサフィックスはそのままです。"),
+               symbol: "globe.asia.australia.fill", values: ["h63QSdBCiT/z0WU6rdQv6Q": "CH"], caution: true),
+        Preset(id: "regionTW", category: L("インテリジェンス"), title: L("地域コード 台湾（TA）"),
+               detail: L("地域コードをTAに変更します。販売地域のサフィックスはそのままです。"),
+               symbol: "globe.asia.australia.fill", values: ["h63QSdBCiT/z0WU6rdQv6Q": "TA"], caution: true),
+        Preset(id: "regionUK", category: L("インテリジェンス"), title: L("地域コード 英国（B）"),
+               detail: L("地域コードをBに変更します。販売地域のサフィックスはそのままです。"),
+               symbol: "globe.europe.africa.fill", values: ["h63QSdBCiT/z0WU6rdQv6Q": "B"], caution: true),
+        Preset(id: "regionCA", category: L("インテリジェンス"), title: L("地域コード カナダ（C）"),
+               detail: L("地域コードをCに変更します。販売地域のサフィックスはそのままです。"),
+               symbol: "globe.americas.fill", values: ["h63QSdBCiT/z0WU6rdQv6Q": "C"], caution: true),
+        Preset(id: "subtype2796", category: L("ディスプレイ"), title: L("サブタイプ 2796"),
+               detail: L("ArtworkDeviceSubtypeを2796にします。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+               symbol: "capsule.portrait.fill",
+               values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2796)]],
+               caution: true, merge: true),
+        Preset(id: "subtype2976", category: L("ディスプレイ"), title: L("サブタイプ 2976"),
+               detail: L("ArtworkDeviceSubtypeを2976にします。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+               symbol: "capsule.portrait.fill",
+               values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2976)]],
+               caution: true, merge: true),
+        Preset(id: "subtype2622", category: L("ディスプレイ"), title: L("サブタイプ 2622"),
+               detail: L("ArtworkDeviceSubtypeを2622にします。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+               symbol: "capsule.portrait.fill",
+               values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2622)]],
+               caution: true, merge: true),
+        Preset(id: "subtype2868", category: L("ディスプレイ"), title: L("サブタイプ 2868"),
+               detail: L("ArtworkDeviceSubtypeを2868にします。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+               symbol: "capsule.portrait.fill",
+               values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2868)]],
+               caution: true, merge: true),
+        Preset(id: "subtype2670", category: L("ディスプレイ"), title: L("サブタイプ 2670"),
+               detail: L("ArtworkDeviceSubtypeを2670にします。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+               symbol: "capsule.portrait.fill",
+               values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2670)]],
+               caution: true, merge: true),
+        Preset(id: "internalSettings", category: L("上級者向け"), title: L("内部設定バンドル"),
+               detail: L("Appleの内部設定バンドルを表示します。一部のシステムサービスの動作が変わることがあります。"),
+               symbol: "gearshape.2.fill", values: ["Oji6HRoPi7rH7HPdWVakuw": NSNumber(value: 1)], caution: true),
+        Preset(id: "storeDemoMode", category: L("上級者向け"), title: L("ストアデモモード"),
+               detail: L("Apple Storeの展示機として扱います。ホーム画面が固定されたり、Webクリップが削除されたりすることがあります。"),
+               symbol: "storefront.fill", values: ["aadL+4GFBDe6DdsUD2HGGw": NSNumber(value: 1)], caution: true),
+
         ]
     }
 }
@@ -303,6 +397,27 @@ extension Preset {
         case "internal": return L("内部メニューを表示")
         case "internalBuild": return L("内部ビルドとして扱う")
         case "srd": return L("SRD能力フラグ")
+        case "displayPort": return L("DisplayPort出力として扱う")
+        case "audioMix": return L("オーディオミックスを有効化")
+        case "spatialFaceTimeAudio": return L("空間オーディオを有効化")
+        case "applePencil": return L("設定を表示")
+        case "ipadOSUI": return L("iPadのマルチタスクを有効化")
+        case "siriOnDevice": return L("オンデバイス理解のフラグ")
+        case "audioIntelligence": return L("対応として扱う")
+        case "personalTranslator": return L("対応として扱う")
+        case "photosCleanUp": return L("対応として扱う")
+        case "handwritingSynthesis": return L("対応として扱う")
+        case "alwaysListeningSiri": return L("常時待ち受けとして扱う")
+        case "regionHK": return L("地域コード ZA")
+        case "regionCN": return L("地域コード CH")
+        case "regionTW": return L("地域コード TA")
+        case "regionUK": return L("地域コード B")
+        case "regionCA": return L("地域コード C")
+        case "subtype2796", "subtype2976", "subtype2622",
+             "subtype2868", "subtype2670":
+            return L("Dynamic Island向けサブタイプ")
+        case "internalSettings": return L("内部設定を表示")
+        case "storeDemoMode": return L("展示機として扱う")
         default: return ""
         }
     }
