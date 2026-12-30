@@ -135,7 +135,7 @@ enum Presets {
                symbol: "drop.fill", values: ["SAGvsp6O6kAQ4fEfDJpC4Q": NSNumber(value: 1)]),
         Preset(id: "parallaxOff", category: L("ディスプレイ"), title: L("視差効果を止める"),
                detail: L("端末の動きに合わせて壁紙が動くのを止めます。"),
-               symbol: "square.3.layers.3d.fill", values: ["UIParallaxCapability": NSNumber(value: 0)]),
+               symbol: "square.3.layers.3d.top.filled", values: ["UIParallaxCapability": NSNumber(value: 0)]),
         Preset(id: "hdrPhoto", category: L("ディスプレイ"), title: L("HDR写真表示"),
                detail: L("写真のHDR表示を有効にします。"),
                symbol: "photo.fill", values: ["a1r7npIrhXsZ7SmKRKC1eA": NSNumber(value: 1)]),
