@@ -370,7 +370,7 @@ struct HomeView: View {
             if let update = updates.available {
                 Section {
                     NavigationLink(destination: SoftwareUpdateView()) {
-                        RowLabel(title: L("PotHo1e \(update.version) が利用可能です"),
+                        RowLabel(title: L("Pudd1e \(update.version) が利用可能です"),
                                  detail: L("ソフトウェアアップデート"),
                                  symbol: "gearshape.fill", color: .red)
                     }
@@ -432,7 +432,7 @@ struct HomeView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("PotHo1e")
+        .navigationTitle("Pudd1e")
         .refreshable { await store.loadAndWait() }
         .confirmationDialog(L("最新のバックアップから復元しますか？"),
                             isPresented: $confirmingRestore, titleVisibility: .visible) {
@@ -912,7 +912,7 @@ struct AboutView: View {
                         .frame(width: DS.emblem, height: DS.emblem)
                         .background(Color.accentColor.opacity(0.12), in: .circle)
                         .accessibilityHidden(true)
-                    Text("PotHo1e").font(.title3.bold())
+                    Text("Pudd1e").font(.title3.bold())
                     Text(L("iPhoneのためのカスタマイズアプリです。"))
                         .font(.footnote).foregroundStyle(.secondary)
                     Text(L("バージョン \(version)"))
@@ -938,12 +938,6 @@ struct AboutView: View {
             }
 
             Section {
-                VStack(alignment: .leading, spacing: DS.textSpacing) {
-                    Text(L("名前の由来"))
-                    Text(L("potholeは、道路の穴ぼこを意味します。脱獄の世界では、「穴」は入口を表します。hotd0gやworse_queryといったexploitの穴を通り、端末をカスタマイズするアプリであることから、oを0に置き換えて名付けました。"))
-                        .font(.footnote).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 VStack(alignment: .leading, spacing: DS.textSpacing) {
                     Text(L("ご利用いただける機能"))
                     Text(L("プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、リスプリング、ファイルの閲覧、キャッシュの削除、バッテリーと温度の確認、画面更新の測定、AIによるご案内などをご利用いただけます。すべてiPhone上で完結します。"))

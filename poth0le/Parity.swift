@@ -440,7 +440,7 @@ struct IPAInstallView: View {
             } header: {
                 Text(L("ライブラリ"))
             } footer: {
-                Text(L("PotHo1e自体はApple IDで署名したり、直接インストールしたりはできません。署名とインストールにはAltLoad、SideStore、Feather、LiveContainerなどの専用ツールが必要です。ここではIPAの保管と内容確認、専用ツールへの引き渡しを行います。"))
+                Text(L("Pudd1e自体はApple IDで署名したり、直接インストールしたりはできません。署名とインストールにはAltLoad、SideStore、Feather、LiveContainerなどの専用ツールが必要です。ここではIPAの保管と内容確認、専用ツールへの引き渡しを行います。"))
             }
 
             if library.items.isEmpty {
@@ -754,7 +754,7 @@ struct AppIDView: View {
                 }
             }
             Section {
-                Text(L("再署名（リフレッシュ）自体はPotHo1eではできません。期限が近づいたら通知し、SideStoreやAltLoadで更新できるよう案内します。"))
+                Text(L("再署名（リフレッシュ）自体はPudd1eではできません。期限が近づいたら通知し、SideStoreやAltLoadで更新できるよう案内します。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
 
@@ -794,7 +794,7 @@ struct AppIDView: View {
                         pairingName = nil
                     } label: { Label(L("ペアリングファイルを削除"), systemImage: "trash") }
                 }
-                Text(L("ペアリングファイルと証明書は秘密情報です。誰にも共有しないでください。PotHo1eは保管と確認だけを行い、ペアリング自体は行いません。iOS 27ではAltLoadなどの自己ペアリング、それ以前はコンピュータで作成したペアリングファイルが必要です。"))
+                Text(L("ペアリングファイルと証明書は秘密情報です。誰にも共有しないでください。Pudd1eは保管と確認だけを行い、ペアリング自体は行いません。iOS 27ではAltLoadなどの自己ペアリング、それ以前はコンピュータで作成したペアリングファイルが必要です。"))
                     .font(.footnote).foregroundStyle(.orange)
             }
         }
@@ -861,7 +861,7 @@ struct AppIDView: View {
             }
             let content = UNMutableNotificationContent()
             content.title = L("署名の期限が近づいています")
-            content.body = L("SideStoreやAltLoadでPotHo1eを更新してください。")
+            content.body = L("SideStoreやAltLoadでPudd1eを更新してください。")
             content.sound = .default
             let fireDate = expiration.addingTimeInterval(-24 * 3600)
             let interval = max(60, fireDate.timeIntervalSinceNow)
@@ -911,7 +911,7 @@ struct DaemonPlanView: View {
             } header: {
                 Text(L("無効化したいデーモン"))
             } footer: {
-                Text(L("PotHo1eではデーモンを直接無効化できません。無効化にはペアリングと専用転送（minimuxer等）を使うGoldenNugget Mobileなどのツールが必要です。ここでは選択をplistとして書き出し、対応ツールで使える形にします。"))
+                Text(L("Pudd1eではデーモンを直接無効化できません。無効化にはペアリングと専用転送（minimuxer等）を使うGoldenNugget Mobileなどのツールが必要です。ここでは選択をplistとして書き出し、対応ツールで使える形にします。"))
             }
             Section {
                 Button(L("選択をplistに書き出す")) { export() }
@@ -963,7 +963,7 @@ struct PosterPackView: View {
                     Label(L(".tendies / .batterを追加"), systemImage: "photo.badge.plus")
                 }
             } footer: {
-                Text(L("PotHo1eではPosterBoardへ直接適用できません。iOS 27.3では従来の経路が塞がれており、直接適用にはペアリングと専用転送を使うツールが必要です。ここではパックの保管、内容確認、対応ツールへの引き渡しを行います。"))
+                Text(L("Pudd1eではPosterBoardへ直接適用できません。iOS 27.3では従来の経路が塞がれており、直接適用にはペアリングと専用転送を使うツールが必要です。ここではパックの保管、内容確認、対応ツールへの引き渡しを行います。"))
             }
             ForEach(packs, id: \.0) { pack in
                 Section(pack.0) {
@@ -1056,13 +1056,13 @@ struct RefreshRateView: View {
                 LabeledContent(L("倍率"), value: "\(UIScreen.main.scale)x")
             }
             Section {
-                Picker(L("PotHo1e内の描画上限"), selection: $limit) {
+                Picker(L("Pudd1e内の描画上限"), selection: $limit) {
                     Text(L("制限なし")).tag(0)
                     Text("30 fps").tag(30)
                     Text("60 fps").tag(60)
                     Text("120 fps").tag(120)
                 }
-                Text(L("全てのアプリに共通するリフレッシュレートの制限は、非脱獄ではできません。この設定はPotHo1e内の描画上限です。パネル自体のリフレッシュレートはハードウェアで決まっており、ソフトウェアでは変更できません。"))
+                Text(L("全てのアプリに共通するリフレッシュレートの制限は、非脱獄ではできません。この設定はPudd1e内の描画上限です。パネル自体のリフレッシュレートはハードウェアで決まっており、ソフトウェアでは変更できません。"))
                     .font(.footnote).foregroundStyle(.secondary)
             } header: {
                 Text(L("描画の制限"))

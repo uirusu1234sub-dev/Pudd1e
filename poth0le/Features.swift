@@ -340,7 +340,7 @@ extension Store {
             recordHistory(title: L("プロファイル読み込み"), detail: profile.name)
             show(L("読み込みました"), L("プロファイル「\(profile.name)」"))
         } catch {
-            show(L("読み込めませんでした"), L("PotHo1eのプロファイルJSONか確認してください。"))
+            show(L("読み込めませんでした"), L("Pudd1eのプロファイルJSONか確認してください。"))
         }
     }
 

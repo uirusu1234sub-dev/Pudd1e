@@ -16,7 +16,7 @@ import SwiftUI
 
 enum ToolRoute: String, Hashable, CaseIterable {
     case presetCode, feedback, keys, files, apps, profiles, backups, history, diff
-    case device, battery, fps, health, wallpaper, icon
+    case device, battery, fps, health, wallpaper
     case daemons, diagnostics, appearance, log, ai
     case ipa, sources, appid, daemonPlan, poster, refresh, spoof
 }
@@ -87,7 +87,6 @@ enum AICatalog {
             (.fps, L("画面更新の測定"), L("描画フレームレートの実測とフレーム時間"), "gauge.with.dots.needle.67percent", .blue, L("fps リフレッシュレート Hz 滑らか カクカク")),
             (.health, L("状態の確認"), L("いまの端末の状態を読み取り専用で確認"), "heart.text.square.fill", .pink, L("状態 確認 チェック 有効 無効")),
             (.wallpaper, L("壁紙"), L(".tendies の中身確認と壁紙画像メーカー"), "photo.on.rectangle.angled", .cyan, L("壁紙 ロック画面 tendies posterboard")),
-            (.icon, L("アイコン作成"), L("Liquid Glass風アイコンを作成して書き出します"), "app.gift.fill", .orange, L("アイコン 画像 作る")),
             (.daemons, L("デーモン一覧"), L("止められる／止められないデーモンの解説"), "gearshape.2.fill", .gray, L("デーモン 止める 無効化 thermalmonitord 熱")),
             (.diagnostics, L("診断と設定"), L("アクセス経路の切り替えと接続診断。リスプリングはツールタブから実行できます"), "stethoscope", .red, L("診断 接続 エラー hotd0g 経路 リスプリング respring SpringBoard 再起動")),
             (.appearance, L("外観"), L("アクセントカラーを変える"), "paintbrush.fill", .purple, L("色 外観 アクセント テーマ")),
@@ -124,7 +123,7 @@ struct AIAnswer {
 enum AIEngine {
 
     private static var instructions: String {
-        L("あなたは「PotHo1e専用アシスタント」です。iPhoneカスタマイズアプリ「PotHo1e」の案内だけを担当する、独立した人格として振る舞ってください。")
+        L("あなたは「Pudd1e専用アシスタント」です。iPhoneカスタマイズアプリ「Pudd1e」の案内だけを担当する、独立した人格として振る舞ってください。")
             + L("ご利用の方が、ご希望を自然な言葉で入力します。")
             + L("messageは、Appleの案内のような丁寧で簡潔な言葉遣いに統一してください。")
             + L("下のカタログから、目的に合う項目を最大5件、合う順に選んでください。")

@@ -1,4 +1,6 @@
-# PotHo1e
+# Pudd1e
+
+<p align="center"><img src="docs/icon-light.png" width="160" alt="Pudd1e"></p>
 
 A MobileGestalt customization app for iPhone and iPad. Switch feature flags without a jailbreak and try settings and features that are normally hidden. Applying changes, backing up, and restoring all happen entirely on the device.
 
@@ -14,7 +16,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 | Key editor | Search (with Japanese names), edit, add, and remove every CacheExtra key. Favorites, change diffs, and profiles with JSON export/import are supported |
 | Backups | Automatic backup before applying, plus manual backup creation, export, and restore. Writes are verified and change history is recorded |
 | Respring | Restart SpringBoard from within the app. A prompt appears after applying or restoring, and it is also available from Home and Tools |
-| AI guide | Describe what you want in natural language and get guided to the matching preset, key, or screen. Guides you as a dedicated PotHo1e assistant. A built-in SLM (Qwen2.5-1.5B-Instruct; after a one-time ~1.1 GB download it works offline for free) by default, It never connects to a personal account |
+| AI guide | Describe what you want in natural language and get guided to the matching preset, key, or screen. Guides you as a dedicated Pudd1e assistant. A built-in SLM (Qwen2.5-1.5B-Instruct; after a one-time ~1.1 GB download it works offline for free) by default, It never connects to a personal account |
 | IPA library | Store IPAs from files or URLs and inspect bundle ID, version, extensions, and signing profile. AltStore/SideStore sources can be loaded. Installation is handed off to a dedicated tool via the share sheet or URL scheme |
 | App IDs and signing | Record consumed App IDs and when the next one frees up, see this app's signing expiry with a re-sign reminder, inspect provisioning profiles, and store a pairing file |
 | Tools | Read-only file browser, app list and cache cleaning, device info, battery and temperature, frame-rate measurement, refresh-rate info, wallpaper and icon makers, PosterBoard pack storage and inspection, daemon list and disable-selection export, diagnostics and logs |
@@ -28,7 +30,7 @@ The interface is available in Japanese, English, Simplified Chinese, and Spanish
 
 ## Installation
 
-The latest IPA is published at [PotHo1e-releases](https://github.com/uirusu1234sub-dev/PotHo1e-releases/releases).
+The latest IPA is published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases).
 
 1. Download the IPA
 2. Sign and install it with SideStore, AltStore, Feather, LiveContainer, or similar. No computer is needed
@@ -51,7 +53,7 @@ The app checks for new versions at launch (at most every 6 hours) and in Setting
 
 - Switching a feature flag does not make hardware-dependent features work. Device spoofing can affect Face ID, cameras, and more
 - On LCD models without LTPO, the panel refresh rate itself cannot be lowered. The low-update Always-On mode only reduces lock-screen drawing updates; the backlight stays on, so it can use more battery than screen-off
-- PotHo1e itself cannot sign with an Apple ID, pair with the device, install directly, or re-sign. Signing and installation require a dedicated tool such as AltLoad, SideStore, Feather, or LiveContainer
+- Pudd1e itself cannot sign with an Apple ID, pair with the device, install directly, or re-sign. Signing and installation require a dedicated tool such as AltLoad, SideStore, Feather, or LiveContainer
 - Daemons cannot be disabled directly, and PosterBoard packs cannot be applied directly. Selections and packs are handed off to tools that use pairing and a dedicated transport
 - There is no guest-app container runtime
 - Battery maximum capacity and cycle count are unavailable without a jailbreak

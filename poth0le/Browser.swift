@@ -379,7 +379,7 @@ struct WallpaperView: View {
         dimmed = result
         if let data = result.pngData() {
             let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("PotHo1e-wallpaper.png")
+                .appendingPathComponent("Pudd1e-wallpaper.png")
             try? data.write(to: url)
             wallpaperURL = url
         }
@@ -437,118 +437,4 @@ struct WallpaperView: View {
         return lines
     }
 
-}
-
-// MARK: - Icon maker
-
-struct IconMakerView: View {
-    @State private var photoItem: PhotosPickerItem?
-    @State private var source: UIImage?
-    @State private var style = 0
-    @State private var rendered: UIImage?
-    @State private var iconURL: URL?
-    private let styles = [L("ガラスのフレーム"), L("オーロラ"), L("モノクロ"), L("ネオン")]
-
-    private func rerender() {
-        guard let source else { rendered = nil; iconURL = nil; return }
-        let result = Self.render(source, style: style)
-        rendered = result
-        if let data = result.pngData() {
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("PotHo1e-icon.png")
-            try? data.write(to: url)
-            iconURL = url
-        }
-    }
-
-    var body: some View {
-        List {
-            Section {
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label(L("写真を選ぶ"), systemImage: "photo.fill")
-                }
-                Picker(L("スタイル"), selection: $style) {
-                    ForEach(styles.indices, id: \.self) { Text(styles[$0]).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                if let rendered {
-                    Image(uiImage: rendered).resizable().scaledToFit()
-                        .frame(maxWidth: 280)
-                        .clipShape(RoundedRectangle(cornerRadius: 56, style: .continuous))
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
-                    if let iconURL {
-                        ShareLink(item: iconURL) {
-                            Label(L("書き出す"), systemImage: "square.and.arrow.up")
-                        }
-                    }
-                }
-            } footer: {
-                Text(L("1024×1024で書き出します。"))
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(L("アイコン作成"))
-        .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: photoItem) { _, item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    source = UIImage(data: data)
-                    rerender()
-                }
-            }
-        }
-        .onChange(of: style) { _, _ in rerender() }
-    }
-
-    static func render(_ image: UIImage, style: Int) -> UIImage {
-        let size = CGSize(width: 1024, height: 1024)
-        let renderer = UIGraphicsImageRenderer(size: size)
-        return renderer.image { ctx in
-            let rect = CGRect(origin: .zero, size: size)
-            // Background per style.
-            let colors: [UIColor]
-            switch style {
-            case 1: colors = [UIColor(red: 0.05, green: 0.05, blue: 0.25, alpha: 1),
-                              UIColor(red: 0.0, green: 0.45, blue: 0.55, alpha: 1)]
-            case 2: colors = [UIColor(white: 0.08, alpha: 1), UIColor(white: 0.35, alpha: 1)]
-            case 3: colors = [UIColor(red: 0.10, green: 0.0, blue: 0.25, alpha: 1),
-                              UIColor(red: 0.55, green: 0.0, blue: 0.45, alpha: 1)]
-            default: colors = [UIColor(red: 0.06, green: 0.08, blue: 0.22, alpha: 1),
-                               UIColor(red: 0.10, green: 0.20, blue: 0.50, alpha: 1)]
-            }
-            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                      colors: colors.map { $0.cgColor } as CFArray,
-                                      locations: [0, 1])!
-            ctx.cgContext.drawLinearGradient(gradient, start: .zero,
-                                             end: CGPoint(x: size.width, y: size.height), options: [])
-            // Center-cropped photo inside a glass rounded square.
-            let inset: CGFloat = 110
-            let frame = rect.insetBy(dx: inset, dy: inset)
-            let clip = UIBezierPath(roundedRect: frame, cornerRadius: 210)
-            ctx.cgContext.saveGState()
-            clip.addClip()
-            let scale = max(frame.width / image.size.width, frame.height / image.size.height)
-            let drawSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            let origin = CGPoint(x: frame.midX - drawSize.width / 2, y: frame.midY - drawSize.height / 2)
-            if style == 2 {
-                // Monochrome wash.
-                image.draw(in: CGRect(origin: origin, size: drawSize))
-                UIColor(white: 0.5, alpha: 0.55).setFill()
-                ctx.fill(frame)
-            } else {
-                image.draw(in: CGRect(origin: origin, size: drawSize))
-            }
-            // Specular highlight.
-            UIColor.white.withAlphaComponent(0.18).setFill()
-            UIBezierPath(ovalIn: CGRect(x: frame.minX - 200, y: frame.minY - 420,
-                                        width: frame.width, height: 520)).fill()
-            ctx.cgContext.restoreGState()
-            // Glass edge.
-            UIColor.white.withAlphaComponent(0.75).setStroke()
-            clip.lineWidth = 6
-            clip.stroke()
-        }
-    }
 }

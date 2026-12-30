@@ -32,7 +32,7 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: poth0le/poth0le-Bridging-Header.h
         CODE_SIGN_ENTITLEMENTS: poth0le/poth0le.entitlements
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: PotHo1e
+        INFOPLIST_KEY_CFBundleDisplayName: Pudd1e
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_UILaunchStoryboardName: ""
