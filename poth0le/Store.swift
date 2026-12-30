@@ -32,7 +32,7 @@ final class Store: ObservableObject {
     }
     /// Alert title matching the outcome, instead of a generic app name
     /// for both success and failure.
-    @Published var alertTitle = "poth0le"
+    @Published var alertTitle = "Pudd1e"
     func show(_ title: String, _ text: String) { alertTitle = title; message = text }
     @Published var lastBackupName: String?
     @Published var history: [HistoryEntry] = []

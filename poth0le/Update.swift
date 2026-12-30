@@ -154,7 +154,7 @@ final class UpdateChecker: ObservableObject {
         center.requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
-            content.title = L("poth0le \(info.version) が利用可能です")
+            content.title = L("Pudd1e \(info.version) が利用可能です")
             content.body = L("ソフトウェアアップデートからダウンロードできます。")
             content.sound = .default
             let request = UNNotificationRequest(
@@ -219,7 +219,7 @@ struct SoftwareUpdateView: View {
                             .frame(width: DS.emblem, height: DS.emblem)
                             .background(Color.accentColor.opacity(0.12), in: .circle)
                             .accessibilityHidden(true)
-                        Text("poth0le \(info.version)")
+                        Text("Pudd1e \(info.version)")
                             .font(.title2.bold())
                         if let released = info.releasedAt, !released.isEmpty {
                             Text(released)
@@ -277,7 +277,7 @@ struct SoftwareUpdateView: View {
                             .font(.system(size: 44))
                             .foregroundStyle(.green)
                             .accessibilityHidden(true)
-                        Text("poth0le \(checker.currentVersion)")
+                        Text("Pudd1e \(checker.currentVersion)")
                             .font(.title3.bold())
                         Text(checker.checking
                              ? L("アップデートを確認しています…")

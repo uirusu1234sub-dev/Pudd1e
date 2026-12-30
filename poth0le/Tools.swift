@@ -633,7 +633,7 @@ struct FeedbackView: View {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         let body: [String: String] = [
             "access_key": Self.relayAccessKey,
-            "subject": "poth0le feedback",
+            "subject": "Pudd1e feedback",
             "name": name.isEmpty ? "anonymous" : name,
             "message": message,
             "app_version": version,
