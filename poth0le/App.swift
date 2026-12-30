@@ -223,6 +223,7 @@ struct ContentView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @AppStorage("poth0le.accent") private var accentRaw = AccentChoice.cyan.rawValue
+    @AppStorage("poth0le.language") private var languageRaw = AppLanguage.system.rawValue
 
     var body: some View {
         Group {
@@ -237,6 +238,7 @@ struct ContentView: View {
                 tabs.tabViewBottomAccessory { ApplyBar() }
             }
         }
+        .id(languageRaw) // rebuild the UI when the language changes
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
         .onAppear { store.loadExtras(); if !store.loaded { store.load() } }
         .task { await UpdateChecker.shared.checkOnLaunch() }

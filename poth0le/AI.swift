@@ -2,22 +2,15 @@
 // poth0le — AI guide: say what you want to do in natural language and
 // jump straight to the matching preset / key / screen.
 //
-// Real language models only, no imitation AI:
-//  1. Built-in SLM (Qwen2.5-1.5B-Instruct via llama.cpp, see
-//     SLM.swift) once its model file is downloaded — free and
-//     fully on-device.
-//  2. Apple Foundation Models — the on-device LLM behind Apple
-//     Intelligence (iOS 26+), fully offline, no key, no account.
-//  3. Optional user-configured remote endpoint (OpenAI-compatible
-//     chat completions). Each user sets their own endpoint / model /
-//     key; the key lives in the Keychain and is never embedded in
-//     the app. The guide never connects to anyone's personal
-//     account — it speaks as poth0le's own dedicated assistant.
-// If neither model is available, a plain keyword search is used and
-// clearly labelled as such (not presented as AI).
+// The guide uses only the built-in SLM (Qwen2.5-1.5B-Instruct via
+// llama.cpp, see SLM.swift) once its model file is downloaded —
+// free and fully on-device. Apple Foundation Models and remote
+// endpoints are not used. The guide never connects to anyone's
+// personal account — it speaks as poth0le's own dedicated
+// assistant. If the model is not downloaded yet, a plain keyword
+// search is used and clearly labelled as such (not presented
+// as AI).
 import SwiftUI
-import FoundationModels
-import Security
 
 // MARK: - Routing
 
@@ -41,11 +34,12 @@ final class Router: ObservableObject {
     }
     func openKey(_ key: String) {
         fieldQuery = key
+        toolsPath = [.keys]
         tab = 2
     }
     func openTool(_ route: ToolRoute) {
         toolsPath = [route]
-        tab = 3
+        tab = 2
     }
     func openTab(_ index: Int) { tab = index }
 }
@@ -128,24 +122,6 @@ struct AIAnswer {
 }
 
 enum AIEngine {
-    static var foundationAvailabilityText: String {
-        switch SystemLanguageModel.default.availability {
-        case .available:
-            return L("利用できます（オンデバイスLLM）")
-        case .unavailable(.deviceNotEligible):
-            return L("この端末では利用できません（Apple Intelligence非対応判定）")
-        case .unavailable(.appleIntelligenceNotEnabled):
-            return L("Apple Intelligenceがオフです")
-        case .unavailable(.modelNotReady):
-            return L("モデルを準備中です（ダウンロード待ち）")
-        case .unavailable:
-            return L("利用できません")
-        }
-    }
-
-    static var foundationAvailable: Bool {
-        SystemLanguageModel.default.isAvailable
-    }
 
     private static var instructions: String {
         L("あなたは「poth0le専用アシスタント」です。iPhoneカスタマイズアプリ「poth0le」の案内だけを担当する、独立した人格として振る舞ってください。")
@@ -158,55 +134,24 @@ enum AIEngine {
             + "{\"message\":\"" + L("短いご案内（2文まで）") + "\",\"ids\":[\"id1\",\"id2\"]}"
     }
 
-    static func ask(_ question: String, mode: AIMode) async -> AIAnswer {
+    static func ask(_ question: String) async -> AIAnswer {
         let catalog = AICatalog.all
-        // 1. Built-in SLM: the free default once downloaded.
-        if mode == .slm || (mode == .auto && SLMModel.isDownloaded) {
-            if SLMModel.isDownloaded {
-                let candidates = preselect(question, catalog: catalog)
-                let shortCatalog = candidates
-                    .map { "\($0.id) | \($0.title) | \($0.detail)" }
-                    .joined(separator: "\n")
-                if let answer = try? await SLMEngine.shared.generate(
-                    system: instructions,
-                    user: L("カタログ:\n\(shortCatalog)\n\nご希望: \(question)")) {
-                    return resolve(answer, catalog: catalog,
-                                   engine: L("内蔵SLM（Qwen2.5-1.5B・端末内）"))
-                }
-            }
-            if mode == .slm {
-                return keywordFallback(question, catalog: catalog,
-                    note: L("内蔵SLMのモデルがまだダウンロードされていないため、キーワード検索でお探ししました。下の「内蔵SLM」からダウンロードできます。"))
-            }
+        guard SLMModel.isDownloaded else {
+            return keywordFallback(question, catalog: catalog,
+                note: L("内蔵SLMのモデルがまだダウンロードされていないため、キーワード検索でお探ししました。下の「内蔵SLM」からダウンロードできます。"))
         }
-        // 2. Remote model, if the user configured one and chose it,
-        //    or in auto mode when on-device AI is unavailable.
-        if mode == .remote || (mode == .auto && !foundationAvailable && RemoteAI.isConfigured) {
-            if let answer = try? await RemoteAI.ask(question, instructions: instructions,
-                                                    catalog: AICatalog.promptCatalog()) {
-                return resolve(answer, catalog: catalog, engine: L("リモートAI（ご自身の接続先）"))
-            }
-            if mode == .remote {
-                return keywordFallback(question, catalog: catalog,
-                                       note: L("リモートAIに接続できなかったため、キーワード検索でお探ししました。"))
-            }
+        let candidates = preselect(question, catalog: catalog)
+        let shortCatalog = candidates
+            .map { "\($0.id) | \($0.title) | \($0.detail)" }
+            .joined(separator: "\n")
+        if let answer = try? await SLMEngine.shared.generate(
+            system: instructions,
+            user: L("カタログ:\n\(shortCatalog)\n\nご希望: \(question)")) {
+            return resolve(answer, catalog: catalog,
+                           engine: L("内蔵SLM（Qwen2.5-1.5B・端末内）"))
         }
-        // 3. On-device Foundation Models LLM.
-        if foundationAvailable {
-            do {
-                let session = LanguageModelSession(instructions: instructions)
-                let prompt = L("カタログ:\n\(AICatalog.promptCatalog())\n\nご希望: \(question)")
-                let response = try await session.respond(to: prompt)
-                return resolve(response.content, catalog: catalog,
-                               engine: L("Apple Foundation Models（オンデバイスAI）"))
-            } catch {
-                return keywordFallback(question, catalog: catalog,
-                                       note: L("オンデバイスAIが応答しなかったため、キーワード検索でお探ししました。"))
-            }
-        }
-        // 4. Honest non-AI fallback.
         return keywordFallback(question, catalog: catalog,
-                               note: L("この端末ではオンデバイスAIをご利用いただけないため、キーワード検索でお探ししました（AIではありません）。「ツール」＞「AIに相談」の設定でリモートAIに接続すると、AIによるご案内をご利用いただけます。"))
+            note: L("内蔵SLMが応答しなかったため、キーワード検索でお探ししました。"))
     }
 
     /// Narrows the catalog for the SLM's context window: keyword
@@ -292,103 +237,6 @@ enum AIEngine {
     }
 }
 
-enum AIMode: String, CaseIterable {
-    case auto, slm, onDevice, remote
-    var label: String {
-        switch self {
-        case .auto: return L("自動")
-        case .slm: return L("内蔵SLM")
-        case .onDevice: return L("オンデバイス")
-        case .remote: return L("リモート")
-        }
-    }
-}
-
-// MARK: - Optional user-configured remote model (no embedded credentials)
-
-enum RemoteAI {
-    static var endpoint: String {
-        get { UserDefaults.standard.string(forKey: "poth0le.ai.endpoint") ?? "" }
-        set { UserDefaults.standard.set(newValue, forKey: "poth0le.ai.endpoint") }
-    }
-    static var model: String {
-        get { UserDefaults.standard.string(forKey: "poth0le.ai.model") ?? "" }
-        set { UserDefaults.standard.set(newValue, forKey: "poth0le.ai.model") }
-    }
-    static var isConfigured: Bool { !endpoint.isEmpty && !model.isEmpty }
-
-    static func ask(_ question: String, instructions: String, catalog: String) async throws -> String {
-        guard let url = URL(string: endpoint), isConfigured else {
-            throw URLError(.badURL)
-        }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let key = Keychain.read(), !key.isEmpty {
-            request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-        }
-        let body: [String: Any] = [
-            "model": model,
-            "temperature": 0.2,
-            "messages": [
-                ["role": "system", "content": instructions],
-                ["role": "user", "content": L("カタログ:\n\(catalog)\n\nご希望: \(question)")],
-            ],
-        ]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let choices = obj["choices"] as? [[String: Any]],
-              let message = choices.first?["message"] as? [String: Any],
-              let content = message["content"] as? String else {
-            throw URLError(.badServerResponse)
-        }
-        return content
-    }
-}
-
-enum Keychain {
-    private static let service = "com.poth0le.app.ai"
-    private static let account = "remote-api-key"
-
-    static func save(_ value: String) {
-        delete()
-        guard !value.isEmpty, let data = value.data(using: .utf8) else { return }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]
-        SecItemAdd(query as CFDictionary, nil)
-    }
-
-    static func read() -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    static func delete() {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        SecItemDelete(query as CFDictionary)
-    }
-}
-
 // MARK: - AI guide screen
 
 struct AIGuideView: View {
@@ -397,7 +245,6 @@ struct AIGuideView: View {
     @State private var question = ""
     @State private var asking = false
     @State private var answer: AIAnswer?
-    @AppStorage("poth0le.ai.mode") private var modeRaw = AIMode.auto.rawValue
     @FocusState private var inputFocused: Bool
 
     private let examples = [
@@ -479,16 +326,6 @@ struct AIGuideView: View {
             }
 
             Section {
-                LabeledContent(L("オンデバイスAI")) {
-                    Text(AIEngine.foundationAvailabilityText)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                }
-                Picker(L("使うAI"), selection: $modeRaw) {
-                    ForEach(AIMode.allCases, id: \.rawValue) { mode in
-                        Text(mode.label).tag(mode.rawValue)
-                    }
-                }
                 NavigationLink(destination: SLMSettingsView()) {
                     RowLabel(title: L("内蔵SLM"),
                              detail: SLMModel.isDownloaded
@@ -496,14 +333,10 @@ struct AIGuideView: View {
                                  : L("未ダウンロード・約1.1GB"),
                              symbol: "cpu", color: .green)
                 }
-                NavigationLink(destination: RemoteAISettingsView()) {
-                    RowLabel(title: L("リモートAI"), detail: L("任意・ご自身の接続先"),
-                             symbol: "network", color: .blue)
-                }
             } header: {
                 Text(L("AIの利用状況"))
             } footer: {
-                Text(L("内蔵SLMとオンデバイスAIは、通信なし・キー不要で無料です。"))
+                Text(L("内蔵SLMは、通信なし・キー不要で無料です。"))
             }
         }
         .listStyle(.insetGrouped)
@@ -566,9 +399,8 @@ struct AIGuideView: View {
         guard !q.isEmpty, !asking else { return }
         inputFocused = false
         asking = true
-        let mode = AIMode(rawValue: modeRaw) ?? .auto
         Task {
-            let result = await AIEngine.ask(q, mode: mode)
+            let result = await AIEngine.ask(q)
             await MainActor.run {
                 answer = result
                 asking = false
@@ -576,66 +408,6 @@ struct AIGuideView: View {
         }
     }
 }
-
-/// Remote endpoint settings on their own pushed screen, like Settings
-/// sub-pages, instead of cluttering the guide screen.
-struct RemoteAISettingsView: View {
-    @State private var endpoint = RemoteAI.endpoint
-    @State private var model = RemoteAI.model
-    @State private var apiKey = ""
-    @State private var savedNote = ""
-    @State private var confirmingDelete = false
-
-    var body: some View {
-        List {
-            Section {
-                TextField(L("エンドポイントURL（OpenAI互換）"), text: $endpoint)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.URL)
-                    .font(.system(.footnote, design: .monospaced))
-                TextField(L("モデル名"), text: $model)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                SecureField(L("APIキー（任意）"), text: $apiKey)
-                Button(L("接続先を保存")) {
-                    RemoteAI.endpoint = endpoint.trimmingCharacters(in: .whitespaces)
-                    RemoteAI.model = model.trimmingCharacters(in: .whitespaces)
-                    if !apiKey.isEmpty { Keychain.save(apiKey); apiKey = "" }
-                    savedNote = L("保存しました。")
-                }
-                .disabled(endpoint.trimmingCharacters(in: .whitespaces).isEmpty
-                          || model.trimmingCharacters(in: .whitespaces).isEmpty)
-                if !savedNote.isEmpty {
-                    Text(savedNote).font(.footnote).foregroundStyle(.green)
-                }
-            } footer: {
-                Text(L("キーはKeychainにだけ保存されます。アプリには埋め込まれていません。"))
-            }
-            if RemoteAI.isConfigured {
-                Section {
-                    Button(role: .destructive) { confirmingDelete = true } label: {
-                        Label(L("接続先を消す"), systemImage: "trash")
-                    }
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(L("リモートAI"))
-        .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(L("接続先を消しますか？"),
-                            isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button(L("削除"), role: .destructive) {
-                RemoteAI.endpoint = ""; RemoteAI.model = ""
-                endpoint = ""; model = ""
-                Keychain.delete()
-                savedNote = L("接続先を消しました。")
-            }
-            Button(L("キャンセル"), role: .cancel) {}
-        }
-    }
-}
-
 
 /// Built-in SLM model management: download (with size shown first),
 /// verify, delete. The model is Qwen2.5-1.5B-Instruct Q4_K_M
