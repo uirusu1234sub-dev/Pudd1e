@@ -39,10 +39,15 @@ IPA は2種類あります。現行版（iOS 26 以降）は Liquid Glass の公
 IPA は [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases) で公開しています。
 
 1. 端末の OS に合う IPA をダウンロードします（iOS 26 以降は現行版、iOS 16〜25 は `-legacy` の旧OS版）
-2. SideStore、AltStore、Feather、LiveContainer などで署名してインストールします。PC は不要です
+2. siboot、SideStore、AltStore などで署名してインストールします。PC は不要です
 3. 起動したら、まず「バックアップ」タブで現在の状態を保存してください
 
-Bundle ID は全バージョン共通で `com.poth0le.app` に固定しています。Dynamic Island 常時表示のためのウィジェット拡張（`com.poth0le.app.widgets`）も含むため、署名には App ID が2つ必要です。LiveContainer 内では拡張機能が動かないため、Dynamic Island 常時表示は表示されません。同じ Apple ID で署名して上書きインストールすれば、アップデートのたびに新しい App ID を消費せず、アプリ内のデータも引き継がれます。署名ツール側で Bundle ID を変更した場合や、別の Apple ID で署名した場合は、別の App ID として扱われます。
+Dynamic Island 常時表示のためのウィジェット拡張が入っています。拡張を残して入れるには、次のどちらかでインストールしてください。
+
+- **siboot**：a-Shell で `siboot update` を実行して最新版にしてから、インストール画面で IPA を選んでインストールします。最新版は署名時に拡張の ID も本体に合わせて書き換えます。古い版では「does not match required prefix」というエラーで止まることがあります
+- **SideStore / AltStore**：IPA を選んだあと、拡張の扱いを聞かれたら「Keep App Extensions (Use Main Profile)」を選びます。「Remove App Extensions」を選ぶと入りますが、Dynamic Island 常時表示は使えません
+
+LiveContainer 内では拡張機能が動かないため、Dynamic Island 常時表示は表示されません。Bundle ID は全バージョン共通で `com.poth0le.app` に固定しています。同じ Apple ID で署名して上書きインストールすれば、アップデートのたびに新しい App ID を消費せず、アプリ内のデータも引き継がれます。署名ツール側で Bundle ID を変更した場合や、別の Apple ID で署名した場合は、別の App ID として扱われます。
 
 ## 使い方
 
