@@ -1037,7 +1037,7 @@ struct WorkshopWebDataView: View {
             }
             await MainActor.run {
                 domains = []
-                domain = ""
+                self.domain = ""
             }
             return (CL("削除したファイル", "Files removed",
                        "已删除文件", "Archivos eliminados")
