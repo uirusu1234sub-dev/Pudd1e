@@ -61,10 +61,14 @@ enum IslandRender {
             // Keep the state from before this change as its own
             // backup, restorable from the Backups tab. If the
             // backup cannot be kept, nothing is changed.
-            let originalData = FileManager.default.contents(atPath: path)
-                ?? (try PropertyListSerialization.data(
+            let originalData: Data
+            if let existing = FileManager.default.contents(atPath: path) {
+                originalData = existing
+            } else {
+                originalData = try PropertyListSerialization.data(
                     fromPropertyList: [String: Any](),
-                    format: .binary, options: 0))
+                    format: .binary, options: 0)
+            }
             _ = try Store.writePreChangeBackup(
                 data: originalData, prefix: "backup-",
                 directory: Store.globalPreferencesBackupsDirectory)
@@ -95,10 +99,14 @@ enum IslandRender {
     static func restore(data: Data, store: Store) throws {
         try store.withAccessPath(directory) {
             flush()
-            let currentData = FileManager.default.contents(atPath: path)
-                ?? (try PropertyListSerialization.data(
+            let currentData: Data
+            if let existing = FileManager.default.contents(atPath: path) {
+                currentData = existing
+            } else {
+                currentData = try PropertyListSerialization.data(
                     fromPropertyList: [String: Any](),
-                    format: .binary, options: 0))
+                    format: .binary, options: 0)
+            }
             _ = try Store.writePreChangeBackup(
                 data: currentData, prefix: "backup-",
                 directory: Store.globalPreferencesBackupsDirectory)
