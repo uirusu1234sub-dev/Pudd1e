@@ -486,8 +486,7 @@ enum WorkshopSQLite {
         }
         try data.write(to: local, options: .atomic)
         for suffix in ["-wal", "-shm"] {
-            if let extra = try? MoreFiles.read(store: store, path: path + suffix),
-               let extra {
+            if let extra = try? MoreFiles.read(store: store, path: path + suffix) {
                 try? extra.write(
                     to: URL(fileURLWithPath: local.path + suffix),
                     options: .atomic)
@@ -3732,7 +3731,7 @@ final class WorkshopSensors: NSObject, ObservableObject,
         if motion.isDeviceMotionAvailable {
             motion.deviceMotionUpdateInterval = 0.1
             motion.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
-                guard let self else { return }
+                guard let self, let data else { return }
                 pitch = data.attitude.pitch * 180 / .pi
                 roll = data.attitude.roll * 180 / .pi
                 let acceleration = data.userAcceleration
@@ -3744,7 +3743,7 @@ final class WorkshopSensors: NSObject, ObservableObject,
         if CMAltimeter.isRelativeAltitudeAvailable() {
             altimeter.startRelativeAltitudeUpdates(to: .main) {
                 [weak self] data, _ in
-                guard let self else { return }
+                guard let self, let data else { return }
                 pressure = data.pressure.doubleValue * 10
                 relativeAltitude = data.relativeAltitude.doubleValue
             }
@@ -3781,9 +3780,9 @@ final class WorkshopSensors: NSObject, ObservableObject,
                     AVSampleRateKey: 44_100,
                     AVNumberOfChannelsKey: 1,
                 ]
-                recorder = try? AVAudioRecorder(url: url, settings: settings)
-                recorder?.isMeteringEnabled = true
-                recorder?.record()
+                self.recorder = try? AVAudioRecorder(url: url, settings: settings)
+                self.recorder?.isMeteringEnabled = true
+                self.recorder?.record()
                 Timer.scheduledTimer(withTimeInterval: 0.25,
                                      repeats: true) { [weak self] timer in
                     guard let self, let recorder = self.recorder else {
