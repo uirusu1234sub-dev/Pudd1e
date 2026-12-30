@@ -224,7 +224,6 @@ struct ContentView: View {
     @EnvironmentObject var router: Router
     @AppStorage("poth0le.accent") private var accentRaw = AccentChoice.cyan.rawValue
     @AppStorage("poth0le.language") private var languageRaw = AppLanguage.system.rawValue
-    @State private var showingSettings = false
 
     var body: some View {
         Group {
@@ -239,18 +238,6 @@ struct ContentView: View {
                 tabs.tabViewBottomAccessory { ApplyBar() }
             }
         }
-        .overlay(alignment: .topTrailing) {
-            Button { showingSettings = true } label: {
-                Image(systemName: "gearshape.fill")
-                    .frame(width: 36, height: 36)
-                    .glassEffect(.regular.interactive(), in: .circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("設定"))
-            .padding(.trailing, 16)
-            .padding(.top, 8)
-        }
-        .sheet(isPresented: $showingSettings) { SettingsSheet() }
         .id(languageRaw) // rebuild the UI when the language changes
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
         .onAppear { store.loadExtras(); if !store.loaded { store.load() } }
@@ -374,6 +361,49 @@ struct ApplyBar: View {
 /// App settings, opened from the round Liquid Glass button that
 /// stays at the top-right on every tab: language, the dangerous
 /// Gestalt key editing switch, and appearance.
+/// Round Liquid Glass settings button shown only on tab root screens
+/// (where the bottom tab bar is present). It is attached to each tab's
+/// root list, so pushed sub-screens never show it and it cannot
+/// overlap their toolbar buttons.
+struct TabRootSettingsButton: ViewModifier {
+    @State private var showingSettings = false
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .topTrailing) {
+                Button { showingSettings = true } label: {
+                    Image(systemName: "gearshape.fill")
+                        .frame(width: 36, height: 36)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("設定"))
+                .padding(.trailing, 16)
+                .padding(.top, 8)
+            }
+            .sheet(isPresented: $showingSettings) { SettingsSheet() }
+    }
+}
+
+extension View {
+    func tabRootSettingsButton() -> some View {
+        modifier(TabRootSettingsButton())
+    }
+}
+
+/// Conditional variant for views reused both as a tab root and as a
+/// pushed sub-screen (Backups): the button only appears at the root.
+struct TabRootSettingsButtonIf: ViewModifier {
+    let enabled: Bool
+    init(_ enabled: Bool) { self.enabled = enabled }
+    func body(content: Content) -> some View {
+        if enabled {
+            content.tabRootSettingsButton()
+        } else {
+            content
+        }
+    }
+}
+
 struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("poth0le.allowDangerousKeys") private var allowDangerousKeys = false
@@ -476,6 +506,7 @@ struct HomeView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Pudd1e")
+        .tabRootSettingsButton()
         .refreshable { await store.loadAndWait() }
         .confirmationDialog(L("最新のバックアップから復元しますか？"),
                             isPresented: $confirmingRestore, titleVisibility: .visible) {
@@ -567,6 +598,7 @@ struct PresetsView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle(L("プリセット"))
+        .tabRootSettingsButton()
         .refreshable { await store.loadAndWait() }
         .searchable(text: $router.presetQuery, prompt: L("プリセットを検索"))
         .toolbar {
@@ -1042,5 +1074,6 @@ struct AboutView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle(L("情報"))
+        .tabRootSettingsButton()
     }
 }

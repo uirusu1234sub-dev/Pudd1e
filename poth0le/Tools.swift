@@ -6,6 +6,10 @@
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
+import PhotosUI
+import Photos
+import CoreImage
+import Vision
 
 struct ToolsView: View {
     @EnvironmentObject var router: Router
@@ -81,6 +85,7 @@ struct ToolsView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle(L("ツール"))
+            .tabRootSettingsButton()
             .searchable(text: $query, prompt: L("ツールを検索"))
             .navigationDestination(for: ToolRoute.self) { route in
                 switch route {
@@ -90,7 +95,7 @@ struct ToolsView: View {
                 case .files: FileBrowserView()
                 case .apps: AppsView()
                 case .profiles: ProfilesView()
-                case .backups: BackupsView()
+                case .backups: BackupsView(showsSettingsButton: false)
                 case .history: HistoryView()
                 case .diff: DiffView()
                 case .battery: BatteryView()
@@ -216,6 +221,7 @@ struct ProfilesView: View {
 // MARK: - Backups / History
 
 struct BackupsView: View {
+    var showsSettingsButton = true
     @EnvironmentObject var store: Store
     @State private var restoring: BackupInfo?
     @State private var deleting: BackupInfo?
@@ -267,6 +273,7 @@ struct BackupsView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("バックアップ"))
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(TabRootSettingsButtonIf(showsSettingsButton))
         .onAppear { store.refreshBackups() }
         .confirmationDialog(L("このバックアップから復元しますか？"),
                             isPresented: Binding(get: { restoring != nil },
@@ -652,6 +659,9 @@ struct PresetCodeView: View {
     @EnvironmentObject var store: Store
     @State private var importText = ""
     @State private var resultText = ""
+    @State private var photoItem: PhotosPickerItem?
+    @State private var importingPhotoFile = false
+    @State private var exportingPhotoFile = false
 
     private var currentCode: String {
         let on = Presets.all.filter { store.isPresetOn($0) }.map(\.id)
@@ -665,6 +675,21 @@ struct PresetCodeView: View {
     var body: some View {
         List {
             Section {
+                if let qrImage = Self.qrPhoto(code: currentCode) {
+                    Image(uiImage: qrImage)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: DS.imageRadius, style: .continuous))
+                        .accessibilityLabel(L("QRコードの写真"))
+                    Button {
+                        Task { await saveToPhotos(qrImage) }
+                    } label: {
+                        Label(L("写真に保存"), systemImage: "photo.badge.plus.fill")
+                    }
+                    Button { exportingPhotoFile = true } label: {
+                        Label(L("ファイルに保存"), systemImage: "folder.badge.plus")
+                    }
+                }
                 Text(currentCode)
                     .font(.system(.footnote, design: .monospaced))
                     .textSelection(.enabled)
@@ -680,9 +705,15 @@ struct PresetCodeView: View {
             } header: {
                 Text(L("現在の設定コード"))
             } footer: {
-                Text(L("いまオンになっているプリセットを、1つのコードにまとめたものです。"))
+                Text(L("青い粒子の円の中にQRコードが入っています。写真やファイルに保存して、あとから読み込めます。"))
             }
             Section {
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    Label(L("写真から読み込む"), systemImage: "photo.fill")
+                }
+                Button { importingPhotoFile = true } label: {
+                    Label(L("ファイルから読み込む"), systemImage: "folder.fill")
+                }
                 TextEditor(text: $importText)
                     .frame(minHeight: 80)
                     .font(.system(.footnote, design: .monospaced))
@@ -702,6 +733,40 @@ struct PresetCodeView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("設定コード"))
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    loadFromPhoto(image)
+                } else {
+                    resultText = L("写真から設定コードを読み取れませんでした。")
+                }
+            }
+        }
+        .fileImporter(isPresented: $importingPhotoFile,
+                      allowedContentTypes: [.image, .png, .jpeg]) { result in
+            if case .success(let url) = result,
+               url.startAccessingSecurityScopedResource() {
+                defer { url.stopAccessingSecurityScopedResource() }
+                if let data = try? Data(contentsOf: url),
+                   let image = UIImage(data: data) {
+                    loadFromPhoto(image)
+                } else {
+                    resultText = L("写真から設定コードを読み取れませんでした。")
+                }
+            }
+        }
+        .fileExporter(isPresented: $exportingPhotoFile,
+                      document: Self.qrPhoto(code: currentCode)
+                          .flatMap { $0.pngData() }
+                          .map { PNGDocument(data: $0) },
+                      contentType: .png,
+                      defaultFilename: "Pudd1e-Setup-Code") { result in
+            if case .success = result {
+                resultText = L("ファイルに保存しました。")
+            }
+        }
     }
 
     private func restore() {
@@ -709,9 +774,14 @@ struct PresetCodeView: View {
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
         while text.count % 4 != 0 { text += "=" }
-        guard let data = Data(base64Encoded: text),
-              let payload = String(data: data, encoding: .utf8),
-              payload.hasPrefix("poth0le1:") else {
+        let payload: String
+        if text.hasPrefix("poth0le1:") {
+            payload = text
+        } else if let data = Data(base64Encoded: text),
+                  let decoded = String(data: data, encoding: .utf8),
+                  decoded.hasPrefix("poth0le1:") {
+            payload = decoded
+        } else {
             resultText = L("設定コードとして読み取れませんでした。")
             return
         }
@@ -727,4 +797,121 @@ struct PresetCodeView: View {
         }
         resultText = L("\(stagedCount) 件のプリセット変更を予約しました。")
     }
+
+    // MARK: - QR photo (Quick Start style particle ring + standard QR)
+
+    private func loadFromPhoto(_ image: UIImage) {
+        guard let code = Self.decodeQR(image) else {
+            resultText = L("写真から設定コードを読み取れませんでした。")
+            return
+        }
+        importText = code
+        resultText = L("QRコードを読み取りました。")
+        restore()
+    }
+
+    private func saveToPhotos(_ image: UIImage) async {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            resultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
+            return
+        }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAsset(from: image)
+            }
+            resultText = L("写真に保存しました。")
+        } catch {
+            resultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
+        }
+    }
+
+    /// Standard QR code (error correction Q) centered inside a swirling
+    /// ring of blue particles, like Apple's Quick Start pattern. The QR
+    /// itself is untouched and keeps a white quiet zone, so it reads
+    /// reliably from Photos or a file.
+    static func qrPhoto(code: String) -> UIImage? {
+        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(Data(code.utf8), forKey: "inputMessage")
+        filter.setValue("Q", forKey: "inputCorrectionLevel")
+        guard let output = filter.outputImage else { return nil }
+        let context = CIContext()
+        guard let qrCG = context.createCGImage(output, from: output.extent) else { return nil }
+        let qr = UIImage(cgImage: qrCG)
+        let size: CGFloat = 1200
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
+        return renderer.image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
+            let center = CGPoint(x: size / 2, y: size / 2)
+            // Deterministic swirl of blue particles around the QR code.
+            var seed: UInt64 = 0x9E3779B97F4A7C15
+            func rand() -> CGFloat {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                return CGFloat((seed >> 33) % 10000) / 10000
+            }
+            let blues = [
+                UIColor(red: 0.05, green: 0.35, blue: 0.95, alpha: 1),
+                UIColor(red: 0.10, green: 0.55, blue: 1.00, alpha: 1),
+                UIColor(red: 0.35, green: 0.75, blue: 1.00, alpha: 1),
+                UIColor(red: 0.02, green: 0.20, blue: 0.75, alpha: 1),
+            ]
+            for i in 0..<4200 {
+                let t = CGFloat(i) / 4200
+                let arm = CGFloat(i % 3) * (2 * .pi / 3)
+                let angle = arm + t * 4.2 * .pi + (rand() - 0.5) * 0.18
+                let radius = 360 + t * 205 + (rand() - 0.5) * 30
+                let x = center.x + cos(angle) * radius
+                let y = center.y + sin(angle) * radius
+                // Keep the QR quiet zone completely clear.
+                if abs(x - center.x) < 345 && abs(y - center.y) < 345 { continue }
+                if x < 8 || y < 8 || x > size - 8 || y > size - 8 { continue }
+                let dot = 3 + (1 - t) * 9 * (0.5 + rand())
+                blues[i % blues.count].withAlphaComponent(0.35 + 0.65 * rand()).setFill()
+                ctx.cgContext.fillEllipse(in: CGRect(x: x - dot / 2, y: y - dot / 2,
+                                                     width: dot, height: dot))
+            }
+            // White quiet zone, then the QR code with crisp modules.
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: center.x - 330, y: center.y - 330, width: 660, height: 660))
+            ctx.cgContext.interpolationQuality = .none
+            qr.draw(in: CGRect(x: center.x - 300, y: center.y - 300, width: 600, height: 600))
+        }
+    }
+
+    static func decodeQR(_ image: UIImage) -> String? {
+        guard let cg = image.cgImage else { return nil }
+        let request = VNDetectBarcodesRequest()
+        request.symbologies = [.qr]
+        let handler = VNImageRequestHandler(cgImage: cg, options: [:])
+        if (try? handler.perform([request])) != nil,
+           let payload = request.results?.first?.payloadStringValue,
+           !payload.isEmpty {
+            return payload
+        }
+        // Fallback: Core Image detector.
+        if let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
+                                     options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]) {
+            let ci = CIImage(cgImage: cg)
+            for feature in detector.features(in: ci) {
+                if let qr = feature as? CIQRCodeFeature, let message = qr.messageString {
+                    return message
+                }
+            }
+        }
+        return nil
+    }
+}
+
+struct PNGDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.png] }
+    var data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+
 }
