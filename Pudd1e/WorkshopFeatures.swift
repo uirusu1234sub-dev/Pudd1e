@@ -891,8 +891,7 @@ struct WorkshopSecretAuditView: View {
                     || lower.hasSuffix(".txt") || lower.hasSuffix(".db")
                     || lower.hasSuffix(".sqlite") || lower.hasSuffix(".cookies")
                     || !lower.contains(".") else { continue }
-            guard let data = try? MoreFiles.read(store: store, path: file.path),
-                  let data else { continue }
+            guard let data = try? MoreFiles.read(store: store, path: file.path) else { continue }
             let text = String(decoding: data, as: UTF8.self)
             for (label, pattern) in patterns {
                 guard let regex = try? NSRegularExpression(pattern: pattern)
@@ -1194,7 +1193,7 @@ struct WorkshopWebDataView: View {
                 if file.path.lowercased().contains("cookie")
                     || file.path.lowercased().contains("webkit") {
                     guard let data = try? MoreFiles.read(
-                        store: store, path: file.path), let data else {
+                        store: store, path: file.path) else {
                         continue
                     }
                     let text = String(decoding: data, as: UTF8.self)
@@ -1240,7 +1239,7 @@ struct WorkshopWebDataView: View {
                       file.path.lowercased().contains("cookie")
                         || file.path.lowercased().contains("webkit"),
                       let data = try? MoreFiles.read(
-                        store: store, path: file.path), let data else {
+                        store: store, path: file.path) else {
                     continue
                 }
                 if String(decoding: data, as: UTF8.self)
@@ -1266,7 +1265,6 @@ struct WorkshopWebDataView: View {
             }
             await MainActor.run {
                 domains = []
-                domain = ""
             }
             return (CL("削除したファイル", "Files removed",
                        "已删除文件", "Archivos eliminados")
@@ -2526,7 +2524,7 @@ struct WorkshopCallsView: View {
                         continue
                     }
                     if let data = try? MoreFiles.read(
-                        store: store, path: file.path), let data {
+                        store: store, path: file.path) {
                         _ = try? WorkshopFiles.writeExport(
                             name: (file.path as NSString).lastPathComponent,
                             data: data)
@@ -2660,7 +2658,7 @@ struct WorkshopMediaStatsView: View {
                             || lower.hasSuffix(".plist")
                             || lower.contains("mtlibrary") else { continue }
                     guard let data = try? MoreFiles.read(
-                        store: store, path: file.path), let data else {
+                        store: store, path: file.path) else {
                         continue
                     }
                     let text = String(decoding: data, as: UTF8.self)
@@ -3734,7 +3732,7 @@ final class WorkshopSensors: NSObject, ObservableObject,
         if motion.isDeviceMotionAvailable {
             motion.deviceMotionUpdateInterval = 0.1
             motion.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
-                guard let self, let data else { return }
+                guard let self else { return }
                 pitch = data.attitude.pitch * 180 / .pi
                 roll = data.attitude.roll * 180 / .pi
                 let acceleration = data.userAcceleration
@@ -3746,7 +3744,7 @@ final class WorkshopSensors: NSObject, ObservableObject,
         if CMAltimeter.isRelativeAltitudeAvailable() {
             altimeter.startRelativeAltitudeUpdates(to: .main) {
                 [weak self] data, _ in
-                guard let self, let data else { return }
+                guard let self else { return }
                 pressure = data.pressure.doubleValue * 10
                 relativeAltitude = data.relativeAltitude.doubleValue
             }
@@ -3788,7 +3786,7 @@ final class WorkshopSensors: NSObject, ObservableObject,
                 recorder?.record()
                 Timer.scheduledTimer(withTimeInterval: 0.25,
                                      repeats: true) { [weak self] timer in
-                    guard let self, let recorder else {
+                    guard let self, let recorder = self.recorder else {
                         timer.invalidate()
                         return
                     }

@@ -200,7 +200,7 @@ enum MoreFiles {
                     let url = directory.appendingPathComponent(name)
                     try data.write(to: url, options: .atomic)
                     guard try Data(contentsOf: url) == data else {
-                        throw error("変更前のバックアップを確認できなかったため、何も変更していません。",
+                        throw MoreFiles.error("変更前のバックアップを確認できなかったため、何も変更していません。",
                                     "The pre-change backup could not be verified, so nothing was changed.",
                                     "无法验证更改前的备份，因此未做任何更改。",
                                     "No se pudo verificar la copia previa, así que no se cambió nada.")
@@ -219,7 +219,7 @@ enum MoreFiles {
             return record
         } catch {
             try? FileManager.default.removeItem(at: directory)
-            throw error("変更前のバックアップを作成できなかったため、何も変更していません。",
+            throw MoreFiles.error("変更前のバックアップを作成できなかったため、何も変更していません。",
                         "The pre-change backup could not be created, so nothing was changed.",
                         "无法创建更改前的备份，因此未做任何更改。",
                         "No se pudo crear la copia previa, así que no se cambió nada.")
@@ -3025,8 +3025,7 @@ struct MoreStorageView: View {
             for path in paths {
                 guard hashed < 400 else { break }
                 hashed += 1
-                guard let data = try? MoreFiles.read(store: store, path: path),
-                      let data else { continue }
+                guard let data = try? MoreFiles.read(store: store, path: path) else { continue }
                 let digest = SHA256.hash(data: data)
                     .map { String(format: "%02x", $0) }.joined()
                 byHash[digest, default: []].append(path)

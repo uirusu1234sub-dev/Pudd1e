@@ -241,7 +241,7 @@ enum CandidateFiles {
                     let url = directory.appendingPathComponent(name)
                     try data.write(to: url, options: .atomic)
                     guard try Data(contentsOf: url) == data else {
-                        throw error("変更前のバックアップを確認できなかったため、何も変更していません。",
+                        throw CandidateFiles.error("変更前のバックアップを確認できなかったため、何も変更していません。",
                                     "The pre-change backup could not be verified, so nothing was changed.",
                                     "无法验证更改前的备份，因此未做任何更改。",
                                     "No se pudo verificar la copia previa, así que no se cambió nada.")
@@ -264,7 +264,7 @@ enum CandidateFiles {
             return record
         } catch {
             try? FileManager.default.removeItem(at: directory)
-            throw error("変更前のバックアップを作成できなかったため、何も変更していません。",
+            throw CandidateFiles.error("変更前のバックアップを作成できなかったため、何も変更していません。",
                         "The pre-change backup could not be created, so nothing was changed.",
                         "无法创建更改前的备份，因此未做任何更改。",
                         "No se pudo crear la copia previa, así que no se cambió nada.")
@@ -1106,7 +1106,7 @@ private final class SBData: NSObject, NSCoding {
 }
 
 @objc(STStatusBarDataEntry)
-private class SBEntry: NSObject, NSCoding {
+private final class SBEntry: NSObject, NSCoding {
     init?(coder: NSCoder) { return nil }
     override init() {}
     func encode(with coder: NSCoder) {
@@ -1424,13 +1424,23 @@ struct BadgesCandidateView: View {
                 "INSERT OR IGNORE INTO application_identifier_tab(application_identifier) VALUES (\(quoted(identifier)))",
                 "INSERT OR IGNORE INTO key_tab(key) VALUES ('SBApplicationBadgeKey')",
                 """
+                UPDATE kvs SET value = \(value)
+                WHERE application_identifier IN
+                    (SELECT id FROM application_identifier_tab
+                     WHERE application_identifier = \(quoted(identifier)))
+                  AND key IN
+                    (SELECT id FROM key_tab
+                     WHERE key = 'SBApplicationBadgeKey')
+                """,
+                """
                 INSERT INTO kvs(application_identifier, key, value)
                 SELECT a.id, k.id, \(value)
                 FROM application_identifier_tab a, key_tab k
                 WHERE a.application_identifier = \(quoted(identifier))
                   AND k.key = 'SBApplicationBadgeKey'
-                ON CONFLICT(application_identifier, key)
-                DO UPDATE SET value = excluded.value
+                  AND NOT EXISTS (
+                    SELECT 1 FROM kvs
+                    WHERE application_identifier = a.id AND key = k.id)
                 """,
             ]
         } else if let identifier {
@@ -1452,21 +1462,14 @@ struct BadgesCandidateView: View {
                 """]
         }
         do {
-            _ = try MoreSQLite.query(store: store, path: databasePath,
-                                     sql: "BEGIN IMMEDIATE TRANSACTION",
-                                     readOnly: false)
             for sql in statements {
                 _ = try MoreSQLite.query(store: store, path: databasePath,
                                          sql: sql, readOnly: false)
             }
-            _ = try MoreSQLite.query(store: store, path: databasePath,
-                                     sql: "COMMIT", readOnly: false)
             _ = try MoreSQLite.query(
                 store: store, path: databasePath,
                 sql: "PRAGMA wal_checkpoint(PASSIVE)", readOnly: false)
         } catch {
-            _ = try? MoreSQLite.query(store: store, path: databasePath,
-                                      sql: "ROLLBACK", readOnly: false)
             throw error
         }
     }

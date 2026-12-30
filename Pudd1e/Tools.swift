@@ -792,7 +792,7 @@ struct ProfilesAndCodeView: View {
                 let chunk = [UInt8](png[dataStart..<dataStart + length])
                 if let separator = chunk.firstIndex(of: 0),
                    String(bytes: chunk[..<separator], encoding: .ascii) == keyword {
-                    return String(bytes: chunk[separator + 1...], encoding: .utf8)
+                    return String(bytes: Array(chunk.dropFirst(separator + 1)), encoding: .utf8)
                 }
             }
             if type == "IEND" { return nil }
