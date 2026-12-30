@@ -211,6 +211,49 @@ final class Store: ObservableObject {
     }
 
     func stage(key: String, value: StagedValue) { staged[key] = value }
+
+    // MARK: - Individual settings (every Gestalt item as a toggle)
+
+    /// The value currently in effect for display: staged change if
+    /// any, otherwise the value read from the current Gestalt.
+    func effectiveValue(for key: String) -> Any? { currentValue(for: key) }
+
+    /// Whether the item reads as ON right now. Numbers/booleans are
+    /// on when non-zero; other values are on when present.
+    func isKeyOn(_ key: String) -> Bool {
+        guard let value = effectiveValue(for: key) else { return false }
+        if let number = value as? NSNumber { return number.doubleValue != 0 }
+        return true
+    }
+
+    /// Whether this item can be flipped with a toggle at all.
+    /// Identity keys are never toggled; non-numeric values can only
+    /// be removed/restored when an original value exists.
+    func canToggleKey(_ key: String) -> Bool {
+        if Self.identityKeys.contains(key) { return false }
+        let value = effectiveValue(for: key) ?? extra[key]
+        if value == nil { return true }          // absent: turning on writes 1
+        if value is NSNumber { return true }
+        return extra[key] != nil                 // removable + restorable
+    }
+
+    func toggleKey(_ key: String) {
+        guard canToggleKey(key) else { return }
+        let current = effectiveValue(for: key)
+        if let number = current as? NSNumber {
+            let isBool = CFGetTypeID(number) == CFBooleanGetTypeID()
+            let on = number.doubleValue != 0
+            staged[key] = .set(isBool ? NSNumber(value: !on)
+                                      : NSNumber(value: on ? 0 : 1))
+        } else if current != nil {
+            staged[key] = .remove
+        } else if let original = extra[key] {
+            staged[key] = .set(original)
+        } else {
+            staged[key] = .set(NSNumber(value: 1))
+        }
+        appendLog(L("個別設定を切り替える予約：") + (KnownKeys.names[key] ?? key))
+    }
     func clearStaged() { staged.removeAll() }
 
     func apply() {

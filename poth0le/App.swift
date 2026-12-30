@@ -475,6 +475,13 @@ struct PresetsView: View {
                     }
                 }
             }
+            Section {
+                NavigationLink(destination: IndividualSettingsView()) {
+                    RowLabel(title: L("個別設定"),
+                             detail: L("Gestaltの全項目を1つずつ切り替えます"),
+                             symbol: "list.bullet.rectangle.fill", color: .indigo)
+                }
+            }
         }
         .listStyle(.insetGrouped)
         .navigationTitle(L("プリセット"))
@@ -504,6 +511,113 @@ struct PresetRow: View {
                         isOn: Binding(get: { store.isPresetOn(preset) },
                                       set: { _ in store.togglePreset(preset) }),
                         disabled: !store.loaded)
+    }
+}
+
+// MARK: - Individual settings
+
+/// Every Gestalt item as its own toggle, below the presets.
+/// Each toggle reflects the value read from the current Gestalt
+/// when the screen opens.
+struct IndividualSettingsView: View {
+    @EnvironmentObject var store: Store
+    @State private var query = ""
+
+    private var allKeys: [String] {
+        var keys = Set(store.extra.keys)
+        keys.formUnion(KnownKeys.names.keys)
+        for preset in Presets.all { keys.formUnion(preset.values.keys) }
+        return keys.sorted {
+            (KnownKeys.names[$0] ?? $0) < (KnownKeys.names[$1] ?? $1)
+        }
+    }
+
+    private func matches(_ key: String) -> Bool {
+        query.isEmpty
+            || key.localizedCaseInsensitiveContains(query)
+            || (KnownKeys.names[key]?.localizedCaseInsensitiveContains(query) ?? false)
+            || (detail(for: key).localizedCaseInsensitiveContains(query))
+    }
+
+    private var knownKeys: [String] {
+        allKeys.filter { KnownKeys.names[$0] != nil && matches($0) }
+    }
+    private var otherKeys: [String] {
+        allKeys.filter { KnownKeys.names[$0] == nil && matches($0) }
+    }
+
+    private func detail(for key: String) -> String {
+        if let preset = Presets.all.first(where: { $0.values[key] != nil }) {
+            return preset.detail
+        }
+        return L("現在の値：") + Store.describe(store.effectiveValue(for: key))
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Text(L("現在のGestaltを読み取って、各項目のオン・オフを表示しています。切り替えは予約として積まれ、適用するまでは変わりません。"))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if knownKeys.isEmpty && otherKeys.isEmpty {
+                ContentUnavailableView.search(text: query)
+                    .listRowBackground(Color.clear)
+            }
+            if !knownKeys.isEmpty {
+                Section(L("既知の項目")) {
+                    ForEach(knownKeys, id: \.self) { row($0) }
+                }
+            }
+            if !otherKeys.isEmpty {
+                Section(L("その他の項目")) {
+                    ForEach(otherKeys, id: \.self) { row($0) }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(L("個別設定"))
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await store.loadAndWait() }
+        .searchable(text: $query, prompt: L("個別設定を検索"))
+        .onAppear { if !store.loaded { store.load() } }
+    }
+
+    private func row(_ key: String) -> some View {
+        HStack(spacing: DS.rowSpacing) {
+            RowIcon(symbol: Store.identityKeys.contains(key)
+                        ? "exclamationmark.triangle.fill" : "slider.horizontal.3",
+                    color: Store.identityKeys.contains(key) ? .orange : .indigo)
+            VStack(alignment: .leading, spacing: DS.textSpacing) {
+                Text(KnownKeys.names[key] ?? key)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(L("現在の値：") + Store.describe(store.effectiveValue(for: key)))
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.tail)
+                Text(key)
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+                if Store.identityKeys.contains(key) {
+                    Text(L("端末識別子のため切り替えできません。"))
+                        .font(.footnote).foregroundStyle(.orange)
+                } else if !store.canToggleKey(key) {
+                    Text(L("この値の種類はトグルでは切り替えられません。「キー編集」で変更できます。"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            InfoButton(title: KnownKeys.names[key] ?? key,
+                       message: detail(for: key),
+                       caution: Store.identityKeys.contains(key))
+            Toggle(KnownKeys.names[key] ?? key,
+                   isOn: Binding(get: { store.isKeyOn(key) },
+                                 set: { _ in store.toggleKey(key) }))
+                .labelsHidden().fixedSize()
+                .disabled(!store.loaded || !store.canToggleKey(key))
+                .accessibilityLabel(KnownKeys.names[key] ?? key)
+                .sensoryFeedback(.selection, trigger: store.isKeyOn(key))
+        }
     }
 }
 
@@ -822,28 +936,32 @@ struct AboutView: View {
             }
 
             Section {
-                HStack(spacing: 8) {
-                    Text(L("名前の由来")).frame(maxWidth: .infinity, alignment: .leading)
-                    InfoButton(title: L("名前の由来"),
-                               message: L("potholeは、道路の穴ぼこを意味します。脱獄の世界では、「穴」は入口を表します。hotd0gやworse_queryといったexploitの穴を通り、端末をカスタマイズするアプリであることから、oを0に置き換えて名付けました。"))
+                VStack(alignment: .leading, spacing: DS.textSpacing) {
+                    Text(L("名前の由来"))
+                    Text(L("potholeは、道路の穴ぼこを意味します。脱獄の世界では、「穴」は入口を表します。hotd0gやworse_queryといったexploitの穴を通り、端末をカスタマイズするアプリであることから、oを0に置き換えて名付けました。"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: 8) {
-                    Text(L("ご利用いただける機能")).frame(maxWidth: .infinity, alignment: .leading)
-                    InfoButton(title: L("ご利用いただける機能"),
-                               message: L("プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、リスプリング、ファイルの閲覧、キャッシュの削除、バッテリーと温度の確認、画面更新の測定、AIによるご案内などをご利用いただけます。すべてiPhone上で完結します。"))
+                VStack(alignment: .leading, spacing: DS.textSpacing) {
+                    Text(L("ご利用いただける機能"))
+                    Text(L("プリセット\(Presets.all.count)件、全キーの編集、プロファイル、バックアップ、リスプリング、ファイルの閲覧、キャッシュの削除、バッテリーと温度の確認、画面更新の測定、AIによるご案内などをご利用いただけます。すべてiPhone上で完結します。"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: 8) {
-                    Text(L("ご利用いただけない機能")).frame(maxWidth: .infinity, alignment: .leading)
-                    InfoButton(title: L("ご利用いただけない機能"),
-                               message: L("パネル自体のリフレッシュレートはハードウェアで決まっており、ソフトウェアでは変更できません。デーモンの無効化と、PosterBoardへの壁紙の直接インストールには対応していません。バッテリーの最大容量とサイクル数も取得できません。"), caution: true)
+                VStack(alignment: .leading, spacing: DS.textSpacing) {
+                    Text(L("ご利用いただけない機能"))
+                    Text(L("パネル自体のリフレッシュレートはハードウェアで決まっており、ソフトウェアでは変更できません。デーモンの無効化と、PosterBoardへの壁紙の直接インストールには対応していません。バッテリーの最大容量とサイクル数も取得できません。"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
             Section {
-                HStack(spacing: 8) {
-                    Text(L("クレジット")).frame(maxWidth: .infinity, alignment: .leading)
-                    InfoButton(title: L("クレジット"),
-                               message: L("UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目とタブのアイコンは、AppleのSF Symbols（iOS 27のシステムシンボル）そのものを使用しています。配置の寸法は、sparrowcode/SettingsIconGenerator（MIT）のiOS 27.1設定アプリ実測値を参考にしています。シンボル名の確認には、Nirma/SFSymbol（MIT、SF Symbols 27.3収録）およびRspoon3/SFSymbols（MIT）を参照しました。リスプリングはNeoSpring（neonmodder123の手法、skadz108のSwift実装、rooootdevのプロジェクト）を使用し、Nouvborne/KetamineおよびGestaltXのGPL-3.0実装を適応しています。"))
+                VStack(alignment: .leading, spacing: DS.textSpacing) {
+                    Text(L("クレジット"))
+                    Text(L("UIとアプリ本体は、新規に実装しています。MobileGestaltへのアクセス層は、GestaltX（GPL-3.0、huamidev）の実装を参考にしています。hotd0gはlostfnm、worse_queryはforcequitOS / Taj C、キー対応表はMGKeys / Nuggetを参照しました。Liquid GlassのUIパターンは、GonzaloFuentes28/LiquidGlassCheatsheet（MIT）およびsk1gl4a/LiquidGlass-SwiftUI-Showcase（MIT）を参考に、公式APIで実装しています。設定行のコンポーネントは、rryam/ErabiKit（MIT）を適応しています。設定項目とタブのアイコンは、AppleのSF Symbols（iOS 27のシステムシンボル）そのものを使用しています。配置の寸法は、sparrowcode/SettingsIconGenerator（MIT）のiOS 27.1設定アプリ実測値を参考にしています。シンボル名の確認には、Nirma/SFSymbol（MIT、SF Symbols 27.3収録）およびRspoon3/SFSymbols（MIT）を参照しました。リスプリングはNeoSpring（neonmodder123の手法、skadz108のSwift実装、rooootdevのプロジェクト）を使用し、Nouvborne/KetamineおよびGestaltXのGPL-3.0実装を適応しています。"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 SettingsValueRow(title: L("バージョン"), symbol: "info.circle.fill", color: .gray, value: version)
                 SettingsValueRow(title: L("ライセンス"), symbol: "doc.text.fill", color: .gray, value: "GNU GPL v3")
