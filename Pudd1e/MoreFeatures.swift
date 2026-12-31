@@ -314,7 +314,7 @@ enum MoreFiles {
                 let parent = (entry.path as NSString)
                     .deletingLastPathComponent
                 PreferencesCache.flush(path: entry.path)
-                let ok = (try? store.withAccessPath(parent) {
+                let ok = (try? store.withAccessPath(parent) { () -> Void in
                     if entry.existed, let name = entry.fileName {
                         let data = try Data(contentsOf:
                             safety.directory
