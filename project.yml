@@ -35,7 +35,7 @@ targets:
         # No app extensions: one App ID is enough.
         PRODUCT_BUNDLE_IDENTIFIER: com.poth0le.app
         PRODUCT_NAME: Pudd1e
-        MARKETING_VERSION: "27 Beta 20"
+        MARKETING_VERSION: "27 Beta 21"
         CURRENT_PROJECT_VERSION: "15"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -52,7 +52,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UIRequiresFullScreen: YES
-        INFOPLIST_KEY_NSCameraUsageDescription: "設定コードの読み込みと、Wi-Fiファイル共有で撮影したものを共有するために使います。"
+        INFOPLIST_KEY_NSCameraUsageDescription: "Wi-Fiファイル共有で撮影したものを共有するために使います。"
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Pudd1eShareで近くのiPhoneへ設定を共有したり、近づけられたiPhoneから設定を受け取ったりするために使います。"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Wi-Fiファイル共有で、同じWi-Fiのパソコンとファイルをやり取りするために使います。"
         INFOPLIST_KEY_UIFileSharingEnabled: YES

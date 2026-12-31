@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Pudd1eShare — bring-two-iPhones-close sharing, Pudd1e's
-// own mechanism. This is not NameDrop, AirDrop or Quick
-// Start: no Apple proximity feature is invoked.
+// own mechanism. No Apple proximity feature is invoked.
 //
 // The sending side presses the Pudd1eShare button. That
 // iPhone advertises a Pudd1e Bluetooth Low Energy service
@@ -14,8 +13,7 @@
 // itself and receives the unified settings code (preset
 // state and profile values together, device identifiers
 // already removed by the caller). The receiving screen then
-// opens by itself over the whole display, with the
-// grains streaming in to form the round sphere. Nothing is
+// opens by itself over the whole display. Nothing is
 // applied on receipt: the receiving side confirms first,
 // and restoration is only staged, exactly like every other
 // restore path. Works offline and on models without a
@@ -301,7 +299,7 @@ final class NearbyShareEngine: NSObject, ObservableObject {
         }
     }
 
-    /// One progress value for the sheet and its effect.
+    /// One progress value for the sending/receiving screen.
     /// It never moves backwards.
     private func publishTransferProgress() {
         guard !finished else { return }
@@ -897,8 +895,7 @@ final class Pudd1eShareSoundPlayer {
     }
 
     /// Stops whatever is playing, including a one-shot
-    /// connection, completion or failure sound. The beta
-    /// effect playback mode uses this for its stop button.
+    /// connection, completion or failure sound.
     func stop() {
         transferDirection = nil
         fadeOut(transferPlayer, duration: 0.12)
@@ -972,26 +969,86 @@ final class Pudd1eShareSoundPlayer {
     }
 }
 
-// MARK: - Sending screen
+// MARK: - Sending and receiving screens
+
+/// The Pudd1eShare emblem: a stock SF Symbol in a blue
+/// tile, with quiet concentric rings while iPhones are
+/// being brought close or settings are moving. Reduce
+/// Motion stops the pulse.
+struct Pudd1eShareEmblemView: View {
+    let symbol: String
+    let isActive: Bool
+    var isComplete = false
+    var isFailed = false
+
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
+
+    static func pulseIsActive(isActive: Bool,
+                              reduceMotion: Bool) -> Bool {
+        isActive && !reduceMotion
+    }
+
+    private var tileColors: [Color] {
+        if isComplete {
+            return [Color.green, Color.mint]
+        }
+        if isFailed {
+            return [Color.orange, Color.red]
+        }
+        return [Color.blue, Color.cyan]
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach([190.0, 158.0, 126.0], id: \.self) { size in
+                Circle()
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color.blue.opacity(0.28),
+                                Color.cyan.opacity(0.10),
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing),
+                        lineWidth: 1.5)
+                    .frame(width: size, height: size)
+            }
+            Image(systemName: symbol)
+                .font(.system(size: 46, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 104, height: 104)
+                .background(
+                    LinearGradient(
+                        colors: tileColors,
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing),
+                    in: RoundedRectangle(
+                        cornerRadius: 30, style: .continuous))
+                .shadow(color: Color.blue.opacity(0.22),
+                        radius: 18, y: 8)
+                .symbolEffect(
+                    .pulse,
+                    options: .repeating,
+                    isActive: Self.pulseIsActive(
+                        isActive: isActive,
+                        reduceMotion: reduceMotion))
+        }
+        .frame(width: 210, height: 210)
+        .accessibilityHidden(true)
+    }
+}
 
 struct Pudd1eShareSenderView: View {
     let code: String
-    let particles: [ParticleCode.DisplayParticle]
     let onReceive: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var engine: NearbyShareEngine
-    /// Screen brightness before this screen raised it, so
-    /// the fine background pixels are as readable to the
-    /// other iPhone's camera as they can be while it
-    /// waits.
-    @State private var previousBrightness: CGFloat?
 
     init(code: String,
-         particles: [ParticleCode.DisplayParticle],
          onReceive: @escaping (String) -> Void) {
         self.code = code
-        self.particles = particles
         self.onReceive = onReceive
         _engine = StateObject(wrappedValue: NearbyShareEngine(
             mode: .share, code: code, onReceive: onReceive))
@@ -1056,56 +1113,46 @@ struct Pudd1eShareSenderView: View {
             "Quien recibe no hace nada. Acerca el otro iPhone, con Pudd1e abierto, y los ajustes se comparten automáticamente.")
     }
 
-    private var transferPhase: ParticleTransferPhase {
+    private var emblemSymbol: String {
         switch engine.state {
-        case .idle, .waiting, .bluetoothOff, .unauthorized,
-             .unsupported, .timedOut, .failed:
-            return .idle
-        case .found(let rssi):
-            let intensity = min(
-                1, max(0.15,
-                       Double(rssi + 85) / 30))
-            return .gathering(intensity)
-        case .connecting:
-            return .gathering(0.85)
-        case .transferring(let progress):
-            return .transferring(progress)
         case .done:
-            return .complete
+            return "checkmark"
+        case .bluetoothOff, .unsupported:
+            return "iphone.slash"
+        case .unauthorized:
+            return "lock.fill"
+        case .timedOut, .failed:
+            return "exclamationmark.triangle.fill"
+        case .idle, .waiting, .found, .connecting,
+             .transferring:
+            return "iphone.radiowaves.left.and.right"
         }
     }
 
-    private var transferDirection: ParticleTransferDirection {
-        // Sending: the grains are sucked into the centre.
-        .inward
+    private var emblemIsActive: Bool {
+        switch engine.state {
+        case .idle, .waiting, .found, .connecting,
+             .transferring:
+            return true
+        case .done, .bluetoothOff, .unauthorized,
+             .unsupported, .timedOut, .failed:
+            return false
+        }
     }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                // No frame or card. While waiting, the
-                // blue grains keep turning in three
-                // dimensions exactly as in the frame, and
-                // the settings ride in the fine background
-                // pixels behind them, too subtle for a
-                // person to pick out and clear enough for
-                // the other iPhone's camera. Once settings
-                // move, that round sphere spirals and is
-                // sucked into the centre.
-                ParticleSphereView(
-                    particles: particles, code: code,
-                    transferPhase: transferPhase,
-                    transferDirection: transferDirection,
-                    presentation: .roundEffect)
-                    .accessibilityLabel(CL(
-                        "青い粒子の球",
-                        "Sphere of blue particles",
-                        "蓝色粒子球",
-                        "Esfera de partículas azules"))
-                    .animation(
-                        .easeInOut(duration: 0.38),
-                        value: transferPhase)
+                Color(.systemBackground)
+                    .ignoresSafeArea()
                 VStack(spacing: 14) {
+                    Spacer(minLength: 0)
+                    Pudd1eShareEmblemView(
+                        symbol: emblemSymbol,
+                        isActive: emblemIsActive,
+                        isComplete: engine.state == .done,
+                        isFailed: engine.state == .failed
+                            || engine.state == .timedOut)
                     Spacer(minLength: 0)
                     VStack(spacing: 14) {
                         if case .transferring(let progress) =
@@ -1159,10 +1206,6 @@ struct Pudd1eShareSenderView: View {
             }
             .onAppear {
                 Pudd1eShareReceiver.shared.pauseForSending()
-                if previousBrightness == nil {
-                    previousBrightness = UIScreen.main.brightness
-                }
-                UIScreen.main.brightness = 1
                 UIApplication.shared.isIdleTimerDisabled = true
                 engine.start()
             }
@@ -1170,10 +1213,6 @@ struct Pudd1eShareSenderView: View {
                 engine.stop()
                 Pudd1eShareSoundPlayer.shared.stopTransfer()
                 Pudd1eShareReceiver.shared.resumeAfterSending()
-                if let previousBrightness {
-                    UIScreen.main.brightness = previousBrightness
-                    self.previousBrightness = nil
-                }
                 UIApplication.shared.isIdleTimerDisabled = false
             }
             .onChange(of: engine.state) { oldState, newState in
@@ -1186,14 +1225,8 @@ struct Pudd1eShareSenderView: View {
                 }
             }
         }
-        // The screen another iPhone reads is always in
-        // light appearance, whatever the rest of the app
-        // follows. A uniform light backdrop keeps the
-        // fine background pixels at one known level for
-        // the other camera instead of asking it to read
-        // them out of a dark field.
-        .preferredColorScheme(.light)
     }
+
     private func handleSound(
         from oldState: NearbyShareEngine.State,
         to newState: NearbyShareEngine.State) {
@@ -1222,11 +1255,10 @@ struct Pudd1eShareSenderView: View {
 // MARK: - Receiving screen (opens by itself)
 
 /// Shown automatically on the receiving iPhone when a
-/// Pudd1eShare sender is brought close. The grains stream
-/// in from the centre and settle into the sphere; the
-/// settings themselves have already been received with no
-/// press on this iPhone. Only staging the restoration
-/// asks for confirmation.
+/// Pudd1eShare sender is brought close. The settings
+/// themselves have already been received with no press on
+/// this iPhone. Only staging the restoration asks for
+/// confirmation.
 struct Pudd1eShareReceiverView: View {
     @ObservedObject var receiver: Pudd1eShareReceiver
     let onStage: () -> Void
@@ -1234,19 +1266,6 @@ struct Pudd1eShareReceiverView: View {
     private var presentationState:
         Pudd1eShareReceiver.Presentation.State {
         receiver.presentation?.state ?? .connecting
-    }
-
-    private var transferPhase: ParticleTransferPhase {
-        switch presentationState {
-        case .connecting:
-            return .gathering(0.85)
-        case .transferring(let progress):
-            return .transferring(progress)
-        case .received:
-            return .complete
-        case .failed:
-            return .idle
-        }
     }
 
     private var statusText: String {
@@ -1274,26 +1293,30 @@ struct Pudd1eShareReceiverView: View {
         }
     }
 
+    private var emblemSymbol: String {
+        switch presentationState {
+        case .received:
+            return "checkmark"
+        case .failed:
+            return "exclamationmark.triangle.fill"
+        case .connecting, .transferring:
+            return "iphone.radiowaves.left.and.right"
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
-                // No frame or card: the grains stream in
-                // from the centre and settle into the round
-                // sphere, matching the sending side.
-                ParticleSphereView(
-                    particles: [], code: "",
-                    transferPhase: transferPhase,
-                    transferDirection: .outward,
-                    presentation: .roundEffect)
-                    .accessibilityLabel(CL(
-                        "青い粒子の球",
-                        "Sphere of blue particles",
-                        "蓝色粒子球",
-                        "Esfera de partículas azules"))
-                    .animation(
-                        .easeInOut(duration: 0.38),
-                        value: transferPhase)
+                Color(.systemBackground)
+                    .ignoresSafeArea()
                 VStack(spacing: 14) {
+                    Spacer(minLength: 0)
+                    Pudd1eShareEmblemView(
+                        symbol: emblemSymbol,
+                        isActive: presentationState == .connecting
+                            || presentationState == .transferring,
+                        isComplete: presentationState == .received,
+                        isFailed: presentationState == .failed)
                     Spacer(minLength: 0)
                     VStack(spacing: 14) {
                         if case .transferring(let progress) =

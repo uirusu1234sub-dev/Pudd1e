@@ -429,10 +429,10 @@ struct FeatureTestsView: View {
                     symbol: "trash.fill", color: .red,
                     role: .destructive) { confirmingReset = true }
             } footer: {
-                Text(CL("各項目を開くと、その機能の画面へ進んで結果とメモを付けられます。結果はこのアプリの中に保存され、「結果を送信」を押したときと、フィードバックを送信したときに一緒に送信されます。ログと解析結果（接続診断を含みます）は、端末の識別子やパス、プロファイル名などを伏せ字にしてから添えます。MobileGestaltの内容そのものは送信されません。",
-                        "Open an item to go to that feature and record a result and memo. Results are saved in this app and sent when you tap Send Results, and also automatically along with any feedback you send. Logs and analysis (including connection diagnostics) are attached only after device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not sent.",
-                        "打开任一项目即可进入该功能并记录结果与备注。结果保存在本应用内，会在点按“发送结果”时发送，也会在发送反馈时自动一并发送。日志与分析结果（包括连接诊断）会在隐藏设备标识符、路径、配置文件名称等之后附加。不会发送 MobileGestalt 内容本身。",
-                        "Abre un elemento para ir a esa función y anotar el resultado y una nota. Los resultados se guardan en esta app y se envían al tocar Enviar resultados, y también automáticamente junto con cualquier comentario que envíes. Los registros y el análisis (incluido el diagnóstico de conexión) se adjuntan tras ocultar identificadores del dispositivo, rutas, nombres de perfiles y similares. No se envía el contenido de MobileGestalt."))
+                Text(CL("各項目を開くと、その機能の画面へ進んで結果とメモを付けられます。結果はこのアプリの中に保存され、「結果を送信」を押したときと、フィードバックを送信したときに一緒に送信されます。ログと解析結果（接続診断を含みます）は、端末の識別子やパス、プロファイル名などを伏せ字にしてから添えます。MobileGestaltの内容そのものは送信されません。長い内容は複数のメールに分けて送信します。",
+                        "Open an item to go to that feature and record a result and memo. Results are saved in this app and sent when you tap Send Results, and also automatically along with any feedback you send. Logs and analysis (including connection diagnostics) are attached only after device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not sent. Long reports are sent in several emails.",
+                        "打开任一项目即可进入该功能并记录结果与备注。结果保存在本应用内，会在点按“发送结果”时发送，也会在发送反馈时自动一并发送。日志与分析结果（包括连接诊断）会在隐藏设备标识符、路径、配置文件名称等之后附加。不会发送 MobileGestalt 内容本身。较长的内容会分成多封邮件发送。",
+                        "Abre un elemento para ir a esa función y anotar el resultado y una nota. Los resultados se guardan en esta app y se envían al tocar Enviar resultados, y también automáticamente junto con cualquier comentario que envíes. Los registros y el análisis (incluido el diagnóstico de conexión) se adjuntan tras ocultar identificadores del dispositivo, rutas, nombres de perfiles y similares. No se envía el contenido de MobileGestalt. Los informes largos se envían en varios correos."))
             }
             if shownBySection.values.allSatisfy({ $0.isEmpty }) {
                 SearchUnavailableView(query: query)
@@ -503,19 +503,21 @@ struct FeatureTestsView: View {
         sendingResults = true
         defer { sendingResults = false }
         let key = await FeedbackRelay.loadKey()
-        let ok = await FeedbackRelay.send(
+        let result = await FeedbackRelay.send(
             key: key, subject: "Pudd1e feature test results",
             name: "", message: message)
-        sendResultText = ok
+        sendResultText = result.isComplete
             ? CL("結果を送信しました。ありがとうございます。",
                  "Results sent. Thank you.",
                  "结果已发送。谢谢。",
                  "Resultados enviados. Gracias.")
-            : CL("送信できませんでした。通信環境をご確認の上、もう一度お試しください。",
-                 "Could not send. Check your connection and try again.",
-                 "无法发送。请检查网络连接后重试。",
-                 "No se pudo enviar. Comprueba la conexión e inténtalo de nuevo.")
-        if ok { sendReviewItem = nil }
+            : result.isPartial
+                ? FeedbackRelay.partialMessage
+                : CL("送信できませんでした。通信環境をご確認の上、もう一度お試しください。",
+                     "Could not send. Check your connection and try again.",
+                     "无法发送。请检查网络连接后重试。",
+                     "No se pudo enviar. Comprueba la conexión e inténtalo de nuevo.")
+        if result.isComplete { sendReviewItem = nil }
     }
 }
 
@@ -561,14 +563,14 @@ struct FeatureTestSendReviewSheet: View {
                             "要发送的内容", "Contenido a enviar"))
                 } footer: {
                     Text(item.includesDiagnostics
-                        ? CL("匿名で送信されます。メモも含まれます。ログと解析結果（接続診断を含みます）は、端末の識別子やパス、プロファイル名などを伏せ字にしてあります。MobileGestaltの内容そのものは含まれていません。",
-                             "Sent anonymously. Memos are included. In the logs and analysis (including connection diagnostics), device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not included.",
-                             "将匿名发送。备注也会包含在内。日志与分析结果（包括连接诊断）中已隐藏设备标识符、路径、配置文件名称等。不包含 MobileGestalt 内容本身。",
-                             "Se envía de forma anónima. Las notas están incluidas. En los registros y el análisis (incluido el diagnóstico de conexión) están ocultos los identificadores del dispositivo, las rutas, los nombres de perfiles y similares. No se incluye el contenido de MobileGestalt.")
-                        : CL("匿名で送信されます。端末の識別子やMobileGestaltの内容は送信されません。メモも含まれます。",
-                             "Sent anonymously. Device identifiers and MobileGestalt contents are not sent. Memos are included.",
-                             "将匿名发送。不会发送设备标识符或 MobileGestalt 内容。备注也会包含在内。",
-                             "Se envía de forma anónima. No se envían identificadores del dispositivo ni contenido de MobileGestalt. Las notas están incluidas."))
+                        ? CL("匿名で送信されます。メモも含まれます。ログと解析結果（接続診断を含みます）は、端末の識別子やパス、プロファイル名などを伏せ字にしてあります。MobileGestaltの内容そのものは含まれていません。長い内容は複数のメールに分けて送信します。",
+                             "Sent anonymously. Memos are included. In the logs and analysis (including connection diagnostics), device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not included. Long reports are sent in several emails.",
+                             "将匿名发送。备注也会包含在内。日志与分析结果（包括连接诊断）中已隐藏设备标识符、路径、配置文件名称等。不包含 MobileGestalt 内容本身。较长的内容会分成多封邮件发送。",
+                             "Se envía de forma anónima. Las notas están incluidas. En los registros y el análisis (incluido el diagnóstico de conexión) están ocultos los identificadores del dispositivo, las rutas, los nombres de perfiles y similares. No se incluye el contenido de MobileGestalt. Los informes largos se envían en varios correos.")
+                        : CL("匿名で送信されます。端末の識別子やMobileGestaltの内容は送信されません。メモも含まれます。長い内容は複数のメールに分けて送信します。",
+                             "Sent anonymously. Device identifiers and MobileGestalt contents are not sent. Memos are included. Long reports are sent in several emails.",
+                             "将匿名发送。不会发送设备标识符或 MobileGestalt 内容。备注也会包含在内。较长的内容会分成多封邮件发送。",
+                             "Se envía de forma anónima. No se envían identificadores del dispositivo ni contenido de MobileGestalt. Las notas están incluidas. Los informes largos se envían en varios correos."))
                 }
                 if !resultText.isEmpty {
                     Section {

@@ -53,9 +53,7 @@ struct BetaAutoTestEvidence {
 }
 
 @MainActor
-final class BetaAutoTestContext {
-    var photoRoundTrip: Bool?
-}
+final class BetaAutoTestContext {}
 
 struct BetaAutoTestDefinition: Identifiable {
     let id: String
@@ -172,19 +170,16 @@ struct BetaAutoTestView: View {
             if BetaBuild.isBeta {
                 content
             } else {
-                ContentUnavailableView(
-                    CL("ベータ版のみ", "Beta Only",
-                       "仅限测试版", "Solo beta"),
-                    systemImage: "checkmark.shield",
-                    description: Text(CL(
-                        "自動テストは正式版では表示されません。",
-                        "Automatic tests do not appear in release versions.",
-                        "正式版不显示自动测试。",
-                        "Las pruebas automáticas no aparecen en versiones finales.")))
+                // Release builds (for example 27) expose no
+                // beta item at all, even if this route is
+                // reached from restored navigation state.
+                EmptyView()
             }
         }
-        .navigationTitle(CL("自動テスト", "Automatic Tests",
-                            "自动测试", "Pruebas automáticas"))
+        .navigationTitle(BetaBuild.isBeta
+            ? CL("自動テスト", "Automatic Tests",
+                 "自动测试", "Pruebas automáticas")
+            : "")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear {
             runTask?.cancel()
@@ -568,28 +563,32 @@ enum BetaAutoTestCatalogue {
         return (extra["key"] as? NSNumber)?.intValue == 1
     }
 
-    private static func cameraLayoutOK() -> Bool {
-        // Live reading has no shutter: only cancel and
-        // camera switching float over the preview, and
-        // the guide circle overlaps neither.
-        let size = CGSize(width: 390, height: 844)
-        let insets = EdgeInsets(
-            top: 47, leading: 0, bottom: 34, trailing: 0)
-        let circle = CameraGuideLayout.rect(
-            in: size, safeAreaInsets: insets)
-        let controls = CameraGuideLayout.controlFrames(
-            in: size, safeAreaInsets: insets)
-        let bounds = CGRect(origin: .zero, size: size)
-        guard [controls.cancel, controls.flip].allSatisfy({
-                  bounds.contains($0) && $0.width >= 44
-                      && $0.height >= 44
-              }),
-              !circle.intersects(controls.cancel),
-              !circle.intersects(controls.flip),
-              circle.width > 200,
-              bounds.contains(circle)
-        else { return false }
-        return true
+    /// The removed Quick Start-style sphere, background
+    /// pixels, camera reading, effect playback and photo
+    /// reading test must not return to the catalogue or
+    /// the routes. Legitimate camera features elsewhere,
+    /// such as Wi-Fi file-sharing captures, are untouched.
+    private static func quickStartIsAbsent() -> Bool {
+        !containsAny(catalogueText, [
+            "青い粒子", "青い粒の球", "背景の細かい画素",
+            "カメラで読み取る", "読み取りテスト",
+            "エフェクト再生",
+            "blue particles", "blue-grain sphere",
+            "fine background pixels", "Read with the Camera",
+            "Reading Test", "Effect Playback",
+            "partículas azules", "esfera de granos azules",
+            "píxeles finos de fondo",
+            "Leer con la cámara", "prueba de lectura",
+            "Reproducción de efectos",
+            "蓝色粒子", "蓝色粒子球", "细小背景像素",
+            "用相机读取", "读取测试", "效果播放",
+        ]) && !ToolRoute.allCases.contains {
+            let route = $0.rawValue.lowercased()
+            return route.contains("effectplayback")
+                || route.contains("photoread")
+                || route.contains("quickstart")
+                || route.contains("particle")
+        }
     }
 
     private static func selectionStorageOK(
@@ -695,7 +694,7 @@ enum BetaAutoTestCatalogue {
             "secret.plist", "12345678-1234-1234-1234-123456789abc",
             "iPhone15,2", "Private Profile Name",
             "https://example.com/private",
-        ]) && text.count <= 12_500
+        ]) && text.count <= 8_500
     }
 
     private static func subtypePresets() -> [Preset] {
@@ -713,109 +712,6 @@ enum BetaAutoTestCatalogue {
               let number = traits["ArtworkDeviceSubType"] as? NSNumber
         else { return nil }
         return number.intValue
-    }
-
-    private static func photoRoundTrip(
-        _ context: BetaAutoTestContext) async -> Bool {
-        if let cached = context.photoRoundTrip { return cached }
-        let ids = Presets.all.map(\.id)
-        let on: Set<Int> = [0, 3, 17, 42]
-        let hash = ParticleCode.listHash(ids)
-        let result = await Task.detached(priority: .userInitiated) {
-            () -> Bool in
-            // The flat pattern, as the camera would capture
-            // it: first as rendered, then small and off
-            // centre in a capture frame, then rotated. The
-            // reader has to find the disc by itself in each.
-            guard let image = ParticleCode.render(
-                    onIndices: on, count: ids.count,
-                    listHash: hash, dark: true)
-            else { return false }
-            func reads(_ candidate: UIImage) -> Bool {
-                guard let decoded = ParticleCode.decode(candidate)
-                else { return false }
-                return Set(decoded.indices) == on
-                    && decoded.count == ids.count
-                    && decoded.listHash == hash
-            }
-            func captured(rotation: CGFloat) -> UIImage {
-                let size = CGSize(width: 900, height: 1200)
-                let format = UIGraphicsImageRendererFormat()
-                format.scale = 1
-                format.opaque = true
-                let renderer = UIGraphicsImageRenderer(
-                    size: size, format: format)
-                return renderer.image { context in
-                    UIColor.black.setFill()
-                    context.fill(CGRect(origin: .zero, size: size))
-                    let side: CGFloat = 470
-                    let rect = CGRect(
-                        x: (size.width - side) / 2,
-                        y: size.height * 0.36 - side / 2,
-                        width: side, height: side)
-                    context.cgContext.saveGState()
-                    context.cgContext.translateBy(
-                        x: rect.midX, y: rect.midY)
-                    context.cgContext.rotate(by: rotation)
-                    context.cgContext.translateBy(
-                        x: -rect.midX, y: -rect.midY)
-                    image.draw(in: rect)
-                    context.cgContext.restoreGState()
-                }
-            }
-            return reads(image)
-                && reads(captured(rotation: 0))
-                && reads(captured(rotation: 0.14))
-        }.value
-        context.photoRoundTrip = result
-        return result
-    }
-
-    private static func temporalRoundTrip() -> Bool {
-        let long = String(repeating: "設定コード0123456789", count: 260)
-        let chunks = TemporalPixelCode.chunks(for: long)
-        var collected: [Int: [UInt8]] = [:]
-        for chunk in chunks {
-            var soft = TemporalPixelCode.softValues(for: chunk)
-            // Stand in for the turning grains and panels
-            // covering the background: the first copy of
-            // every seventh header bit and every seventh
-            // data bit is wiped out, and the remaining
-            // copies have to outvote the loss.
-            let dataBitCount = (chunk.count - 9) * 8
-            for position in stride(
-                from: 0, to: 72, by: 7) {
-                let slot = TemporalPixelCode.headerSlots[position]
-                if slot % 2 == 0 {
-                    soft.a[slot / 2] = 0
-                } else {
-                    soft.b[slot / 2] = 0
-                }
-            }
-            for position in stride(
-                from: 0, to: dataBitCount, by: 7) {
-                let slot = TemporalPixelCode.dataSlots[position]
-                if slot % 2 == 0 {
-                    soft.a[slot / 2] = 0
-                } else {
-                    soft.b[slot / 2] = 0
-                }
-            }
-            guard let decoded = TemporalPixelCode.chunk(
-                    fromSoftA: soft.a, softB: soft.b)
-            else { return false }
-            collected[decoded.index] = decoded.data
-        }
-        guard TemporalPixelCode
-                .dataRepetitions(forDataBitCount: 3024) == 9,
-              TemporalPixelCode.columns == 128,
-              TemporalPixelCode.rows == 214,
-              TemporalPixelCode.dataCapacity == 2123,
-              TemporalPixelCode.dataCapacity > 1789,
-              TemporalPixelCode.assemble(
-                collected, count: chunks.count) == long
-        else { return false }
-        return true
     }
 
     private static var reportedChecks: [String: Check] { [
@@ -860,6 +756,18 @@ enum BetaAutoTestCatalogue {
         },
         "feedback-diagnostics": { _ in
             verdict(diagnosticsAreRedacted(syntheticDiagnostics()))
+        },
+        "feedback-delivery": { _ in
+            let sample = "main text\n\n---\n"
+                + String(repeating: "detail line\n", count: 500)
+            let parts = FeedbackRelay.parts(for: sample)
+            return verdict(
+                parts.first == "main text"
+                    && parts.count > 1
+                    && parts.allSatisfy {
+                        $0.count <= FeedbackRelay.detailPartLimit
+                    },
+                "feedback parts: \(parts.count)")
         },
         "language-feedback-independent": { _ in
             let ids = FeatureTestCatalogue.items.map(\.id)
@@ -1190,8 +1098,12 @@ enum BetaAutoTestCatalogue {
                     && width < 160,
                 "export title: \(title)")
         },
-        "camera-circle": { _ in
-            verdict(cameraLayoutOK(), "camera: layout")
+        "quick-start-camera-absent": { _ in
+            verdict(
+                quickStartIsAbsent()
+                    && ToolRoute.allCases.contains(
+                        .profilesAndCode),
+                "camera reading: absent")
         },
         "dangerous-name-settings": { _ in
             verdict(!L("危険な項目の有効化").isEmpty)
@@ -1243,22 +1155,19 @@ enum BetaAutoTestCatalogue {
                     },
                 "languages: \(AppLanguage.allCases.count)")
         },
-        "particle-sphere": { _ in
-            let particles = ParticleCode.displayParticles(
-                onIndices: [0, 3, 17, 42],
-                count: Presets.all.count,
-                listHash: ParticleCode.listHash(Presets.all.map(\.id)))
-            let inside = particles.allSatisfy {
-                $0.x * $0.x + $0.y * $0.y <= 1.01
-            }
-            return verdict(
-                inside && particles.count > 4
-                    && ParticleCode.uniformRadius > 0,
-                "data grains: \(particles.count), inside: \(inside)")
+        "quick-start-sphere-absent": { _ in
+            verdict(quickStartIsAbsent(),
+                    "blue-grain sphere: absent")
         },
-        "particle-uniform": { _ in
-            verdict(ParticleCode.uniformRadius >= 0.02,
-                    "radius: \(ParticleCode.uniformRadius)")
+        "pudd1eshare-plain-emblem": { _ in
+            let emblem = renderedSize(Pudd1eShareEmblemView(
+                symbol: "iphone.radiowaves.left.and.right",
+                isActive: true))
+            return verdict(
+                emblem.width >= 200 && emblem.height >= 200
+                    && catalogueText.contains("Pudd1eShare")
+                    && quickStartIsAbsent(),
+                "emblem: \(emblem)")
         },
         "particle-photo": { _ in
             verdict(!containsAny(catalogueText, [
@@ -1281,15 +1190,13 @@ enum BetaAutoTestCatalogue {
                 "guardar como vídeo", "cargar desde vídeo",
             ]), "video save and load: absent")
         },
-        "particle-old-photo": { context in
-            let ok = await photoRoundTrip(context)
-            return ok ? pass("flat format: round trip")
-                      : fail("flat format: mismatch")
+        "old-pattern-reading-absent": { _ in
+            verdict(quickStartIsAbsent(),
+                    "older pattern reading: absent")
         },
-        "particle-invisible-pixels": { _ in
-            temporalRoundTrip()
-                ? pass("128x214 / 2123")
-                : fail("temporal pixels: mismatch")
+        "background-pixel-data-absent": { _ in
+            verdict(quickStartIsAbsent(),
+                    "background-pixel data: absent")
         },
         "profile-code-unified": { _ in
             let store = isolatedStore()
@@ -1303,7 +1210,7 @@ enum BetaAutoTestCatalogue {
             let decoded = encoded.flatMap {
                 try? JSONDecoder().decode(Profile.self, from: $0)
             }
-            // Home keeps the read items: recording must keep
+            // Home keeps the received items: recording must keep
             // the enabled presets and changed keys, drop the
             // device-identity preset and key, and survive a
             // save/load round trip. Persistence stays off so
@@ -1329,11 +1236,14 @@ enum BetaAutoTestCatalogue {
                     && readDecoded?.values["changed"] != nil,
                 "profile JSON and Home items: changed values only")
         },
-        "code-import-detect": { context in
-            let oldPattern = await photoRoundTrip(context)
-            let pixels = temporalRoundTrip()
-            return verdict(oldPattern && pixels,
-                           "old pattern: \(oldPattern), pixels: \(pixels)")
+        "code-import-detect": { _ in
+            let code = "pudd1e2:{\"presets\":[\"example\"]}"
+            let stream = NearbySharePacket.stream(for: code)
+            return verdict(
+                stream.flatMap(NearbySharePacket.decode) == code
+                    && catalogueText.contains("Pudd1eShare")
+                    && quickStartIsAbsent(),
+                "string, JSON and Pudd1eShare: detected")
         },
         "offline-normal": { _ in
             // Normal features are judged on the device-side
@@ -1451,14 +1361,14 @@ enum BetaAutoTestCatalogue {
                 "alternate icons: \(alternates.keys.sorted()), "
                 + "supported: \(UIApplication.shared.supportsAlternateIcons)")
         },
-        "reduce-motion-particles": { _ in
+        "reduce-motion-pudd1eshare": { _ in
             verdict(
-                ParticleCode.sphereAnimationPaused(
-                    reduceMotion: true, isVisible: true)
-                    && ParticleCode.sphereAnimationPaused(
-                        reduceMotion: false, isVisible: false)
-                    && !ParticleCode.sphereAnimationPaused(
-                        reduceMotion: false, isVisible: true),
+                Pudd1eShareEmblemView.pulseIsActive(
+                    isActive: true, reduceMotion: false)
+                    && !Pudd1eShareEmblemView.pulseIsActive(
+                        isActive: true, reduceMotion: true)
+                    && !Pudd1eShareEmblemView.pulseIsActive(
+                        isActive: false, reduceMotion: false),
                 "Reduce Motion: "
                 + "\(UIAccessibility.isReduceMotionEnabled)")
         },
@@ -1503,6 +1413,12 @@ enum BetaAutoTestCatalogue {
             "写真・動画から読み込む", "ファイルから読み込む",
             "Save to Photos", "Save to File", "Save as Video",
             "Load from Photo or Video", "Load from File",
+            "青い粒子", "青い粒の球", "背景の細かい画素",
+            "カメラで読み取る", "読み取りテスト",
+            "エフェクト再生",
+            "blue particles", "blue-grain sphere",
+            "fine background pixels", "Read with the Camera",
+            "Reading Test", "Effect Playback",
             "SLM",
         ])
     }
@@ -1671,14 +1587,22 @@ enum BetaAutoTestCatalogue {
             "Feedback anonymity and size limit",
             "反馈匿名性与大小上限",
             "Anonimato y límite de comentarios",
-            "診断情報にメールアドレス、パス、識別子、プロファイル名が残らず、長さが上限内であることを確認します。",
-            "Confirm diagnostics contain no email address, path, identifier or profile name and stay within the limit.",
-            "确认诊断信息不含邮箱、路径、标识符或配置文件名称，且在上限内。",
-            "Confirma que el diagnóstico no contiene correo, ruta, identificador ni nombre de perfil y respeta el límite."
+            "診断情報にメールアドレス、パス、識別子、プロファイル名が残らず、長さが上限内であること、長いフィードバックでは本文が最初のメールに分かれ、各部分が上限内であることを確認します。",
+            "Confirm diagnostics contain no email address, path, identifier or profile name and stay within the limit, and that a long report puts the main text in the first email with every part within its limit.",
+            "确认诊断信息不含邮箱、路径、标识符或配置文件名称，且在上限内；较长的反馈会把正文放在第一封邮件中，且每部分都在上限内。",
+            "Confirma que el diagnóstico no contiene correo, ruta, identificador ni nombre de perfil y respeta el límite, y que un informe largo pone el texto principal en el primer correo con cada parte dentro de su límite."
         ) { _ in
             let text = syntheticDiagnostics()
-            return verdict(diagnosticsAreRedacted(text),
-                           "characters: \(text.count)")
+            let sample = "main text\n\n---\n"
+                + String(repeating: "detail line\n", count: 500)
+            let parts = FeedbackRelay.parts(for: sample)
+            let splitOK = parts.count > 1
+                && parts.first == "main text"
+                && parts.dropFirst().allSatisfy {
+                    $0.count <= FeedbackRelay.detailPartLimit
+                }
+            return verdict(diagnosticsAreRedacted(text) && splitOK,
+                           "characters: \(text.count), parts: \(parts.count)")
         },
         definition(
             "auto-languages",
@@ -1782,19 +1706,18 @@ enum BetaAutoTestCatalogue {
                         "https://example.com/Pudd1e-27.zip"))
         },
         definition(
-            "auto-particle-data",
-            "粒と画素のデータ形式",
-            "Grain and pixel data formats",
-            "粒子与像素数据格式",
-            "Formatos de granos y píxeles",
-            "均一な粒、128×214の背景画素（1画素に2ビット、短いコードほど多く繰り返し、誤り訂正付き）が粒に隠れても往復し、カメラで読める旧形式の模様も往復することを確認します。",
-            "Confirm uniform grains, that the 128 by 214 background pixels — two bits per pixel, repeated more often for shorter codes, with error correction — round-trip even with copies covered, and that the older camera-readable pattern round-trips.",
-            "确认均匀粒子、128×214 背景像素（每像素 2 比特，代码越短重复越多，并带纠错）在部分副本被遮挡时仍可往返，且相机可读的旧格式图案也可往返。",
-            "Confirma granos uniformes, que los píxeles de fondo 128×214 —dos bits por píxel, repetidos más veces cuanto más corto es el código, con corrección de errores— van y vuelven aunque se cubran copias, y que el patrón antiguo legible con la cámara también."
-        ) { context in
-            let photo = await photoRoundTrip(context)
-            return verdict(photo && temporalRoundTrip()
-                           && ParticleCode.uniformRadius > 0)
+            "auto-quick-start-absent",
+            "クイックスタート表示がない",
+            "No Quick Start-style display",
+            "没有快速开始式显示",
+            "Sin presentación tipo Inicio rápido",
+            "青い粒の球、背景の細かい画素、カメラ読み取り、エフェクト再生、読み取りテストが一覧と項目のどちらにもないことを確認します。",
+            "Confirm the blue-grain sphere, fine background pixels, camera reading, effect playback and the reading test are absent from the catalogue and the routes.",
+            "确认蓝色粒子球、细小背景像素、相机读取、效果播放和读取测试都不在列表与项目中。",
+            "Confirma que la esfera de granos azules, los píxeles finos de fondo, la lectura con la cámara, la reproducción de efectos y la prueba de lectura no están en el catálogo ni en las rutas."
+        ) { _ in
+            verdict(quickStartIsAbsent(),
+                    "Quick Start-style display: absent")
         },
         definition(
             "auto-unified-old-code",
@@ -1987,21 +1910,25 @@ enum BetaAutoTestCatalogue {
             "auto-visual-accessibility",
             "見た目と操作感", "Appearance and interaction",
             "外观与操作感", "Aspecto e interacción",
-            "Liquid Glassのバー、被り、キーボード、カメラ、アイコンの色と名前を、描画した大きさと配置で自動判定します。",
-            "Liquid Glass bars, overlaps, keyboard, camera and icon colours and names are judged automatically from rendered sizes and layout.",
-            "Liquid Glass 栏、重叠、键盘、相机以及图标颜色和名称会根据绘制尺寸与布局自动判定。",
-            "Las barras de Liquid Glass, superposiciones, teclado, cámara y colores y nombres de iconos se juzgan automáticamente por tamaños y disposición dibujados."
+            "Liquid Glassのバー、被り、キーボード、Pudd1eShareの表示、アイコンの色と名前を、描画した大きさと配置で自動判定します。",
+            "Liquid Glass bars, overlaps, keyboard, the Pudd1eShare display and icon colours and names are judged automatically from rendered sizes and layout.",
+            "Liquid Glass 栏、重叠、键盘、Pudd1eShare 显示以及图标颜色和名称会根据绘制尺寸与布局自动判定。",
+            "Las barras de Liquid Glass, superposiciones, teclado, la presentación de Pudd1eShare y colores y nombres de iconos se juzgan automáticamente por tamaños y disposición dibujados."
         ) { _ in
             let bar = renderedSize(ToggleApplyBar(
                 changeCount: 1, onClear: {}, onApply: {}))
             let message = renderedSize(CandidateBarMessage(
                 message: NetworkStatus.offlineMessage))
+            let emblem = renderedSize(Pudd1eShareEmblemView(
+                symbol: "iphone.radiowaves.left.and.right",
+                isActive: false))
             return verdict(
                 bar.height > 0 && bar.width <= 360
                     && message.height > 0
                     && message.width <= 360
                     && keyboardMinimizeOK()
-                    && cameraLayoutOK()
+                    && emblem.width >= 200
+                    && emblem.height >= 200
                     && WorkshopAlternateIconView.choiceTitles
                         .count == 3,
                 "visual: rendered layout")
@@ -2010,14 +1937,14 @@ enum BetaAutoTestCatalogue {
             "auto-reported-coverage",
             "報告済み不具合の網羅", "Reported-problem coverage",
             "已报告问题覆盖", "Cobertura de problemas informados",
-            "報告済み不具合の62件すべてに自動テストの判定が用意されていることを確認します。",
-            "Confirm all 62 reported-problem items have an automatic-test verdict.",
-            "确认已报告问题的 62 项都有自动测试判定。",
-            "Confirma que los 62 problemas informados tienen veredicto automático."
+            "報告済み不具合の63件すべてに自動テストの判定が用意されていることを確認します。",
+            "Confirm all 63 reported-problem items have an automatic-test verdict.",
+            "确认已报告问题的 63 项都有自动测试判定。",
+            "Confirma que los 63 problemas informados tienen veredicto automático."
         ) { _ in
             let items = BetaReportedProblems.items
             return verdict(
-                items.count == 62
+                items.count == 63
                     && Set(items.map(\.id)).count == items.count
                     && items.allSatisfy {
                         reportedChecks[$0.id] != nil
@@ -2048,80 +1975,18 @@ enum BetaAutoTestCatalogue {
             "Pudd1eShare automatic receiving",
             "Pudd1eShare 自动接收",
             "Recepción automática de Pudd1eShare",
-            "送る側だけが押し、受け取る側は近づけるだけで自動で受け取れること、近接判定、設定コードの往復、バックグラウンド受信の宣言、送る側で待つ間も球が3次元で回り続け、その背景の細かい画素に設定コードが入っていて、転送で丸い球が吸い込まれることを確認します。自動テストでは共有を開始しません。",
-            "Confirm only the sending side presses, the receiving side receives automatically when brought close, proximity detection, settings-code round trip, the background receiving declaration, and that the sphere keeps turning in three dimensions while the sending screen waits, with the code in the fine background pixels behind it, before the round sphere is sucked in. Automatic tests do not start sharing.",
-            "确认只有发送方需要按下，接收方靠近即可自动接收，并确认接近判定、设置代码往返、后台接收声明，以及发送画面等待时球体仍在三维旋转、设置代码位于其后的细小背景像素中，传输时圆球被吸入。自动测试不会启动共享。",
-            "Confirma que solo quien envía pulsa, quien recibe lo hace automáticamente al acercarse, la detección de proximidad, la ida y vuelta del código, la declaración de recepción en segundo plano y que la esfera sigue girando en tres dimensiones mientras la pantalla de envío espera, con el código en los píxeles finos del fondo, antes de que la esfera redonda sea absorbida. Las pruebas no inician el uso compartido."
+            "送る側だけが押し、受け取る側は近づけるだけで自動で受け取れること、近接判定、設定コードの往復、バックグラウンド受信の宣言、送受信画面がSF Symbolsと進み具合で示されること、接続・共有中・完了・失敗の自然な効果音ファイルが入っていることを確認します。自動テストでは共有を開始せず、音も鳴らしません。",
+            "Confirm only the sending side presses, the receiving side receives automatically when brought close, proximity detection, settings-code round trip, the background receiving declaration, that the sending and receiving screens use SF Symbols and progress, and that the natural sound-effect files for connecting, sharing, completion and failure are bundled. Automatic tests do not start sharing or play sound.",
+            "确认只有发送方需要按下，接收方靠近即可自动接收，并确认接近判定、设置代码往返、后台接收声明、发送和接收画面使用 SF Symbols 与进度显示，且连接、共享、完成、失败的自然音效文件已包含。自动测试不会启动共享或播放声音。",
+            "Confirma que solo quien envía pulsa, quien recibe lo hace automáticamente al acercarse, la detección de proximidad, la ida y vuelta del código, la declaración de recepción en segundo plano, que las pantallas de envío y recepción usan SF Symbols y progreso, y que los archivos de efectos naturales de conexión, uso compartido, finalización y fallo están incluidos. Las pruebas no inician el uso compartido ni reproducen sonido."
         ) { _ in
             let code = "pudd1e2:{\"presets\":[\"example\"]}"
             let stream = NearbySharePacket.stream(for: code)
             let backgroundModes = Bundle.main.infoDictionary?[
                 "UIBackgroundModes"] as? [String] ?? []
-            // The waiting sphere is the same round sphere,
-            // turning in three dimensions at its
-            // characteristic pace, with the code in the
-            // fine background pixels behind it.
-            let displaySize = CGSize(width: 393, height: 852)
-            let sphereRadius = ParticleSphereView.sphereRadius(
-                for: displaySize,
-                presentation: .roundEffect)
-            let sphereCentre = ParticleSphereView.sceneCenter(
-                for: displaySize,
-                presentation: .roundEffect)
-            let codeRect = ParticleSphereView
-                .backgroundCodeRect(
-                    for: displaySize,
-                    presentation: .roundEffect)
-            let sphereKeepsTurning =
-                abs(ParticleSphereView.rotationAngleY(time: 10)
-                    - ParticleSphereView.rotationAngleY(time: 0)
-                    - 1.6) < 0.0001
-                && ParticleSphereView.rotationAngleX(
-                    time: 0, reduceMotion: false)
-                    != ParticleSphereView.rotationAngleX(
-                        time: 10, reduceMotion: false)
-                && codeRect.width > sphereRadius * 2
-                && codeRect.height > sphereRadius * 2
-                && TemporalPixelCode.dataCapacity > 1789
-            let sphereSucksIn = ParticleSphereView
-                .transferRadialScale(
-                    phase: .transferring(0), direction: .inward,
-                    intensity: 1, progress: 0) == 1
-                && ParticleSphereView.transferRadialScale(
-                    phase: .transferring(1), direction: .inward,
-                    intensity: 1, progress: 1) < 0.2
-                && ParticleSphereView.transferRadialScale(
-                    phase: .transferring(1), direction: .outward,
-                    intensity: 1, progress: 1) == 1
-            return verdict(
-                NearbySharePacket.advertisementName == "Pudd1eShare"
-                    && NearbySharePacket.proximityThreshold == -55
-                    && NearbySharePacket.proximitySamples == 2
-                    && stream.flatMap(
-                        NearbySharePacket.decode) == code
-                    && backgroundModes.contains(
-                        "bluetooth-central")
-                    && abs(sphereRadius - 393 * 0.465) < 0.001
-                    && sphereCentre.x == 393 / 2
-                    && sphereCentre.y < 852 / 2
-                    && ParticleCode.uniformRadius >= 0.02
-                    && sphereKeepsTurning
-                    && sphereSucksIn,
-                "Pudd1eShare: \(backgroundModes), "
-                    + "radius: \(sphereRadius), "
-                    + "turning: \(sphereKeepsTurning)")
-        },
-        definition(
-            "auto-beta-effect-playback",
-            "ベータ版だけのエフェクト再生",
-            "Beta-only effect playback",
-            "仅限测试版的效果播放",
-            "Reproducción de efectos solo en beta",
-            "Pudd1eShareのする側とされる側、カメラで読み込んだ後の3つのエフェクトを画面全体で再生でき、する側は3次元で回る球から丸い球が吸い込まれ、される側は丸い球へ入ってきて、カメラで読み込んだ後は画面そのものが外へ開く向きが正しく、最初と最後はゆっくり、途中は速い滑らかな動きで段階同士が継ぎ目なくつながり、接続・吸い込み・流入・完了・失敗の5つの自然な効果音ファイルが入っていて意図して再生でき、正式版では出ず、する側の説明文がアプリ内に表示されないことを確認します。自動テストでは音を鳴らしません。",
-            "Confirm the three effects — Pudd1eShare sending, Pudd1eShare receiving and after reading with the camera — can be played over the whole display, that sending goes from the sphere turning in three dimensions to the round sphere being sucked in, receiving streams back into the round sphere, and after a camera read the pictured screen opens back outward, that motion is smooth and ease-in-out with seamless joins between phases, and that the five natural sound-effect files — connection, sucked-in, streaming-in, completion and failure — are bundled and can be played on purpose, without the mode appearing in release versions, and that no explanatory caption for the sending effect appears in the app. Automatic tests do not play sound.",
-            "确认可以在整个画面上主动播放 Pudd1eShare 发送方、接收方和相机读取后的 3 种效果，发送方从三维旋转的球体变为圆球被吸入，接收方流入形成圆球，相机读取后画面向外展开，动作平滑且先慢后快再慢、阶段之间无缝衔接，连接、吸入、流入、完成、失败 5 种自然音效文件已包含并可主动播放，且正式版不显示此模式，发送方效果的说明文字也不会显示在应用内。自动测试不会播放声音。",
-            "Confirma que los tres efectos —envío de Pudd1eShare, recepción de Pudd1eShare y después de leer con la cámara— se pueden reproducir en toda la pantalla, que el envío pasa de la esfera girando en tres dimensiones a la esfera redonda absorbida, la recepción entra formando la esfera redonda y tras leer con la cámara la pantalla se abre hacia fuera, que el movimiento es suave, despacio al principio y al final y más rápido en el medio, con uniones sin costuras entre fases, y que los cinco archivos de efectos naturales —conexión, absorción, entrada, finalización y fallo— están incluidos y se pueden reproducir a propósito, sin que el modo aparezca en versiones finales y sin que aparezca en la app un texto explicativo del efecto de envío. Las pruebas automáticas no reproducen sonido."
-        ) { _ in
+            let emblem = renderedSize(Pudd1eShareEmblemView(
+                symbol: "iphone.radiowaves.left.and.right",
+                isActive: true))
             let soundNames = [
                 "Pudd1eShareConnect", "Pudd1eShareInward",
                 "Pudd1eShareOutward", "Pudd1eShareSuccess",
@@ -2135,73 +2000,21 @@ enum BetaAutoTestCatalogue {
                         forResource: name,
                         withExtension: "wav") != nil
             }
-            let easingIsEaseInOut =
-                ParticleEffectMotion.easeInOut(0) == 0
-                && ParticleEffectMotion.easeInOut(1) == 1
-                && ParticleEffectMotion.easeInOut(0.25) < 0.25
-                && ParticleEffectMotion.easeInOut(0.75) > 0.75
-            let warpJoinsSeamlessly = abs(
-                ParticleSphereView.screenWarpStrength(
-                    phase: .gathering(0.85),
-                    direction: .inward, elapsed: 0)
-                - ParticleSphereView.screenWarpStrength(
-                    phase: .transferring(0),
-                    direction: .inward, elapsed: 0)) < 0.12
-                && abs(
-                    ParticleSphereView.screenWarpStrength(
-                        phase: .transferring(1),
-                        direction: .inward, elapsed: 0)
-                    - ParticleSphereView.screenWarpStrength(
-                        phase: .complete,
-                        direction: .inward, elapsed: 0)) < 0.001
             return verdict(
-                BetaBuild.isBeta
-                    && BetaBuild.isBeta(version: "27 Beta 17")
-                    && !BetaBuild.isBeta(version: "27")
-                    && BetaEffectKind.allCases.count == 3
-                    && BetaEffectKind.pudd1eShareSender.detail == nil
-                    && BetaEffectKind.allCases.map(\.direction)
-                        == [.inward, .outward, .outward]
-                    && BetaEffectSoundKind.allCases.count == 5
-                    && ParticleSphereView.screenWarpStrength(
-                        phase: .transferring(0.5),
-                        direction: .inward, elapsed: 0) > 0
-                    && ParticleSphereView.screenWarpStrength(
-                        phase: .transferring(0.5),
-                        direction: .outward, elapsed: 0) < 0
-                    && ParticleSphereView.screenWarpStrength(
-                        phase: .idle,
-                        direction: .inward, elapsed: 0) == 0
+                NearbySharePacket.advertisementName == "Pudd1eShare"
+                    && NearbySharePacket.proximityThreshold == -55
+                    && NearbySharePacket.proximitySamples == 2
+                    && stream.flatMap(
+                        NearbySharePacket.decode) == code
+                    && backgroundModes.contains(
+                        "bluetooth-central")
+                    && emblem.width >= 200
+                    && emblem.height >= 200
                     && soundsBundled
-                    && easingIsEaseInOut
-                    && warpJoinsSeamlessly
-                    && catalogueText.contains(
-                        BetaEffectPlaybackView.title),
-                "effects: \(BetaEffectKind.allCases.count), "
-                    + "sounds: \(BetaEffectSoundKind.allCases.count), "
-                    + "bundled: \(soundsBundled), "
-                    + "easing: \(easingIsEaseInOut), "
-                    + "seamless: \(warpJoinsSeamlessly)")
-        },
-        definition(
-            "auto-beta-photo-read-test",
-            "ベータ版だけの読み取りテスト",
-            "Beta-only reading test",
-            "仅限测试版的读取测试",
-            "Prueba de lectura solo en beta",
-            "ベータ版ではツール ＞ その他に読み取りテストがあり、写真から背景の画素や青い粒子の模様を読み取って結果だけを示し、正式版のバージョン名では出ないことを確認します。自動テストでは写真を選びません。",
-            "Confirm beta builds show the reading test in Tools > Other, reading the background pixels or blue-particle pattern from a photo and showing only the result, and that release version names do not show it. Automatic tests do not choose a photo.",
-            "确认测试版在“工具 > 其他”中显示读取测试，可从照片读取背景像素或蓝色粒子图案并只显示结果，且正式版版本号不显示。自动测试不会选择照片。",
-            "Confirma que las betas muestran la prueba de lectura en Herramientas > Otros, leyendo los píxeles de fondo o el patrón de partículas azules desde una foto y mostrando solo el resultado, y que las versiones finales no la muestran. Las pruebas automáticas no eligen una foto."
-        ) { _ in
-            verdict(
-                BetaBuild.isBeta
-                    && !BetaBuild.isBeta(version: "27")
-                    && catalogueText.contains(
-                        BetaPhotoReadTestView.title)
-                    && ToolRoute.allCases.contains(
-                        .betaPhotoReadTest),
-                "photo-read-test: beta only")
+                    && quickStartIsAbsent(),
+                "Pudd1eShare: \(backgroundModes), "
+                    + "emblem: \(emblem), "
+                    + "sounds: \(soundsBundled)")
         },
         definition(
             "auto-photo-permission",

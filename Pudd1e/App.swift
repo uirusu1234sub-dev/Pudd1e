@@ -622,10 +622,11 @@ struct HomeView: View {
 }
 
 extension HomeView {
-    /// The items from the most recently read settings, kept
-    /// on Home until another set is read. Enabled presets
-    /// and every changed profile key are listed; a read
-    /// all-off state is shown as such instead of vanishing.
+    /// The items from the most recently received settings,
+    /// kept on Home until another set is received. Enabled
+    /// presets and every changed profile key are listed; a
+    /// received all-off state is shown as such instead of
+    /// vanishing.
     fileprivate func lastReadSection(
         _ read: LastReadSettings) -> some View {
         let enabledIDs = read.presetIDs ?? []
@@ -714,13 +715,13 @@ extension HomeView {
                               "0 项", "0 elementos"))
             }
         } header: {
-            Text(CL("読み取った設定", "Settings Read",
-                    "已读取的设置", "Ajustes leídos"))
+            Text(CL("受け取った設定", "Settings Received",
+                    "已接收的设置", "Ajustes recibidos"))
         } footer: {
-            Text(CL("次に設定を読み取るまで、ここに表示されます。これは読み取った内容の記録で、現在の設定とは異なる場合があります。",
-                    "Shown here until another set of settings is read. This is a record of what was read and may differ from the current settings.",
-                    "下次读取设置之前会一直显示在这里。这是已读取内容的记录，可能与当前设置不同。",
-                    "Se muestra aquí hasta que se lean otros ajustes. Es un registro de lo leído y puede diferir de los ajustes actuales."))
+            Text(CL("次に設定を受け取るまで、ここに表示されます。これは受け取った内容の記録で、現在の設定とは異なる場合があります。",
+                    "Shown here until another set of settings is received. This is a record of what was received and may differ from the current settings.",
+                    "下次接收设置之前会一直显示在这里。这是已接收内容的记录，可能与当前设置不同。",
+                    "Se muestra aquí hasta que se reciban otros ajustes. Es un registro de lo recibido y puede diferir de los ajustes actuales."))
         }
     }
 
@@ -1968,10 +1969,10 @@ struct AboutView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(CL("Pudd1eShareとカメラ読み取り後の効果音は、Kinoton「Deep Whoosh #1」、arseniiv「glass chimes loop」、ani_music「ANI - Champagne flute - Hard 1a」、BMacZero「Thud2」のCC0音源を加工して使用しています。",
-                        "The Pudd1eShare and after-camera-read sound effects are edited from the CC0 sound sources “Deep Whoosh #1” by Kinoton, “glass chimes loop” by arseniiv, “ANI - Champagne flute - Hard 1a” by ani_music, and “Thud2” by BMacZero.",
-                        "Pudd1eShare 与相机读取后的音效由 Kinoton 的“Deep Whoosh #1”、arseniiv 的“glass chimes loop”、ani_music 的“ANI - Champagne flute - Hard 1a”和 BMacZero 的“Thud2”等 CC0 音源加工而成。",
-                        "Los efectos de sonido de Pudd1eShare y después de leer con la cámara están editados a partir de las fuentes de sonido CC0 «Deep Whoosh #1» de Kinoton, «glass chimes loop» de arseniiv, «ANI - Champagne flute - Hard 1a» de ani_music y «Thud2» de BMacZero."))
+                Text(CL("Pudd1eShareの効果音は、Kinoton「Deep Whoosh #1」、arseniiv「glass chimes loop」、ani_music「ANI - Champagne flute - Hard 1a」、BMacZero「Thud2」のCC0音源を加工して使用しています。",
+                        "The Pudd1eShare sound effects are edited from the CC0 sound sources “Deep Whoosh #1” by Kinoton, “glass chimes loop” by arseniiv, “ANI - Champagne flute - Hard 1a” by ani_music, and “Thud2” by BMacZero.",
+                        "Pudd1eShare 的音效由 Kinoton 的“Deep Whoosh #1”、arseniiv 的“glass chimes loop”、ani_music 的“ANI - Champagne flute - Hard 1a”和 BMacZero 的“Thud2”等 CC0 音源加工而成。",
+                        "Los efectos de sonido de Pudd1eShare están editados a partir de las fuentes de sonido CC0 «Deep Whoosh #1» de Kinoton, «glass chimes loop» de arseniiv, «ANI - Champagne flute - Hard 1a» de ani_music y «Thud2» de BMacZero."))
                     .font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 SettingsValueRow(title: L("バージョン"),
