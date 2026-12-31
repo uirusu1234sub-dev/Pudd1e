@@ -49,7 +49,8 @@ struct ToolsView: View {
         }
         return (cachedItems, cachedSections)
     }
-    private static func makeItems() -> [Item] { [
+    private static func makeItems() -> [Item] {
+        var list: [Item] = [
         // Management first; the three customization hubs sit
         // later, after browsing and creation.
         Item(route: .individualSettings, section: L("管理"), title: L("個別設定"), symbol: "list.bullet.rectangle.fill", color: .indigo, detail: L("Gestaltの全項目を1つずつ切り替えます"),
@@ -116,7 +117,34 @@ struct ToolsView: View {
         Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー"),
              keywords: CL("アクセントカラー 言語 テーマ", "accent color language theme", "强调色 语言 主题", "color de acento idioma tema")),
         Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
-    ] }
+        ]
+        // Beta builds only: the full checklist of every
+        // previously reported problem, checked one at a
+        // time. A release version name has no "Beta", so
+        // this item never appears there.
+        if BetaBuild.isBeta {
+            let betaItem = Item(
+                route: .betaChecklist, section: L("その他"),
+                title: CL("全項目テスト", "Full Checklist",
+                          "全项目测试", "Lista completa"),
+                symbol: "checklist", color: .purple,
+                detail: CL("ベータ版のみ。報告済みの不具合を1つずつ確認します",
+                           "Beta only. Check every reported problem one at a time",
+                           "仅限测试版。逐一确认已报告的问题",
+                           "Solo beta. Comprueba cada problema informado, uno a uno"),
+                keywords: CL("全項目 テスト ベータ 確認 チェック 不具合",
+                             "full checklist beta check problems",
+                             "全项目 测试 测试版 确认 检查 问题",
+                             "lista completa beta comprobación problemas"))
+            if let position = list.firstIndex(
+                where: { $0.route == .languageFeedback }) {
+                list.insert(betaItem, at: position + 1)
+            } else {
+                list.append(betaItem)
+            }
+        }
+        return list
+    }
     private func shown(_ section: String) -> [Item] {
         items.filter {
             $0.section == section &&
@@ -203,6 +231,7 @@ struct ToolsView: View {
                 case .profilesAndCode: ProfilesAndCodeView()
                 case .feedback: FeedbackView()
                 case .languageFeedback: LanguageFeedbackView()
+                case .betaChecklist: BetaChecklistView()
                 case .individualSettings: IndividualSettingsView()
                 case .files: FileBrowserView()
                 case .apps: AppsView()
@@ -1648,6 +1677,9 @@ struct FeedbackView: View {
     /// The feature-test records, so recorded results can ride
     /// along automatically whenever feedback is sent.
     @AppStorage("poth0le.featureTests") private var rawFeatureTests = "{}"
+    /// Beta-only full-checklist records, attached the same
+    /// way in beta builds. Never present in a release.
+    @AppStorage("poth0le.betaChecklist") private var rawBetaChecklist = "{}"
     @State private var name = ""
     @State private var message = ""
     @State private var includeDiagnostics = true
@@ -1744,6 +1776,18 @@ struct FeedbackView: View {
                                    "Abre cada función, anota resultados y envíalos"),
                         symbol: "checklist", color: .green)
                 }
+                if BetaBuild.isBeta {
+                    NavigationLink(destination: BetaChecklistView()) {
+                        RowLabel(
+                            title: CL("全項目テスト", "Full Checklist",
+                                      "全项目测试", "Lista completa"),
+                            detail: CL("ベータ版のみ。報告済みの不具合を1つずつ確認します",
+                                       "Beta only. Check every reported problem one at a time",
+                                       "仅限测试版。逐一确认已报告的问题",
+                                       "Solo beta. Comprueba cada problema informado, uno a uno"),
+                            symbol: "list.number", color: .purple)
+                    }
+                }
             } header: {
                 Text(CL("機能テスト", "Feature Tests",
                         "功能测试", "Prueba de funciones"))
@@ -1771,6 +1815,9 @@ struct FeedbackView: View {
     private var includesFeatureTests: Bool {
         FeatureTestSummary.hasResults(rawRecords: rawFeatureTests)
     }
+    private var includesBetaChecklist: Bool {
+        BetaChecklist.hasResults(rawRecords: rawBetaChecklist)
+    }
 
     @MainActor
     private func composedMessage() -> String {
@@ -1778,6 +1825,10 @@ struct FeedbackView: View {
         if includesFeatureTests {
             message += "\n\n---\n"
                 + FeatureTestSummary.text(rawRecords: rawFeatureTests)
+        }
+        if includesBetaChecklist {
+            message += "\n\n---\n"
+                + BetaChecklist.text(rawRecords: rawBetaChecklist)
         }
         return FeedbackDiagnostics.compose(
             message: message, store: store,
@@ -1791,7 +1842,8 @@ struct FeedbackView: View {
             title: L("フィードバック"),
             name: name, message: composedMessage(),
             includesDiagnostics: includeDiagnostics,
-            includesFeatureTests: includesFeatureTests)
+            includesFeatureTests: includesFeatureTests,
+            includesBetaChecklist: includesBetaChecklist)
     }
 
     @MainActor
@@ -2080,6 +2132,7 @@ struct FeedbackReview: Identifiable {
     let message: String
     let includesDiagnostics: Bool
     let includesFeatureTests: Bool
+    var includesBetaChecklist = false
 }
 
 /// Review-before-send sheet: the exact name and text that
@@ -2114,6 +2167,16 @@ struct FeedbackReviewSheet: View {
                             CL("機能テストの結果", "Feature Test Results",
                                "功能测试结果",
                                "Resultados de la prueba de funciones"),
+                            value: CL("一緒に送信されます", "Sent along",
+                                      "一并发送", "Se envían también"))
+                    }
+                }
+                if item.includesBetaChecklist {
+                    Section {
+                        LabeledContent(
+                            CL("全項目テストの結果", "Full Checklist Results",
+                               "全项目测试结果",
+                               "Resultados de la lista completa"),
                             value: CL("一緒に送信されます", "Sent along",
                                       "一并发送", "Se envían también"))
                     }
