@@ -199,6 +199,18 @@ struct Profile: Codable, Identifiable {
     var values: [String: ProfileValue]
 }
 
+/// One successfully read set of settings, kept for Home.
+/// `presetIDs` is nil when the form that was read carried no
+/// preset state at all (a profile on its own); an empty array
+/// means the all-off preset state was read. Only the changed
+/// profile values are kept, never device-identity keys.
+struct LastReadSettings: Codable {
+    var date: Date
+    var presetIDs: [String]?
+    var profileName: String?
+    var values: [String: ProfileValue]
+}
+
 struct FileEntry: Identifiable {
     var id: String { path }
     let name: String
@@ -299,6 +311,9 @@ extension Store {
     // History
     private var historyURL: URL { Self.supportDirectory.appendingPathComponent("history.json") }
     private var profilesURL: URL { Self.supportDirectory.appendingPathComponent("profiles.json") }
+    private var lastReadSettingsURL: URL {
+        Self.supportDirectory.appendingPathComponent("last-read-settings.json")
+    }
 
     func recordHistory(title: String, detail: String) {
         history.insert(HistoryEntry(date: Date(), title: title, detail: detail), at: 0)
@@ -325,6 +340,11 @@ extension Store {
         if let data = try? Data(contentsOf: profilesURL),
            let decoded = try? JSONDecoder().decode([Profile].self, from: data) {
             profiles = decoded
+        }
+        if let data = try? Data(contentsOf: lastReadSettingsURL),
+           let decoded = try? JSONDecoder().decode(
+               LastReadSettings.self, from: data) {
+            lastReadSettings = decoded
         }
         refreshBackups()
     }
@@ -591,6 +611,50 @@ extension Store {
         saveJSON(profiles, to: profilesURL)
         recordHistory(title: L("プロファイル読み込み"), detail: profile.name)
         if applying { applyProfile(profile) }
+    }
+
+    /// Remembers one successfully read set of settings for
+    /// Home, replacing the previous set. The display matches
+    /// what restoring staged: device-identity presets and
+    /// keys are left out, and the legacy subtype spelling is
+    /// shown under the spelling iOS reads. `persist` is off
+    /// only for the beta automatic tests, so a test run never
+    /// replaces what Home shows on the device.
+    func recordLastReadSettings(presetIDs: [String]?,
+                                profile: Profile?,
+                                persist: Bool = true) {
+        let identifierPresetIDs: Set<String> = [
+            "spoofDuo", "salesSuffixLLA",
+        ]
+        var seen: Set<String> = []
+        let keptPresetIDs = presetIDs?.filter {
+            !identifierPresetIDs.contains($0)
+                && seen.insert($0).inserted
+        }
+        var values: [String: ProfileValue] = [:]
+        if let profile {
+            for (key, value) in shareableProfile(profile).values {
+                if case .remove = value {
+                    values[key] = .remove
+                } else if let any = value.anyValue {
+                    let normalized = Self.normalizingLegacySubtypeSpelling(
+                        any, for: key)
+                    values[key] = ProfileValue(normalized) ?? value
+                } else {
+                    values[key] = value
+                }
+            }
+        }
+        let name = profile?.name.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        lastReadSettings = LastReadSettings(
+            date: Date(),
+            presetIDs: keptPresetIDs,
+            profileName: name?.isEmpty == false ? name : nil,
+            values: values)
+        if persist, let lastReadSettings {
+            saveJSON(lastReadSettings, to: lastReadSettingsURL)
+        }
     }
 
     // Access route / diagnostics

@@ -510,6 +510,13 @@ struct BetaEffectPlaybackView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
             }
+            // The sending effect is played as on the real
+            // sending screen, which is always in light
+            // appearance; the receiving effect follows
+            // the app as its real screen does.
+            .preferredColorScheme(
+                activeEffect == .pudd1eShareSender
+                    ? .light : nil)
         }
     }
 

@@ -976,14 +976,6 @@ final class Pudd1eShareSoundPlayer {
 
 struct Pudd1eShareSenderView: View {
     let code: String
-    /// Whether the fine background pixels behind the
-    /// turning sphere carry everything being shared in
-    /// one camera capture. They hold the whole unified
-    /// code when it fits in one chunk; a longer code
-    /// still moves in full by bringing the iPhones
-    /// close, so the camera wording appears only when
-    /// this is true.
-    let cameraCodeCarriesAllSettings: Bool
     let particles: [ParticleCode.DisplayParticle]
     let onReceive: (String) -> Void
 
@@ -996,12 +988,9 @@ struct Pudd1eShareSenderView: View {
     @State private var previousBrightness: CGFloat?
 
     init(code: String,
-         cameraCodeCarriesAllSettings: Bool = true,
          particles: [ParticleCode.DisplayParticle],
          onReceive: @escaping (String) -> Void) {
         self.code = code
-        self.cameraCodeCarriesAllSettings =
-            cameraCodeCarriesAllSettings
         self.particles = particles
         self.onReceive = onReceive
         _engine = StateObject(wrappedValue: NearbyShareEngine(
@@ -1060,19 +1049,11 @@ struct Pudd1eShareSenderView: View {
     }
 
     private var explanationText: String {
-        let proximity = CL(
+        CL(
             "受け取る側は操作しません。Pudd1eを開いた相手のiPhoneを近づけるだけで、設定が自動で共有されます。",
             "The receiving side does nothing. Bring the other iPhone, with Pudd1e open, close and the settings are shared automatically.",
             "接收方无需操作。只要将打开 Pudd1e 的对方 iPhone 靠近，设置就会自动共享。",
             "Quien recibe no hace nada. Acerca el otro iPhone, con Pudd1e abierto, y los ajustes se comparten automáticamente.")
-        guard cameraCodeCarriesAllSettings else {
-            return proximity
-        }
-        return proximity + " " + CL(
-            "背景の細かい画素は相手のカメラでも読み取れます。",
-            "The fine background pixels can also be read with the other iPhone's camera.",
-            "背景中的细小像素也可以用对方 iPhone 的相机读取。",
-            "Los píxeles finos del fondo también se pueden leer con la cámara del otro iPhone.")
     }
 
     private var transferPhase: ParticleTransferPhase {
@@ -1205,6 +1186,13 @@ struct Pudd1eShareSenderView: View {
                 }
             }
         }
+        // The screen another iPhone reads is always in
+        // light appearance, whatever the rest of the app
+        // follows. A uniform light backdrop keeps the
+        // fine background pixels at one known level for
+        // the other camera instead of asking it to read
+        // them out of a dark field.
+        .preferredColorScheme(.light)
     }
     private func handleSound(
         from oldState: NearbyShareEngine.State,

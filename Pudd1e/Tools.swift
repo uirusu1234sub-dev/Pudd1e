@@ -3,6 +3,8 @@
 // diagnostics. Settings-style grouped lists on the
 // system background; Liquid Glass comes from the system bars and the
 // in-list buttons use bordered styles.
+import AVFoundation
+import CoreImage
 import SwiftUI
 import UIKit
 
@@ -123,11 +125,12 @@ struct ToolsView: View {
         ]
         // Beta builds only: the automatic tests, which
         // judge every reported problem and standing
-        // instruction in the app itself, and effect
-        // playback, which plays every Pudd1eShare and
-        // camera effect with sound on one iPhone. A release
-        // version name has no "Beta", so these items never
-        // appear there.
+        // instruction in the app itself; effect playback,
+        // which plays every Pudd1eShare and camera effect
+        // with sound on one iPhone; and the photo reading
+        // test, which reads a chosen photo without staging
+        // anything. A release version name has no "Beta",
+        // so these items never appear there.
         if BetaBuild.isBeta {
             let autoItem = Item(
                 route: .betaAutoTest, section: L("その他"),
@@ -151,13 +154,24 @@ struct ToolsView: View {
                              "effect playback sound Pudd1eShare camera beta sucked in streaming in",
                              "效果 播放 声音 Pudd1eShare 相机 测试版 吸入 流入",
                              "efecto reproducción sonido Pudd1eShare cámara beta absorción entrada"))
+            let photoReadItem = Item(
+                route: .betaPhotoReadTest, section: L("その他"),
+                title: BetaPhotoReadTestView.title,
+                symbol: "camera.viewfinder", color: .green,
+                detail: BetaPhotoReadTestView.detail,
+                keywords: CL("読み取り テスト 写真 背景 画素 青い粒子 カメラ ベータ",
+                             "read test photo background pixels blue particles camera beta",
+                             "读取 测试 照片 背景 像素 蓝色粒子 相机 测试版",
+                             "lectura prueba foto píxeles de fondo partículas azules cámara beta"))
             if let position = list.firstIndex(
                 where: { $0.route == .languageFeedback }) {
                 list.insert(autoItem, at: position + 1)
                 list.insert(effectItem, at: position + 2)
+                list.insert(photoReadItem, at: position + 3)
             } else {
                 list.append(autoItem)
                 list.append(effectItem)
+                list.append(photoReadItem)
             }
         }
         return list
@@ -250,6 +264,7 @@ struct ToolsView: View {
                 case .languageFeedback: LanguageFeedbackView()
                 case .betaAutoTest: BetaAutoTestView()
                 case .betaEffectPlayback: BetaEffectPlaybackView()
+                case .betaPhotoReadTest: BetaPhotoReadTestView()
                 case .individualSettings: IndividualSettingsView()
                 case .files: FileBrowserView()
                 case .apps: AppsView()
@@ -306,15 +321,14 @@ struct ProfilesAndCodeView: View {
         [ParticleCode.DisplayParticle] = []
     @State private var cameraEffectTask: Task<Void, Never>?
     @State private var nearbySendCode = ""
-    @State private var nearbySendCameraCodeComplete = true
     @ObservedObject private var shareReceiver =
         Pudd1eShareReceiver.shared
 
     private var loadFailureText: String {
-        CL("読み取れませんでした。プロファイルのJSON、設定コード、またはカメラで撮影した青い粒子の模様を確認してください。",
-           "Could not read it. Check that it is profile JSON, a settings code, or a blue-particle pattern captured with the camera.",
-           "无法读取。请确认它是配置文件 JSON、设置代码，或用相机拍摄的蓝色粒子图案。",
-           "No se pudo leer. Comprueba que sea JSON de perfil, un código de ajustes o un patrón de partículas azules capturado con la cámara.")
+        CL("読み取れませんでした。プロファイルのJSON、設定コード、またはカメラを向けた青い粒子の模様を確認してください。",
+           "Could not read it. Check that it is profile JSON, a settings code, or a blue-particle pattern shown to the camera.",
+           "无法读取。请确认它是配置文件 JSON、设置代码，或对准相机的蓝色粒子图案。",
+           "No se pudo leer. Comprueba que sea JSON de perfil, un código de ajustes o un patrón de partículas azules mostrado a la cámara.")
     }
 
     @ViewBuilder
@@ -471,15 +485,6 @@ struct ProfilesAndCodeView: View {
                 // simply brought close and receives by itself.
                 Button {
                     nearbySendCode = currentCode
-                    // The fine background pixels carry the
-                    // whole unified code, preset state and
-                    // profile values together, when it fits
-                    // in one chunk for one camera capture.
-                    // A longer code still moves in full by
-                    // bringing the iPhones close.
-                    nearbySendCameraCodeComplete =
-                        currentCode.utf8.count
-                            <= TemporalPixelCode.dataCapacity
                     showingPudd1eShare = true
                 } label: {
                     VStack(spacing: 16) {
@@ -648,7 +653,9 @@ struct ProfilesAndCodeView: View {
                 // close.
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button { showingCamera = true } label: {
-                        Label(L("カメラで撮影して読み込む"), systemImage: "camera.fill")
+                        Label(CL("カメラで読み取る", "Read with the Camera",
+                                 "用相机读取", "Leer con la cámara"),
+                              systemImage: "camera.viewfinder")
                     }
                 }
                 TextEditor(text: $importText)
@@ -664,10 +671,10 @@ struct ProfilesAndCodeView: View {
             } header: {
                 Text(L("復元"))
             } footer: {
-                Text(CL("カメラで撮影するか、文字列やJSONを貼り付けると、プロファイルか設定コードかを自動で判別して復元します。復元は予約として積まれます。適用するまでは変わりません。",
-                        "Capture with the camera or paste a string or JSON and it is automatically detected as a profile or a settings code and restored. Restoration is staged and does not change anything until it is applied.",
-                        "用相机拍摄，或粘贴字符串或 JSON 后，会自动判别它是配置文件还是设置代码并恢复。恢复只会暂存，在应用之前不会更改任何内容。",
-                        "Captura con la cámara o pega un texto o JSON y se detectará automáticamente si es un perfil o un código de ajustes para restaurarlo. La restauración queda en espera y no cambia nada hasta aplicarla."))
+                Text(CL("カメラを向けると自動で読み取ります。文字列やJSONを貼り付けても、プロファイルか設定コードかを自動で判別して復元します。復元は予約として積まれます。適用するまでは変わりません。",
+                        "Point the camera and it reads automatically. Pasting a string or JSON also detects whether it is a profile or a settings code and restores it. Restoration is staged and does not change anything until it is applied.",
+                        "将相机对准后会自动读取。粘贴字符串或 JSON 也会自动判别它是配置文件还是设置代码并恢复。恢复只会暂存，在应用之前不会更改任何内容。",
+                        "Apunta la cámara y leerá automáticamente. Al pegar un texto o JSON también se detecta si es un perfil o un código de ajustes para restaurarlo. La restauración queda en espera y no cambia nada hasta aplicarla."))
             }
         }
         .listStyle(.insetGrouped)
@@ -706,17 +713,14 @@ struct ProfilesAndCodeView: View {
         } message: {
             Text(deleting?.name ?? "")
         }
-        .sheet(isPresented: $showingCamera) {
+        .fullScreenCover(isPresented: $showingCamera) {
             CameraPicker(isPresented: $showingCamera) { image in
                 loadFromPhoto(image)
             }
-            .ignoresSafeArea()
         }
         .fullScreenCover(isPresented: $showingPudd1eShare) {
             Pudd1eShareSenderView(
                 code: nearbySendCode,
-                cameraCodeCarriesAllSettings:
-                    nearbySendCameraCodeComplete,
                 particles: ParticleCode.displayParticles(
                     onIndices: particleOnIndices,
                     count: Presets.all.count,
@@ -818,9 +822,18 @@ struct ProfilesAndCodeView: View {
         if let presets = payload.presets {
             stagedCount += restore(ids: Set(presets))
         }
+        var restoredProfile: Profile?
         if let profile = payload.profile {
             let restored = restoreProfile(profile)
+            restoredProfile = restored
             stagedCount += store.shareableProfile(restored).values.count
+        }
+        if payload.presets != nil || payload.profile != nil {
+            // Home keeps showing the items that were read
+            // until another set replaces them.
+            store.recordLastReadSettings(
+                presetIDs: payload.presets,
+                profile: restoredProfile)
         }
         resultText = L("\(stagedCount) 件の変更を予約しました。")
     }
@@ -842,6 +855,8 @@ struct ProfilesAndCodeView: View {
         if let data = trimmed.data(using: .utf8),
            let profile = store.importedProfile(from: data) {
             let restored = restoreProfile(profile)
+            store.recordLastReadSettings(presetIDs: nil,
+                                         profile: restored)
             resultText = L("プロファイル「\(restored.name)」を読み込み、\(store.shareableProfile(restored).values.count) 件の変更を予約しました。")
             return
         }
@@ -870,6 +885,13 @@ struct ProfilesAndCodeView: View {
             let ids = Set(decoded.dropFirst(prefix.count)
                 .split(separator: ",").map(String.init))
             let stagedCount = restore(ids: ids)
+            store.recordLastReadSettings(
+                presetIDs: Presets.all.map(\.id).filter {
+                    ids.contains($0)
+                } + ids.filter { id in
+                    !Presets.all.contains { $0.id == id }
+                }.sorted(),
+                profile: nil)
             resultText = L("\(stagedCount)件のプリセット変更を予約しました。")
             return
         }
@@ -928,6 +950,8 @@ struct ProfilesAndCodeView: View {
             }
         }
         let stagedCount = restore(ids: Set(ids))
+        store.recordLastReadSettings(presetIDs: ids,
+                                     profile: nil)
         resultText = L("青い配置を読み取りました。") + " "
             + L("\(stagedCount)件のプリセット変更を予約しました。")
         // The pattern the camera just read streams back in
@@ -1653,6 +1677,9 @@ enum FeedbackDiagnostics {
     @MainActor
     private static func hiddenValues(store: Store) -> [String] {
         var values = store.profiles.map(\.name)
+        if let name = store.lastReadSettings?.profileName {
+            values.append(name)
+        }
         for key in Store.identityKeys {
             if let value = store.extra[key] {
                 values.append(Store.describe(value))
@@ -2754,9 +2781,15 @@ struct ParticleSphereView: View, Animatable {
                     ? [Color(red: 0.02, green: 0.02, blue: 0.03),
                        Color.black,
                        Color(red: 0.03, green: 0.03, blue: 0.04)]
-                    : [Color.white,
-                       Color(red: 0.96, green: 0.97, blue: 0.98),
-                       Color(red: 0.92, green: 0.94, blue: 0.96)])
+                    // One even light level, not a gradient
+                    // and not clipped white: the fine
+                    // background pixels sit on a single
+                    // known backdrop, so the other camera
+                    // measures their colour differences
+                    // against the same level everywhere.
+                    : [Color(red: 0.94, green: 0.95, blue: 0.96),
+                       Color(red: 0.94, green: 0.95, blue: 0.96),
+                       Color(red: 0.94, green: 0.95, blue: 0.96)])
                 : (colorScheme == .dark
                     ? [Color(red: 0.005, green: 0.015, blue: 0.055),
                        Color(red: 0.01, green: 0.05, blue: 0.16),
@@ -4033,25 +4066,41 @@ enum ParticleCode {
         var height: Int
         var bytes: [UInt8]
 
-        func raw(_ x: Double, _ y: Double) -> Double {
-            let ix = Int(x), iy = Int(y)
-            guard ix >= 0, iy >= 0, ix < width, iy < height else { return 0 }
-            let offset = (iy * width + ix) * 4
-            let r = Double(bytes[offset])
-            let g = Double(bytes[offset + 1])
-            let b = Double(bytes[offset + 2])
-            return max(0, (b - max(r, g)) / 255)
-        }
-
+        /// Bilinear sampling. The fine background pixels
+        /// are only a few camera pixels across, so taking
+        /// the single nearest sensor pixel makes the
+        /// measured colour jump with sub-pixel alignment;
+        /// interpolating between the four neighbours lets
+        /// the alignment search settle between pixels and
+        /// keeps a steadier sign from frame to frame.
         func rgb(_ x: Double, _ y: Double)
             -> (Double, Double, Double) {
-            let ix = Int(x), iy = Int(y)
-            guard ix >= 0, iy >= 0, ix < width, iy < height
+            guard x >= -1, y >= -1,
+                  x <= Double(width), y <= Double(height)
             else { return (0, 0, 0) }
-            let offset = (iy * width + ix) * 4
-            return (Double(bytes[offset]),
-                    Double(bytes[offset + 1]),
-                    Double(bytes[offset + 2]))
+            let x0 = Int(floor(x)), y0 = Int(floor(y))
+            let fx = x - Double(x0), fy = y - Double(y0)
+            func channel(_ ix: Int, _ iy: Int, _ component: Int)
+                -> Double {
+                let cx = min(width - 1, max(0, ix))
+                let cy = min(height - 1, max(0, iy))
+                return Double(bytes[(cy * width + cx) * 4
+                                    + component])
+            }
+            func value(_ component: Int) -> Double {
+                let top = channel(x0, y0, component) * (1 - fx)
+                    + channel(x0 + 1, y0, component) * fx
+                let bottom = channel(x0, y0 + 1, component)
+                    * (1 - fx)
+                    + channel(x0 + 1, y0 + 1, component) * fx
+                return top * (1 - fy) + bottom * fy
+            }
+            return (value(0), value(1), value(2))
+        }
+
+        func raw(_ x: Double, _ y: Double) -> Double {
+            let (r, g, b) = rgb(x, y)
+            return max(0, (b - max(r, g)) / 255)
         }
 
         func sample(_ x: Double, _ y: Double, _ d: Double) -> Double {
@@ -4580,11 +4629,14 @@ enum ParticleCode {
 
     static func makeSampler(_ image: UIImage) -> Sampler? {
         // Redraw upright (camera photos carry an orientation) and
-        // downscale so the search stays fast, keeping enough
-        // pixels across each information pixel to measure it.
+        // downscale only to 2400 on the long side. The
+        // earlier 1600 threw away sensor pixels the fine
+        // background code needs when the sending screen
+        // fills only part of the capture; the search
+        // samples the same number of points either way.
         let longest = max(image.size.width, image.size.height)
         guard longest > 0 else { return nil }
-        let scale = min(1, 1600 / longest)
+        let scale = min(1, 2400 / longest)
         let size = CGSize(width: max(1, image.size.width * scale),
                           height: max(1, image.size.height * scale))
         let format = UIGraphicsImageRendererFormat()
@@ -4608,7 +4660,16 @@ enum ParticleCode {
         return Sampler(width: width, height: height, bytes: bytes)
     }
 
-    static func decode(_ image: UIImage) -> Decoded? {
+    /// Reads the older blue-particle pattern. With an
+    /// expected centre and radius from the live camera
+    /// guide circle, the search starts there at small
+    /// tilts only, so live frames can be checked
+    /// continuously; without them, the whole photo is
+    /// searched as before.
+    static func decode(
+        _ image: UIImage,
+        expectedCenter: CGPoint? = nil,
+        expectedRadiusFraction: CGFloat? = nil) -> Decoded? {
         guard let sampler = makeSampler(image) else { return nil }
         let cells = syncCells
         // Starting geometries: the weighted blue moments at
@@ -4620,24 +4681,41 @@ enum ParticleCode {
         // radius, every rotation scored near zero and the
         // refinement never found the pattern.
         var initials: [(Double, Double, Double, Double, Double)] = []
+        let live = expectedCenter != nil
+            && expectedRadiusFraction != nil
+        if let expectedCenter, let expectedRadiusFraction {
+            let cx = Double(expectedCenter.x)
+                * Double(sampler.width)
+            let cy = Double(expectedCenter.y)
+                * Double(sampler.height)
+            let radius = Double(expectedRadiusFraction)
+                * Double(sampler.width)
+            for scale in [0.92, 1.0, 1.08] {
+                initials.append((cx, cy, radius * scale, 1, 0))
+            }
+        }
         if let moments = momentsInitial(sampler) {
             initials.append(moments)
-            initials.append((moments.0, moments.1,
-                             moments.2 * 0.92, 1, 0))
-            initials.append((moments.0, moments.1,
-                             moments.2 * 1.06, 1, 0))
+            if !live {
+                initials.append((moments.0, moments.1,
+                                 moments.2 * 0.92, 1, 0))
+                initials.append((moments.0, moments.1,
+                                 moments.2 * 1.06, 1, 0))
+            }
         }
-        initials.append((Double(sampler.width) / 2,
-                         Double(sampler.height) * 0.36,
-                         Double(sampler.width) * 0.25, 1, 0))
-        initials.append((Double(sampler.width) / 2,
-                         Double(sampler.height) / 2,
-                         Double(min(sampler.width, sampler.height)) * 0.34,
-                         1, 0))
-        initials.append((Double(sampler.width) / 2,
-                         Double(sampler.height) / 2,
-                         Double(min(sampler.width, sampler.height)) * 0.44,
-                         1, 0))
+        if !live {
+            initials.append((Double(sampler.width) / 2,
+                             Double(sampler.height) * 0.36,
+                             Double(sampler.width) * 0.25, 1, 0))
+            initials.append((Double(sampler.width) / 2,
+                             Double(sampler.height) / 2,
+                             Double(min(sampler.width, sampler.height)) * 0.34,
+                             1, 0))
+            initials.append((Double(sampler.width) / 2,
+                             Double(sampler.height) / 2,
+                             Double(min(sampler.width, sampler.height)) * 0.44,
+                             1, 0))
+        }
         for mirror in [false, true] {
             // Score every starting geometry over all
             // rotations with the coarse score, keep the
@@ -4652,7 +4730,11 @@ enum ParticleCode {
                     let key = "\(Int(variantSquash * 100))-\(Int(variantPhi * 100))"
                     guard seen.insert(key).inserted else { continue }
                     var scored: [(Double, Int)] = []
-                    for degree in stride(from: 0, to: 360, by: 2) {
+                    let rotations = live
+                        ? Array(stride(from: -18, through: 18,
+                                       by: 3))
+                        : Array(stride(from: 0, to: 360, by: 2))
+                    for degree in rotations {
                         let geometry = Geometry(
                             cx: cx, cy: cy, radius: radius,
                             theta: Double(degree) * Double.pi / 180,
@@ -4690,7 +4772,7 @@ enum ParticleCode {
                     + "-\(Int(start.phi * 100))"
                 guard seen.insert(key).inserted else { continue }
                 refined += 1
-                if refined > 14 { break }
+                if refined > (live ? 6 : 14) { break }
                 let (geometry, _) = refine(sampler, start, cells)
                 if let decoded = tryDecode(sampler, geometry) {
                     return decoded
@@ -4746,9 +4828,17 @@ enum TemporalPixelCode {
     static let codeCenterYOffsetInRadii = 0.3
     /// Mean strength of the layer, and the two breathing
     /// phases around it. The sign never changes.
-    static let meanAlpha = 24.0
+    /// Raised from a mean of 24: on the always-light
+    /// sending screen the colour difference has to
+    /// survive another camera's exposure, tone mapping
+    /// and chroma subsampling, and the extra strength
+    /// is what keeps the sign readable at guide-circle
+    /// distance. It stays a faint tint a person has to
+    /// look for, with no flicker: the sign is steady
+    /// and only the strength breathes.
+    static let meanAlpha = 32.0
     static func phaseAlpha(_ phase: Int) -> Double {
-        phase == 0 ? 28 : 20
+        phase == 0 ? 36 : 28
     }
 
     static var cellCount: Int { columns * rows }
@@ -4974,6 +5064,33 @@ enum TemporalPixelCode {
     /// clipped and outvoted by the clear ones, and the
     /// weakest bits are flipped in turn if the CRC is a
     /// few bits short.
+    /// Every set of up to `maxFlips` indices from a
+    /// pool, smallest sets first, for the weakest-bit
+    /// recovery in the decoder.
+    private static func flipCandidates(
+        pool: [Int], maxFlips: Int) -> [[Int]] {
+        var result: [[Int]] = []
+        func build(start: Int, current: [Int], size: Int) {
+            if current.count == size {
+                result.append(current)
+                return
+            }
+            guard start < pool.count else { return }
+            for index in start..<pool.count {
+                if pool.count - index < size - current.count {
+                    break
+                }
+                build(start: index + 1,
+                      current: current + [pool[index]],
+                      size: size)
+            }
+        }
+        for size in 1...max(1, maxFlips) {
+            build(start: 0, current: [], size: size)
+        }
+        return result
+    }
+
     static func chunk(fromSoftA softA: [Double],
                       softB: [Double])
         -> (index: Int, count: Int, data: [UInt8])? {
@@ -5060,14 +5177,8 @@ enum TemporalPixelCode {
             let weakest = headerVotes.indices
                 .sorted { abs(headerVotes[$0])
                     < abs(headerVotes[$1]) }
-            var candidates: [[Int]] =
-                weakest.prefix(14).map { [$0] }
-            let pool = Array(weakest.prefix(14))
-            for i in pool.indices {
-                for j in (i + 1)..<pool.count {
-                    candidates.append([pool[i], pool[j]])
-                }
-            }
+            let candidates = flipCandidates(
+                pool: Array(weakest.prefix(14)), maxFlips: 3)
             var recovered: [UInt8]?
             for flips in candidates {
                 var candidate = header
@@ -5101,36 +5212,14 @@ enum TemporalPixelCode {
             let weakest = dataVotes.indices
                 .sorted { abs(dataVotes[$0])
                     < abs(dataVotes[$1]) }
-            var candidates: [[Int]] =
-                weakest.prefix(16).map { [$0] }
-            let pool = Array(weakest.prefix(16))
-            for i in pool.indices {
-                for j in (i + 1)..<pool.count {
-                    candidates.append([pool[i], pool[j]])
-                }
-            }
-            let triplePool = Array(weakest.prefix(12))
-            for i in triplePool.indices {
-                for j in (i + 1)..<triplePool.count {
-                    for k in (j + 1)..<triplePool.count {
-                        candidates.append(
-                            [triplePool[i], triplePool[j],
-                             triplePool[k]])
-                    }
-                }
-            }
-            let quadPool = Array(weakest.prefix(10))
-            for i in quadPool.indices {
-                for j in (i + 1)..<quadPool.count {
-                    for k in (j + 1)..<quadPool.count {
-                        for l in (k + 1)..<quadPool.count {
-                            candidates.append(
-                                [quadPool[i], quadPool[j],
-                                 quadPool[k], quadPool[l]])
-                        }
-                    }
-                }
-            }
+            // Up to five of the fourteen weakest bits.
+            // A camera frame that is nearly readable
+            // usually fails by a handful of bits, and the
+            // header and CRC still have to match exactly,
+            // so widening the search cannot turn a wrong
+            // reading into an accepted one.
+            let candidates = flipCandidates(
+                pool: Array(weakest.prefix(14)), maxFlips: 5)
             var recovered: [UInt8]?
             for flips in candidates {
                 var candidate = data
@@ -5162,34 +5251,87 @@ enum TemporalPixelCode {
 
     // MARK: Reading a camera capture
 
-    /// Measured axis values at one cell centre. The
-    /// neighbourhood average stays inside the pixel, so
-    /// blur and chroma subsampling in the capture do not
-    /// pull neighbouring pixels in.
+    /// What one capture or live frame yielded: the code
+    /// when it read exactly, plus the measured axis
+    /// values in cell coordinates and how well the pilots
+    /// aligned. Live reading keeps the values from
+    /// frames that nearly read and adds them together,
+    /// so several imperfect frames can make one exact
+    /// reading, as in the original pattern reader.
+    struct PhotoEvidence {
+        var code: String?
+        var softA: [Double]
+        var softB: [Double]
+        var score: Double
+    }
+
+    /// Measured axis values at one cell centre. Fine
+    /// measurements take a three-by-three neighbourhood
+    /// inside the pixel and use a trimmed mean, so a
+    /// blue grain turning in front of a few sample
+    /// points cannot pull the whole cell with it. Coarse
+    /// search measurements keep the wider cross average,
+    /// whose basin a starting geometry a few pixels off
+    /// can still fall into.
     private static func softAt(
         _ sampler: ParticleCode.Sampler,
         _ geometry: ParticleCode.Geometry,
         _ coefficients: ParticleCode.TransformCoefficients,
         cell: Int, smoothing: Double) -> (Double, Double) {
         let (x, y) = cellCenter(cell)
-        let offsets: [(Double, Double)] = smoothing > 0
-            ? [(0, 0), (smoothing, 0), (-smoothing, 0),
-               (0, smoothing), (0, -smoothing)]
-            : [(0, 0)]
-        var red = 0.0, green = 0.0, blue = 0.0
-        for offset in offsets {
+        let red: Double
+        let green: Double
+        let blue: Double
+        if smoothing <= 0 {
             let (px, py) = ParticleCode.transform(
-                (x + offset.0, y + offset.1),
-                geometry, coefficients)
+                (x, y), geometry, coefficients)
             let rgb = sampler.rgb(px, py)
-            red += rgb.0
-            green += rgb.1
-            blue += rgb.2
+            red = rgb.0
+            green = rgb.1
+            blue = rgb.2
+        } else if smoothing > 0.006 {
+            var sums = (0.0, 0.0, 0.0)
+            for offset in [(0.0, 0.0), (smoothing, 0),
+                           (-smoothing, 0), (0, smoothing),
+                           (0, -smoothing)] {
+                let (px, py) = ParticleCode.transform(
+                    (x + offset.0, y + offset.1),
+                    geometry, coefficients)
+                let rgb = sampler.rgb(px, py)
+                sums.0 += rgb.0
+                sums.1 += rgb.1
+                sums.2 += rgb.2
+            }
+            red = sums.0 / 5
+            green = sums.1 / 5
+            blue = sums.2 / 5
+        } else {
+            var reds: [Double] = []
+            var greens: [Double] = []
+            var blues: [Double] = []
+            reds.reserveCapacity(9)
+            greens.reserveCapacity(9)
+            blues.reserveCapacity(9)
+            for dy in [-smoothing, 0, smoothing] {
+                for dx in [-smoothing, 0, smoothing] {
+                    let (px, py) = ParticleCode.transform(
+                        (x + dx, y + dy),
+                        geometry, coefficients)
+                    let rgb = sampler.rgb(px, py)
+                    reds.append(rgb.0)
+                    greens.append(rgb.1)
+                    blues.append(rgb.2)
+                }
+            }
+            func trimmedMean(_ values: [Double]) -> Double {
+                let sorted = values.sorted()
+                let kept = sorted.dropFirst(2).dropLast(2)
+                return kept.reduce(0, +) / Double(kept.count)
+            }
+            red = trimmedMean(reds)
+            green = trimmedMean(greens)
+            blue = trimmedMean(blues)
         }
-        let count = Double(offsets.count)
-        red /= count
-        green /= count
-        blue /= count
         // Undo the colour mixing at mean strength. The
         // pilot calibration in the decoder absorbs
         // whatever exposure and white balance did to the
@@ -5238,7 +5380,8 @@ enum TemporalPixelCode {
     /// optimum sits exactly on the fine pixels.
     private static func refine(
         _ sampler: ParticleCode.Sampler,
-        _ start: ParticleCode.Geometry)
+        _ start: ParticleCode.Geometry,
+        iterationLimit: Int = 60)
         -> (ParticleCode.Geometry, Double) {
         var geometry = start
         var best = pilotScore(
@@ -5250,7 +5393,7 @@ enum TemporalPixelCode {
             var stageBest = pilotScore(
                 sampler, geometry, stride: stride,
                 smoothing: smoothing)
-            for _ in 0..<60 {
+            for _ in 0..<iterationLimit {
                 var improved = false
                 for parameter in 0..<8 {
                     for sign in [1.0, -1.0] {
@@ -5305,9 +5448,59 @@ enum TemporalPixelCode {
         return (geometry, best)
     }
 
-    private static func decodeAt(
+    /// Removes the slowly varying local bias from one
+    /// axis: backdrop gradient, vignetting, a colour
+    /// cast, and the blue glow of the sphere itself all
+    /// shift neighbouring cells together, while the
+    /// code bits around a cell average near zero. Each
+    /// cell is judged against the mean of the cells
+    /// around it, itself excluded, so those shared
+    /// shifts cancel instead of voting.
+    private static func locallyNormalized(
+        _ values: [Double]) -> [Double] {
+        guard values.count >= cellCount else { return values }
+        let stride = columns + 1
+        var integral = [Double](
+            repeating: 0, count: (rows + 1) * stride)
+        for row in 0..<rows {
+            var rowSum = 0.0
+            for column in 0..<columns {
+                rowSum += values[row * columns + column]
+                integral[(row + 1) * stride + column + 1] =
+                    integral[row * stride + column + 1] + rowSum
+            }
+        }
+        func windowSum(row: Int, column: Int,
+                       radius: Int) -> (Double, Int) {
+            let top = max(0, row - radius)
+            let bottom = min(rows - 1, row + radius)
+            let left = max(0, column - radius)
+            let right = min(columns - 1, column + radius)
+            let sum = integral[(bottom + 1) * stride + right + 1]
+                - integral[top * stride + right + 1]
+                - integral[(bottom + 1) * stride + left]
+                + integral[top * stride + left]
+            return (sum, (bottom - top + 1) * (right - left + 1))
+        }
+        var result = [Double](repeating: 0, count: cellCount)
+        for row in 0..<rows {
+            for column in 0..<columns {
+                let cell = row * columns + column
+                let (sum, count) = windowSum(
+                    row: row, column: column, radius: 4)
+                let neighbours = max(1, count - 1)
+                let localMean = (sum - values[cell])
+                    / Double(neighbours)
+                result[cell] = values[cell] - 0.85 * localMean
+            }
+        }
+        return result
+    }
+
+    private static func softArrays(
         _ sampler: ParticleCode.Sampler,
-        _ geometry: ParticleCode.Geometry) -> String? {
+        _ geometry: ParticleCode.Geometry,
+        smoothing: Double) -> (a: [Double], b: [Double]) {
         let coefficients = ParticleCode.coefficients(
             for: geometry)
         var softA = [Double](repeating: 0, count: cellCount)
@@ -5315,59 +5508,36 @@ enum TemporalPixelCode {
         for cell in 0..<cellCount {
             let soft = softAt(
                 sampler, geometry, coefficients,
-                cell: cell, smoothing: 0.0037)
+                cell: cell, smoothing: smoothing)
             softA[cell] = soft.0
             softB[cell] = soft.1
         }
-        guard let decoded = chunk(fromSoftA: softA,
-                                  softB: softB),
-              decoded.count == 1, decoded.index == 0 else {
-            return nil
-        }
-        return String(bytes: decoded.data, encoding: .utf8)
+        return (locallyNormalized(softA),
+                locallyNormalized(softB))
     }
 
-    /// Reads the background code from a camera capture of
-    /// the sending screen. The sphere is found from its
-    /// blue grains, the background rectangle is mapped
-    /// from it, and the pilots align and calibrate the
-    /// reading. Only a capture whose header and CRC check
-    /// out exactly returns a code.
-    static func decodePhoto(_ image: UIImage) -> String? {
-        guard let sampler = ParticleCode.makeSampler(image)
-        else { return nil }
-        var initials: [(Double, Double, Double, Double, Double)] = []
-        if let moments = ParticleCode.momentsInitial(sampler) {
-            // The blue moments overstate the sphere radius,
-            // because the shell grains vote hardest; the
-            // true radius sits near four fifths of it. The
-            // squash and tilt from the moments carry over
-            // to every scaled start, since a tilted capture
-            // moves the far background pixels by far more
-            // than one pixel.
-            for scale in [0.78, 0.86, 0.94] {
-                initials.append((moments.0, moments.1,
-                                 moments.2 * scale,
-                                 moments.3, moments.4))
-            }
-        }
-        initials.append((Double(sampler.width) / 2,
-                         Double(sampler.height) * 0.47,
-                         Double(sampler.width) * 0.28, 1, 0))
-        initials.append((Double(sampler.width) / 2,
-                         Double(sampler.height) * 0.36,
-                         Double(sampler.width) * 0.28, 1, 0))
-        initials.append((Double(sampler.width) / 2,
-                         Double(sampler.height) / 2,
-                         Double(min(sampler.width,
-                                    sampler.height)) * 0.28,
-                         1, 0))
-        initials.append((Double(sampler.width) / 2,
-                         Double(sampler.height) / 2,
-                         Double(min(sampler.width,
-                                    sampler.height)) * 0.38,
-                         1, 0))
-        for mirror in [false, true] {
+    /// The code in measured axis values, when the
+    /// header and CRC check out exactly. Live reading
+    /// calls this on values accumulated over frames.
+    static func code(fromSoftA softA: [Double],
+                     softB: [Double]) -> String? {
+        guard let decoded = chunk(fromSoftA: softA,
+                                  softB: softB),
+              decoded.count == 1, decoded.index == 0,
+              let code = String(bytes: decoded.data,
+                                encoding: .utf8),
+              !code.isEmpty else { return nil }
+        return code
+    }
+
+    private static func search(
+        _ sampler: ParticleCode.Sampler,
+        initials: [(Double, Double, Double, Double, Double)],
+        rotations: [Int], mirrors: [Bool],
+        refineLimit: Int,
+        iterationLimit: Int) -> PhotoEvidence? {
+        var bestEvidence: PhotoEvidence?
+        for mirror in mirrors {
             var candidates: [(Double, ParticleCode.Geometry)] = []
             for (cx, cy, radius, squash, phi) in initials {
                 let variants = [(squash, phi), (1.0, 0.0)]
@@ -5377,7 +5547,7 @@ enum TemporalPixelCode {
                         + "-\(Int(variantPhi * 100))"
                     guard seen.insert(key).inserted else { continue }
                     var scored: [(Double, Int)] = []
-                    for degree in stride(from: 0, to: 360, by: 3) {
+                    for degree in rotations {
                         let geometry = ParticleCode.Geometry(
                             cx: cx, cy: cy, radius: radius,
                             theta: Double(degree) * Double.pi / 180,
@@ -5412,7 +5582,7 @@ enum TemporalPixelCode {
             }
             candidates.sort { $0.0 > $1.0 }
             var seen = Set<String>()
-            var refined = 0
+            var refined: [(Double, ParticleCode.Geometry)] = []
             for (_, start) in candidates {
                 let key = "\(Int(start.cx / 20))"
                     + "-\(Int(start.cy / 20))"
@@ -5421,214 +5591,742 @@ enum TemporalPixelCode {
                     + "-\(Int(start.squash * 100))"
                     + "-\(Int(start.phi * 100))"
                 guard seen.insert(key).inserted else { continue }
-                refined += 1
-                if refined > 10 { break }
-                let (geometry, score) = refine(sampler, start)
-                guard score > 0.10 else { continue }
-                if let code = decodeAt(sampler, geometry),
-                   !code.isEmpty {
-                    return code
+                if refined.count >= refineLimit { break }
+                let (geometry, score) = refine(
+                    sampler, start,
+                    iterationLimit: iterationLimit)
+                guard score > 0.08 else { continue }
+                refined.append((score, geometry))
+            }
+            refined.sort { $0.0 > $1.0 }
+            // Try each aligned geometry at a few
+            // measurement widths: the width that suits a
+            // sharp capture is not the width that suits a
+            // blurred or compressed one.
+            var aligned: [(score: Double, a: [Double],
+                           b: [Double])] = []
+            for (score, geometry) in refined {
+                for smoothing in [0.0028, 0.0, 0.0045] {
+                    let soft = softArrays(
+                        sampler, geometry,
+                        smoothing: smoothing)
+                    if smoothing == 0.0028 {
+                        aligned.append((score, soft.a, soft.b))
+                    }
+                    if let code = code(fromSoftA: soft.a,
+                                       softB: soft.b) {
+                        return PhotoEvidence(
+                            code: code, softA: soft.a,
+                            softB: soft.b, score: score)
+                    }
+                }
+            }
+            // No single alignment read exactly. The best
+            // few alignments are measuring the same cells,
+            // so their values are added together weighted
+            // by how well each aligned; measurement noise
+            // that differs between them cancels.
+            if let strongest = aligned.first {
+                var combinedA = [Double](
+                    repeating: 0, count: cellCount)
+                var combinedB = [Double](
+                    repeating: 0, count: cellCount)
+                var totalWeight = 0.0
+                for entry in aligned.prefix(4)
+                where entry.score >= strongest.score * 0.55 {
+                    let weight = entry.score * entry.score
+                    totalWeight += weight
+                    for cell in 0..<cellCount {
+                        combinedA[cell] += entry.a[cell] * weight
+                        combinedB[cell] += entry.b[cell] * weight
+                    }
+                }
+                if totalWeight > 0 {
+                    for cell in 0..<cellCount {
+                        combinedA[cell] /= totalWeight
+                        combinedB[cell] /= totalWeight
+                    }
+                    let evidence = PhotoEvidence(
+                        code: code(fromSoftA: combinedA,
+                                   softB: combinedB),
+                        softA: combinedA, softB: combinedB,
+                        score: strongest.score)
+                    if evidence.code != nil {
+                        return evidence
+                    }
+                    if bestEvidence == nil
+                        || evidence.score
+                            > (bestEvidence?.score ?? 0) {
+                        bestEvidence = evidence
+                    }
                 }
             }
         }
-        return nil
+        return bestEvidence
+    }
+
+    /// Reads the background code from a photo of the
+    /// sending screen, with the evidence behind the
+    /// reading. The sphere is found from its blue
+    /// grains, the background rectangle is mapped from
+    /// it, and the pilots align and calibrate the
+    /// reading. Only a reading whose header and CRC
+    /// check out exactly returns a code.
+    static func decodePhotoEvidence(
+        _ image: UIImage) -> PhotoEvidence? {
+        guard let sampler = ParticleCode.makeSampler(image)
+        else { return nil }
+        var initials: [(Double, Double, Double, Double, Double)] = []
+        if let moments = ParticleCode.momentsInitial(sampler) {
+            // The blue moments overstate the sphere radius,
+            // because the shell grains vote hardest; the
+            // true radius sits near four fifths of it. The
+            // squash and tilt from the moments carry over
+            // to every scaled start, since a tilted capture
+            // moves the far background pixels by far more
+            // than one pixel.
+            for scale in [0.78, 0.86, 0.94] {
+                initials.append((moments.0, moments.1,
+                                 moments.2 * scale,
+                                 moments.3, moments.4))
+            }
+        }
+        initials.append((Double(sampler.width) / 2,
+                         Double(sampler.height) * 0.47,
+                         Double(sampler.width) * 0.28, 1, 0))
+        initials.append((Double(sampler.width) / 2,
+                         Double(sampler.height) * 0.36,
+                         Double(sampler.width) * 0.28, 1, 0))
+        initials.append((Double(sampler.width) / 2,
+                         Double(sampler.height) / 2,
+                         Double(min(sampler.width,
+                                    sampler.height)) * 0.28,
+                         1, 0))
+        initials.append((Double(sampler.width) / 2,
+                         Double(sampler.height) / 2,
+                         Double(min(sampler.width,
+                                    sampler.height)) * 0.38,
+                         1, 0))
+        return search(
+            sampler, initials: initials,
+            rotations: Array(stride(from: 0, to: 360, by: 3)),
+            mirrors: [false, true],
+            refineLimit: 10, iterationLimit: 60)
+    }
+
+    static func decodePhoto(_ image: UIImage) -> String? {
+        decodePhotoEvidence(image)?.code
+    }
+
+    /// One live camera frame, read continuously while
+    /// the camera is pointed at the sending screen. The
+    /// guide circle says roughly where the sphere is, so
+    /// the search starts there, at a few sizes and small
+    /// tilts, instead of hunting the whole frame; that
+    /// is what lets reading run frame after frame with
+    /// no shutter press. `expectedCenter` is in image
+    /// coordinates (0 to 1 across and down) and
+    /// `expectedRadiusFraction` is the guide radius as a
+    /// fraction of the image width.
+    static func decodeLiveFrame(
+        _ image: UIImage, expectedCenter: CGPoint,
+        expectedRadiusFraction: CGFloat) -> PhotoEvidence? {
+        guard let sampler = ParticleCode.makeSampler(image)
+        else { return nil }
+        let cx = Double(expectedCenter.x) * Double(sampler.width)
+        let cy = Double(expectedCenter.y) * Double(sampler.height)
+        let radius = Double(expectedRadiusFraction)
+            * Double(sampler.width)
+        guard radius > 20 else { return nil }
+        var initials: [(Double, Double, Double, Double, Double)] = []
+        for scale in [0.90, 0.96, 1.02, 1.08] {
+            initials.append((cx, cy, radius * scale, 1, 0))
+        }
+        if let moments = ParticleCode.momentsInitial(sampler) {
+            initials.append((moments.0, moments.1,
+                             moments.2 * 0.86,
+                             moments.3, moments.4))
+        }
+        return search(
+            sampler, initials: initials,
+            rotations: Array(stride(from: -18, through: 18,
+                                    by: 3)),
+            mirrors: [false, true],
+            refineLimit: 6, iterationLimit: 34)
     }
 }
 
-struct CameraPicker: UIViewControllerRepresentable {
+/// Live camera reading, in the manner of the original
+/// pattern reader: there is no shutter to press. While
+/// the camera is pointed at the sending screen, frames
+/// are read continuously as video; values from frames
+/// that nearly read are added together, and the moment
+/// a reading checks out exactly, the guide circle's
+/// edge turns green and the screen says it read it,
+/// then moves on by itself.
+struct CameraPicker: View {
     @Binding var isPresented: Bool
     var onCapture: (UIImage) -> Void
 
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.cameraFlashMode = .off
-        picker.allowsEditing = false
-        picker.delegate = context.coordinator
-        picker.showsCameraControls = false
-        // The preview is 4:3; on a taller screen it leaves a
-        // black margin below. Scale it to fill the screen,
-        // cropping the sides, like the stock camera does.
-        let bounds = UIScreen.main.bounds
-        let scale: CGFloat
-        if bounds.height >= bounds.width {
-            scale = max(1, bounds.height / (bounds.width * 4 / 3))
-        } else {
-            scale = max(1, bounds.width / (bounds.height * 4 / 3))
-        }
-        picker.cameraViewTransform = CGAffineTransform(
-            scaleX: scale, y: scale)
-        let overlay = CameraOverlayView(frame: bounds)
-        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        overlay.onCancel = { [weak picker] in
-            guard let picker else { return }
-            context.coordinator.imagePickerControllerDidCancel(picker)
-        }
-        overlay.onShutter = { [weak picker] in
-            picker?.takePicture()
-        }
-        overlay.onFlip = { [weak picker] in
-            guard let picker else { return }
-            let next: UIImagePickerController.CameraDevice =
-                picker.cameraDevice == .rear ? .front : .rear
-            if UIImagePickerController.isCameraDeviceAvailable(next) {
-                picker.cameraDevice = next
+    @StateObject private var reader = LiveCameraReader()
+    @State private var successTask: Task<Void, Never>?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let guide = CameraGuideLayout.rect(
+                in: geometry.size,
+                safeAreaInsets: geometry.safeAreaInsets)
+            ZStack {
+                Color.black.ignoresSafeArea()
+                CameraPreviewView(session: reader.session)
+                    .ignoresSafeArea()
+                Circle()
+                    .strokeBorder(
+                        reader.recognized
+                            ? Color.green : Color.white,
+                        lineWidth: reader.recognized ? 6 : 4)
+                    .frame(width: guide.width,
+                           height: guide.height)
+                    .position(x: guide.midX, y: guide.midY)
+                    .shadow(color: .black.opacity(0.45),
+                            radius: 5)
+                    .animation(.easeInOut(duration: 0.25),
+                               value: reader.recognized)
+                    .accessibilityHidden(true)
+                VStack(spacing: 6) {
+                    if reader.recognized {
+                        Label(CL("読み取れたよ", "Got it.",
+                                 "已读取。", "Leído."),
+                              systemImage:
+                                "checkmark.circle.fill")
+                            .font(.headline)
+                            .foregroundStyle(.green)
+                    } else if reader.permissionDenied {
+                        Text(CL("カメラの使用が許可されていません。設定で許可してください。",
+                                "Camera use is not allowed. Allow it in Settings.",
+                                "未允许使用相机。请在设置中允许。",
+                                "No se permite usar la cámara. Permítelo en Ajustes."))
+                            .font(.headline)
+                            .multilineTextAlignment(.center)
+                    } else if reader.unavailable {
+                        Text(CL("この端末ではカメラを使えません。",
+                                "The camera is not available on this device.",
+                                "此设备无法使用相机。",
+                                "La cámara no está disponible en este dispositivo."))
+                            .font(.headline)
+                            .multilineTextAlignment(.center)
+                    } else {
+                        Text(CL("青い円全体が入るようにカメラを向けてください",
+                                "Point the camera so the whole blue circle fits inside",
+                                "请将相机对准，使整个蓝色圆圈都在框内",
+                                "Apunta la cámara para que todo el círculo azul quede dentro"))
+                            .font(.headline)
+                            .multilineTextAlignment(.center)
+                        Text(CL("読み取れたら自動で進みます",
+                                "It moves on by itself once it reads",
+                                "读取成功后会自动继续",
+                                "Avanzará solo cuando lo lea"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 560)
+                .glassEffect(
+                    .regular,
+                    in: RoundedRectangle(
+                        cornerRadius: 24, style: .continuous))
+                .position(
+                    x: geometry.size.width / 2,
+                    y: max(geometry.safeAreaInsets.top + 44,
+                           guide.minY - 52))
+                VStack {
+                    Spacer(minLength: 0)
+                    HStack {
+                        Button {
+                            cancel()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.headline.weight(.semibold))
+                                .frame(width: 52, height: 52)
+                                .glassEffect(.regular, in: .circle)
+                        }
+                        .accessibilityLabel(L("キャンセル"))
+                        Spacer(minLength: 0)
+                        if reader.permissionDenied {
+                            Button {
+                                if let url = URL(
+                                    string: UIApplication
+                                        .openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            } label: {
+                                Label(CL("設定を開く",
+                                         "Open Settings",
+                                         "打开设置",
+                                         "Abrir Ajustes"),
+                                      systemImage: "gearshape.fill")
+                            }
+                            .primaryAction()
+                            .controlSize(.large)
+                            Spacer(minLength: 0)
+                        }
+                        Button {
+                            reader.flipCamera()
+                        } label: {
+                            Image(systemName:
+                                    "arrow.triangle.2.circlepath")
+                                .font(.headline.weight(.semibold))
+                                .frame(width: 52, height: 52)
+                                .glassEffect(.regular, in: .circle)
+                        }
+                        .accessibilityLabel(CL(
+                            "カメラを切り替える", "Switch Camera",
+                            "切换相机", "Cambiar de cámara"))
+                        .disabled(reader.recognized
+                                  || reader.permissionDenied
+                                  || reader.unavailable)
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.bottom,
+                             max(24,
+                                 geometry.safeAreaInsets.bottom
+                                     + 12))
+                }
+            }
+            .onAppear {
+                reader.setGuide(viewSize: geometry.size,
+                                guideRect: guide)
+            }
+            .onChange(of: geometry.size) { _, newSize in
+                reader.setGuide(
+                    viewSize: newSize,
+                    guideRect: CameraGuideLayout.rect(
+                        in: newSize,
+                        safeAreaInsets: geometry.safeAreaInsets))
             }
         }
-        picker.cameraOverlayView = overlay
-        return picker
+        // Only this reading screen is always in light
+        // appearance, like the sending screen it reads.
+        .preferredColorScheme(.light)
+        .onAppear {
+            reader.onRecognized = { image in
+                successTask?.cancel()
+                successTask = Task { @MainActor in
+                    // Let the green edge and the message
+                    // be seen before moving on.
+                    try? await Task.sleep(
+                        for: .milliseconds(800))
+                    guard !Task.isCancelled else { return }
+                    isPresented = false
+                    onCapture(image)
+                }
+            }
+            reader.start()
+        }
+        .onDisappear {
+            successTask?.cancel()
+            reader.stop()
+        }
     }
 
-    func updateUIViewController(_ uiViewController: UIImagePickerController,
-                                context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(parent: self)
-    }
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate,
-                             UINavigationControllerDelegate {
-        var parent: CameraPicker
-        init(parent: CameraPicker) { self.parent = parent }
-
-        func imagePickerController(
-            _ picker: UIImagePickerController,
-            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
-        ) {
-            let image = info[.originalImage] as? UIImage
-            parent.isPresented = false
-            if let image { parent.onCapture(image) }
-        }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            parent.isPresented = false
-        }
+    private func cancel() {
+        successTask?.cancel()
+        reader.stop()
+        isPresented = false
     }
 }
 
-final class CameraOverlayView: UIView {
-    var onCancel: (() -> Void)?
-    var onShutter: (() -> Void)?
-    var onFlip: (() -> Void)?
-
-    private let circle = CAShapeLayer()
-    private let label = UILabel()
-    private let cancelButton = UIButton(type: .system)
-    private let shutterButton = UIButton(type: .custom)
-    private let flipButton = UIButton(type: .system)
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        circle.fillColor = UIColor.clear.cgColor
-        circle.strokeColor = UIColor.white.cgColor
-        circle.lineWidth = 3
-        circle.shadowColor = UIColor.black.cgColor
-        circle.shadowOpacity = 0.5
-        circle.shadowRadius = 4
-        circle.shadowOffset = .zero
-        layer.addSublayer(circle)
-        label.text = L("青い円全体が入るように撮影してください")
-        label.textColor = .white
-        label.font = .preferredFont(forTextStyle: .headline)
-        label.textAlignment = .center
-        label.numberOfLines = 2
-        label.shadowColor = .black
-        label.shadowOffset = CGSize(width: 0, height: 1)
-        addSubview(label)
-
-        for (button, symbol, title) in [
-            (cancelButton, "xmark", L("キャンセル")),
-            (flipButton, "arrow.triangle.2.circlepath",
-             CL("カメラを切り替える", "Switch Camera",
-                "切换相机", "Cambiar de cámara")),
-        ] {
-            button.setImage(UIImage(systemName: symbol), for: .normal)
-            button.tintColor = .white
-            button.backgroundColor = UIColor.black.withAlphaComponent(0.35)
-            button.layer.cornerRadius = 26
-            button.accessibilityLabel = title
-            addSubview(button)
-        }
-        cancelButton.addTarget(self, action: #selector(cancelTapped),
-                               for: .touchUpInside)
-        flipButton.addTarget(self, action: #selector(flipTapped),
-                             for: .touchUpInside)
-        shutterButton.backgroundColor = .white
-        shutterButton.layer.shadowColor = UIColor.black.cgColor
-        shutterButton.layer.shadowOpacity = 0.35
-        shutterButton.layer.shadowRadius = 6
-        shutterButton.layer.shadowOffset = .zero
-        shutterButton.layer.cornerRadius = 36
-        shutterButton.layer.borderWidth = 4
-        shutterButton.layer.borderColor =
-            UIColor.white.withAlphaComponent(0.6).cgColor
-        shutterButton.accessibilityLabel = CL(
-            "撮影する", "Take Photo", "拍照", "Hacer foto")
-        shutterButton.addTarget(self, action: #selector(shutterTapped),
-                                for: .touchUpInside)
-        addSubview(shutterButton)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    @objc private func cancelTapped() { onCancel?() }
-    @objc private func shutterTapped() { onShutter?() }
-    @objc private func flipTapped() { onFlip?() }
-
-    /// Only the buttons take touches; the rest of the overlay
-    /// lets taps through to the preview (tap to focus).
-    override func hitTest(_ point: CGPoint,
-                          with event: UIEvent?) -> UIView? {
-        for button in [cancelButton, shutterButton, flipButton]
-        where button.frame.contains(point) {
-            return button
-        }
-        return nil
-    }
-
-    /// Frames after layout, for the beta automatic tests to
-    /// judge that the guide circle and the floating
-    /// controls overlap neither each other nor the label.
-    var layoutFrames: (circle: CGRect, label: CGRect,
-                       cancel: CGRect, shutter: CGRect,
-                       flip: CGRect) {
-        layoutIfNeeded()
-        return (circle.frame, label.frame, cancelButton.frame,
-                shutterButton.frame, flipButton.frame)
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        // The preview fills the whole screen now, so the guide
-        // circle sits between the instruction and the floating
-        // controls, overlapping neither.
+/// Where the guide circle and the floating controls sit.
+/// The circle is as large as the display allows between
+/// the instruction and the controls, overlapping
+/// neither; the sending sphere is aligned to it, which
+/// is also where the live reader starts its search.
+enum CameraGuideLayout {
+    static func rect(in size: CGSize,
+                     safeAreaInsets: EdgeInsets) -> CGRect {
         let controlsHeight: CGFloat = 72
-        let bottom = bounds.height - safeAreaInsets.bottom - 24
-        shutterButton.frame = CGRect(
-            x: (bounds.width - controlsHeight) / 2,
-            y: bottom - controlsHeight,
-            width: controlsHeight, height: controlsHeight)
-        let side: CGFloat = 52
-        let sideY = bottom - controlsHeight + (controlsHeight - side) / 2
-        cancelButton.frame = CGRect(x: 28, y: sideY,
-                                    width: side, height: side)
-        flipButton.frame = CGRect(x: bounds.width - 28 - side, y: sideY,
-                                  width: side, height: side)
-        let topReserved = safeAreaInsets.top + 72
+        let bottom = size.height - safeAreaInsets.bottom - 24
+        let controlsTop = bottom - controlsHeight
+        let topReserved = safeAreaInsets.top + 96
         let availableHeight = max(
-            0, shutterButton.frame.minY - 24 - topReserved)
-        let diameter = min(bounds.width * 0.92, availableHeight)
+            0, controlsTop - 24 - topReserved)
+        let diameter = min(size.width * 0.92, availableHeight)
         let centerY = topReserved + availableHeight / 2
-        circle.frame = CGRect(x: (bounds.width - diameter) / 2,
-                              y: centerY - diameter / 2,
-                              width: diameter, height: diameter)
-        circle.path = UIBezierPath(ovalIn: circle.bounds).cgPath
-        label.frame = CGRect(x: 24,
-                             y: max(safeAreaInsets.top + 8,
-                                    circle.frame.minY - 68),
-                             width: bounds.width - 48, height: 60)
+        return CGRect(x: (size.width - diameter) / 2,
+                      y: centerY - diameter / 2,
+                      width: diameter, height: diameter)
+    }
+
+    static func controlFrames(
+        in size: CGSize,
+        safeAreaInsets: EdgeInsets)
+        -> (cancel: CGRect, flip: CGRect) {
+        let side: CGFloat = 52
+        let bottom = size.height - safeAreaInsets.bottom - 24
+        let y = bottom - 72 + (72 - side) / 2
+        return (
+            CGRect(x: 28, y: y, width: side, height: side),
+            CGRect(x: size.width - 28 - side, y: y,
+                   width: side, height: side))
     }
 }
 
+private struct CameraPreviewView: UIViewRepresentable {
+    let session: AVCaptureSession
+
+    func makeUIView(context: Context) -> PreviewView {
+        let view = PreviewView()
+        view.previewLayer.session = session
+        view.previewLayer.videoGravity = .resizeAspectFill
+        view.backgroundColor = .black
+        return view
+    }
+
+    func updateUIView(_ uiView: PreviewView,
+                      context: Context) {
+        uiView.previewLayer.session = session
+        uiView.previewLayer.videoGravity = .resizeAspectFill
+    }
+
+    final class PreviewView: UIView {
+        override class var layerClass: AnyClass {
+            AVCaptureVideoPreviewLayer.self
+        }
+        var previewLayer: AVCaptureVideoPreviewLayer {
+            layer as! AVCaptureVideoPreviewLayer
+        }
+    }
+}
+
+/// The capture session behind live reading. Frames are
+/// analysed on their own queue as they arrive, at most
+/// a few times a second; late frames are discarded by
+/// the output itself, so analysis never piles up.
+final class LiveCameraReader: NSObject, ObservableObject {
+    @Published private(set) var recognized = false
+    @Published private(set) var permissionDenied = false
+    @Published private(set) var unavailable = false
+
+    var onRecognized: ((UIImage) -> Void)?
+
+    let session = AVCaptureSession()
+    private let sessionQueue = DispatchQueue(
+        label: "com.poth0le.app.live-camera-session")
+    private let analysisQueue = DispatchQueue(
+        label: "com.poth0le.app.live-camera-analysis",
+        qos: .userInitiated)
+    private let ciContext = CIContext(options: nil)
+
+    private var position: AVCaptureDevice.Position = .back
+    private var configured = false
+    private var running = false
+
+    // Analysis state, touched only on analysisQueue.
+    private var viewSize = CGSize.zero
+    private var guideRect = CGRect.zero
+    private var lastAnalyzedAt = Date.distantPast
+    private var analyzedFrames = 0
+    private var accumulatedA: [Double] = []
+    private var accumulatedB: [Double] = []
+    private var accumulatedWeight = 0.0
+    private var finished = false
+
+    func setGuide(viewSize: CGSize, guideRect: CGRect) {
+        analysisQueue.async { [weak self] in
+            self?.viewSize = viewSize
+            self?.guideRect = guideRect
+        }
+    }
+
+    func start() {
+        analysisQueue.async { [weak self] in
+            self?.finished = false
+            self?.resetAccumulation()
+        }
+        switch AVCaptureDevice.authorizationStatus(
+            for: .video) {
+        case .authorized:
+            startSession()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) {
+                [weak self] granted in
+                guard let self else { return }
+                if granted {
+                    self.startSession()
+                } else {
+                    DispatchQueue.main.async {
+                        self.permissionDenied = true
+                    }
+                }
+            }
+        default:
+            permissionDenied = true
+        }
+    }
+
+    func stop() {
+        analysisQueue.async { [weak self] in
+            self?.finished = true
+        }
+        sessionQueue.async { [weak self] in
+            guard let self, self.running else { return }
+            self.session.stopRunning()
+            self.running = false
+        }
+    }
+
+    func flipCamera() {
+        sessionQueue.async { [weak self] in
+            guard let self, self.configured else { return }
+            let next: AVCaptureDevice.Position =
+                self.position == .back ? .front : .back
+            guard AVCaptureDevice.default(
+                .builtInWideAngleCamera, for: .video,
+                position: next) != nil else { return }
+            self.position = next
+            self.configureInput()
+        }
+        analysisQueue.async { [weak self] in
+            self?.resetAccumulation()
+        }
+    }
+
+    private func startSession() {
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            if !self.configured {
+                self.configured = self.configure()
+            }
+            guard self.configured else {
+                DispatchQueue.main.async {
+                    self.unavailable = true
+                }
+                return
+            }
+            if !self.running {
+                self.session.startRunning()
+                self.running = true
+            }
+        }
+    }
+
+    private func configure() -> Bool {
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        if session.canSetSessionPreset(.high) {
+            session.sessionPreset = .high
+        }
+        let output = AVCaptureVideoDataOutput()
+        output.alwaysDiscardsLateVideoFrames = true
+        output.videoSettings = [
+            kCVPixelBufferPixelFormatTypeKey as String:
+                kCVPixelFormatType_32BGRA,
+        ]
+        output.setSampleBufferDelegate(
+            self, queue: analysisQueue)
+        guard session.canAddOutput(output) else { return false }
+        session.addOutput(output)
+        return configureInput()
+    }
+
+    @discardableResult
+    private func configureInput() -> Bool {
+        let wasRunning = session.isRunning
+        if wasRunning { session.stopRunning() }
+        session.beginConfiguration()
+        for input in session.inputs {
+            session.removeInput(input)
+        }
+        guard let device = AVCaptureDevice.default(
+                .builtInWideAngleCamera, for: .video,
+                position: position),
+              let input = try? AVCaptureDeviceInput(
+                device: device),
+              session.canAddInput(input) else {
+            session.commitConfiguration()
+            if wasRunning { session.startRunning() }
+            return false
+        }
+        session.addInput(input)
+        if let connection = session.connections.first(
+            where: { $0.output is AVCaptureVideoDataOutput }) {
+            if connection.isVideoOrientationSupported {
+                connection.videoOrientation = .portrait
+            }
+            // The analysed frames show the scene as it
+            // is, never mirrored, whichever camera is in
+            // use; the preview may mirror, the code must
+            // not.
+            if connection.isVideoMirroringSupported {
+                connection.automaticallyAdjustsVideoMirroring
+                    = false
+                connection.isVideoMirrored = false
+            }
+        }
+        session.commitConfiguration()
+        if (try? device.lockForConfiguration()) != nil {
+            if device.isFocusModeSupported(
+                .continuousAutoFocus) {
+                device.focusMode = .continuousAutoFocus
+            }
+            if device.isExposureModeSupported(
+                .continuousAutoExposure) {
+                device.exposureMode = .continuousAutoExposure
+            }
+            if device.isWhiteBalanceModeSupported(
+                .continuousAutoWhiteBalance) {
+                device.whiteBalanceMode
+                    = .continuousAutoWhiteBalance
+            }
+            device.unlockForConfiguration()
+        }
+        if wasRunning { session.startRunning() }
+        return true
+    }
+
+    private func resetAccumulation() {
+        accumulatedA = []
+        accumulatedB = []
+        accumulatedWeight = 0
+        analyzedFrames = 0
+    }
+
+    /// Guide circle in image coordinates. The preview
+    /// fills the display and crops the frame, so the
+    /// guide is mapped through the same crop the person
+    /// sees.
+    private func expectedGeometry(
+        imageSize: CGSize)
+        -> (center: CGPoint, radiusFraction: CGFloat)? {
+        guard viewSize.width > 0, viewSize.height > 0,
+              guideRect.width > 0,
+              imageSize.width > 0, imageSize.height > 0
+        else { return nil }
+        let scale = max(viewSize.width / imageSize.width,
+                        viewSize.height / imageSize.height)
+        let offsetX = (viewSize.width
+                       - imageSize.width * scale) / 2
+        let offsetY = (viewSize.height
+                       - imageSize.height * scale) / 2
+        let center = CGPoint(
+            x: ((guideRect.midX - offsetX) / scale)
+                / imageSize.width,
+            y: ((guideRect.midY - offsetY) / scale)
+                / imageSize.height)
+        let radiusFraction = (guideRect.width / 2 / scale)
+            / imageSize.width
+        guard center.x > 0, center.x < 1,
+              center.y > 0, center.y < 1,
+              radiusFraction > 0.05 else { return nil }
+        return (center, radiusFraction)
+    }
+
+    private func succeed(with image: UIImage) {
+        guard !finished else { return }
+        finished = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.recognized = true
+            UINotificationFeedbackGenerator()
+                .notificationOccurred(.success)
+            self.onRecognized?(image)
+        }
+    }
+
+    private func analyze(_ image: UIImage) {
+        guard !finished,
+              let expected = expectedGeometry(
+                imageSize: image.size) else { return }
+        analyzedFrames += 1
+        if let evidence = TemporalPixelCode.decodeLiveFrame(
+            image, expectedCenter: expected.center,
+            expectedRadiusFraction: expected.radiusFraction) {
+            if evidence.code != nil {
+                succeed(with: image)
+                return
+            }
+            if evidence.score > 0.08,
+               evidence.softA.count
+                   == TemporalPixelCode.cellCount,
+               evidence.softB.count
+                   == TemporalPixelCode.cellCount {
+                // Add this frame to the ones before it,
+                // older frames fading, so a reading that
+                // no single frame quite makes can still
+                // check out exactly over several frames.
+                let decay = 0.80
+                if accumulatedA.count
+                    != TemporalPixelCode.cellCount {
+                    accumulatedA = [Double](
+                        repeating: 0,
+                        count: TemporalPixelCode.cellCount)
+                    accumulatedB = [Double](
+                        repeating: 0,
+                        count: TemporalPixelCode.cellCount)
+                    accumulatedWeight = 0
+                }
+                let weight = evidence.score * evidence.score
+                for cell in 0..<TemporalPixelCode.cellCount {
+                    accumulatedA[cell] =
+                        accumulatedA[cell] * decay
+                        + evidence.softA[cell] * weight
+                    accumulatedB[cell] =
+                        accumulatedB[cell] * decay
+                        + evidence.softB[cell] * weight
+                }
+                accumulatedWeight =
+                    accumulatedWeight * decay + weight
+                if accumulatedWeight > 0 {
+                    let combinedA = accumulatedA.map {
+                        $0 / accumulatedWeight
+                    }
+                    let combinedB = accumulatedB.map {
+                        $0 / accumulatedWeight
+                    }
+                    if TemporalPixelCode.code(
+                        fromSoftA: combinedA,
+                        softB: combinedB) != nil {
+                        succeed(with: image)
+                        return
+                    }
+                }
+            }
+        }
+        // The older blue-particle pattern, checked every
+        // few frames so the background code keeps the
+        // analysis pace.
+        if analyzedFrames % 3 == 0,
+           ParticleCode.decode(
+               image, expectedCenter: expected.center,
+               expectedRadiusFraction:
+                   expected.radiusFraction) != nil {
+            succeed(with: image)
+        }
+    }
+}
+
+extension LiveCameraReader:
+    AVCaptureVideoDataOutputSampleBufferDelegate {
+    func captureOutput(
+        _ output: AVCaptureOutput,
+        didOutput sampleBuffer: CMSampleBuffer,
+        from connection: AVCaptureConnection) {
+        // Continuous video reading, a few frames a
+        // second: often enough to feel immediate, sparse
+        // enough that analysis never falls behind.
+        let now = Date()
+        guard !finished,
+              now.timeIntervalSince(lastAnalyzedAt) >= 0.30,
+              let pixelBuffer =
+                CMSampleBufferGetImageBuffer(sampleBuffer)
+        else { return }
+        lastAnalyzedAt = now
+        let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+        guard let cgImage = ciContext.createCGImage(
+            ciImage, from: ciImage.extent) else { return }
+        analyze(UIImage(cgImage: cgImage))
+    }
+}

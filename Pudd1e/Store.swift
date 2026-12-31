@@ -56,6 +56,11 @@ final class Store: ObservableObject {
     @Published var history: [HistoryEntry] = []
     @Published var backups: [BackupInfo] = []
     @Published var profiles: [Profile] = []
+    /// The settings most recently read from the camera, a
+    /// pasted string or JSON, or Pudd1eShare. Home keeps
+    /// showing these items until another set is read, even
+    /// after the app is relaunched.
+    @Published var lastReadSettings: LastReadSettings?
     @Published var favoriteKeys: Set<String> = []
 
     private var root: [String: Any] = [:]

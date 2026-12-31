@@ -594,6 +594,10 @@ struct HomeView: View {
             }
             .disabled(store.busy)
 
+            if let read = store.lastReadSettings {
+                lastReadSection(read)
+            }
+
             Section {
                 countRow(title: L("プリセット"),
                          value: L("\(Presets.all.count)件"), tab: 1)
@@ -618,6 +622,173 @@ struct HomeView: View {
 }
 
 extension HomeView {
+    /// The items from the most recently read settings, kept
+    /// on Home until another set is read. Enabled presets
+    /// and every changed profile key are listed; a read
+    /// all-off state is shown as such instead of vanishing.
+    fileprivate func lastReadSection(
+        _ read: LastReadSettings) -> some View {
+        let enabledIDs = read.presetIDs ?? []
+        let knownPresets = Presets.all.filter {
+            enabledIDs.contains($0.id)
+        }
+        let unknownIDs = enabledIDs.filter { id in
+            !Presets.all.contains { $0.id == id }
+        }
+        let valueKeys = read.values.keys.sorted { left, right in
+            let leftName = KnownKeys.names[left] ?? left
+            let rightName = KnownKeys.names[right] ?? right
+            let order = leftName.localizedStandardCompare(rightName)
+            return order == .orderedSame ? left < right
+                                         : order == .orderedAscending
+        }
+        return Section {
+            HStack(spacing: DS.rowSpacing) {
+                RowIcon(symbol: "checkmark.circle.fill",
+                        color: .green)
+                VStack(alignment: .leading,
+                       spacing: DS.textSpacing) {
+                    Text(lastReadSummary(read))
+                        .fixedSize(horizontal: false,
+                                   vertical: true)
+                    Text(read.date.localizedFormatted(
+                        date: .abbreviated, time: .shortened))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .combine)
+            if let profileName = read.profileName {
+                SettingsValueRow(
+                    title: profileName,
+                    detail: CL("プロファイル", "Profile",
+                               "配置文件", "Perfil"),
+                    symbol: "person.crop.rectangle.stack.fill",
+                    color: .indigo,
+                    value: CL("\(read.values.count) 件",
+                              "\(read.values.count) items",
+                              "\(read.values.count) 项",
+                              "\(read.values.count) elementos"))
+            }
+            if read.presetIDs != nil && enabledIDs.isEmpty {
+                SettingsValueRow(
+                    title: L("プリセット"),
+                    symbol: "slider.horizontal.3",
+                    color: .gray,
+                    value: CL("すべてオフ", "All Off",
+                              "全部关闭", "Todo desactivado"))
+            }
+            ForEach(knownPresets) { preset in
+                SettingsValueRow(
+                    title: preset.title,
+                    detail: preset.category,
+                    symbol: preset.symbol,
+                    color: categoryColor(preset.category),
+                    value: CL("オン", "On", "开", "Activado"))
+            }
+            ForEach(unknownIDs, id: \.self) { id in
+                SettingsValueRow(
+                    title: id,
+                    detail: CL("このバージョンでは項目名を確認できません",
+                               "Item name unavailable in this version",
+                               "此版本无法确认项目名称",
+                               "Nombre no disponible en esta versión"),
+                    symbol: "questionmark.circle.fill",
+                    color: .gray,
+                    value: CL("オン", "On", "开", "Activado"))
+            }
+            ForEach(valueKeys, id: \.self) { key in
+                lastReadValueRow(key: key,
+                                 value: read.values[key])
+            }
+            if read.presetIDs == nil && read.values.isEmpty {
+                SettingsValueRow(
+                    title: CL("プロファイルの変更はありません",
+                              "No profile changes",
+                              "没有配置文件更改",
+                              "Sin cambios de perfil"),
+                    symbol: "person.crop.rectangle.stack",
+                    color: .gray,
+                    value: CL("0 件", "0 items",
+                              "0 项", "0 elementos"))
+            }
+        } header: {
+            Text(CL("読み取った設定", "Settings Read",
+                    "已读取的设置", "Ajustes leídos"))
+        } footer: {
+            Text(CL("次に設定を読み取るまで、ここに表示されます。これは読み取った内容の記録で、現在の設定とは異なる場合があります。",
+                    "Shown here until another set of settings is read. This is a record of what was read and may differ from the current settings.",
+                    "下次读取设置之前会一直显示在这里。这是已读取内容的记录，可能与当前设置不同。",
+                    "Se muestra aquí hasta que se lean otros ajustes. Es un registro de lo leído y puede diferir de los ajustes actuales."))
+        }
+    }
+
+    private func lastReadSummary(_ read: LastReadSettings) -> String {
+        var parts: [String] = []
+        if let presetIDs = read.presetIDs {
+            parts.append(CL("\(presetIDs.count) 件のプリセットがオン",
+                            "\(presetIDs.count) presets on",
+                            "\(presetIDs.count) 个预设已开启",
+                            "\(presetIDs.count) preajustes activados"))
+        }
+        if !read.values.isEmpty || read.profileName != nil {
+            parts.append(CL("\(read.values.count) 件のキー",
+                            "\(read.values.count) keys",
+                            "\(read.values.count) 个键",
+                            "\(read.values.count) claves"))
+        }
+        if parts.isEmpty {
+            return CL("変更項目はありません", "No changed items",
+                      "没有更改项目", "Sin elementos cambiados")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func lastReadValueRow(
+        key: String, value: ProfileValue?) -> some View {
+        let description: String
+        switch value {
+        case .remove:
+            description = CL("削除", "Remove",
+                             "删除", "Eliminar")
+        case .some(let value):
+            if let any = value.anyValue {
+                description = Store.describeWithKind(any)
+            } else {
+                description = CL("読み取れない値",
+                                 "Unreadable value",
+                                 "无法读取的值",
+                                 "Valor ilegible")
+            }
+        case nil:
+            description = CL("読み取れない値",
+                             "Unreadable value",
+                             "无法读取的值",
+                             "Valor ilegible")
+        }
+        return HStack(spacing: DS.rowSpacing) {
+            RowIcon(symbol: "key.fill", color: .yellow)
+            VStack(alignment: .leading, spacing: DS.textSpacing) {
+                Text(KnownKeys.names[key] ?? key)
+                    .fixedSize(horizontal: false, vertical: true)
+                if KnownKeys.names[key] != nil {
+                    Text(key)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Text(description)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     /// A count row that jumps to the tab it counts.
     fileprivate func countRow(title: String, value: String, tab: Int) -> some View {
         Button { router.openTab(tab) } label: {

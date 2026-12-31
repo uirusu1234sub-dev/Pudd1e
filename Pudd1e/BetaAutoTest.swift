@@ -569,22 +569,25 @@ enum BetaAutoTestCatalogue {
     }
 
     private static func cameraLayoutOK() -> Bool {
-        let overlay = CameraOverlayView(
-            frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        let frames = overlay.layoutFrames
-        let bounds = overlay.bounds
-        let controls = [frames.cancel, frames.shutter,
-                        frames.flip]
-        guard controls.allSatisfy({
+        // Live reading has no shutter: only cancel and
+        // camera switching float over the preview, and
+        // the guide circle overlaps neither.
+        let size = CGSize(width: 390, height: 844)
+        let insets = EdgeInsets(
+            top: 47, leading: 0, bottom: 34, trailing: 0)
+        let circle = CameraGuideLayout.rect(
+            in: size, safeAreaInsets: insets)
+        let controls = CameraGuideLayout.controlFrames(
+            in: size, safeAreaInsets: insets)
+        let bounds = CGRect(origin: .zero, size: size)
+        guard [controls.cancel, controls.flip].allSatisfy({
                   bounds.contains($0) && $0.width >= 44
                       && $0.height >= 44
               }),
-              !frames.circle.intersects(frames.shutter),
-              !frames.circle.intersects(frames.cancel),
-              !frames.circle.intersects(frames.flip),
-              frames.label.maxY <= frames.circle.minY + 68,
-              frames.circle.width > 200,
-              bounds.contains(frames.circle)
+              !circle.intersects(controls.cancel),
+              !circle.intersects(controls.flip),
+              circle.width > 200,
+              bounds.contains(circle)
         else { return false }
         return true
     }
@@ -1298,10 +1301,31 @@ enum BetaAutoTestCatalogue {
             let decoded = encoded.flatMap {
                 try? JSONDecoder().decode(Profile.self, from: $0)
             }
+            // Home keeps the read items: recording must keep
+            // the enabled presets and changed keys, drop the
+            // device-identity preset and key, and survive a
+            // save/load round trip. Persistence stays off so
+            // the test never replaces the device's display.
+            store.recordLastReadSettings(
+                presetIDs: ["homeBar2436", "spoofDuo",
+                            "homeBar2436"],
+                profile: profile,
+                persist: false)
+            let readEncoded = store.lastReadSettings.flatMap {
+                try? JSONEncoder().encode($0)
+            }
+            let readDecoded = readEncoded.flatMap {
+                try? JSONDecoder().decode(
+                    LastReadSettings.self, from: $0)
+            }
             return verdict(
                 shared.values[identity] == nil
-                    && decoded?.values["changed"] != nil,
-                "profile JSON: changed values only")
+                    && decoded?.values["changed"] != nil
+                    && readDecoded?.presetIDs == ["homeBar2436"]
+                    && readDecoded?.profileName == "P"
+                    && readDecoded?.values[identity] == nil
+                    && readDecoded?.values["changed"] != nil,
+                "profile JSON and Home items: changed values only")
         },
         "code-import-detect": { context in
             let oldPattern = await photoRoundTrip(context)
@@ -2156,6 +2180,26 @@ enum BetaAutoTestCatalogue {
                     + "bundled: \(soundsBundled), "
                     + "easing: \(easingIsEaseInOut), "
                     + "seamless: \(warpJoinsSeamlessly)")
+        },
+        definition(
+            "auto-beta-photo-read-test",
+            "ベータ版だけの読み取りテスト",
+            "Beta-only reading test",
+            "仅限测试版的读取测试",
+            "Prueba de lectura solo en beta",
+            "ベータ版ではツール ＞ その他に読み取りテストがあり、写真から背景の画素や青い粒子の模様を読み取って結果だけを示し、正式版のバージョン名では出ないことを確認します。自動テストでは写真を選びません。",
+            "Confirm beta builds show the reading test in Tools > Other, reading the background pixels or blue-particle pattern from a photo and showing only the result, and that release version names do not show it. Automatic tests do not choose a photo.",
+            "确认测试版在“工具 > 其他”中显示读取测试，可从照片读取背景像素或蓝色粒子图案并只显示结果，且正式版版本号不显示。自动测试不会选择照片。",
+            "Confirma que las betas muestran la prueba de lectura en Herramientas > Otros, leyendo los píxeles de fondo o el patrón de partículas azules desde una foto y mostrando solo el resultado, y que las versiones finales no la muestran. Las pruebas automáticas no eligen una foto."
+        ) { _ in
+            verdict(
+                BetaBuild.isBeta
+                    && !BetaBuild.isBeta(version: "27")
+                    && catalogueText.contains(
+                        BetaPhotoReadTestView.title)
+                    && ToolRoute.allCases.contains(
+                        .betaPhotoReadTest),
+                "photo-read-test: beta only")
         },
         definition(
             "auto-photo-permission",
