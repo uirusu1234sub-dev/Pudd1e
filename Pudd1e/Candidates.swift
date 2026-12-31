@@ -1166,7 +1166,7 @@ struct CandidatesView: View {
             uniqueKeysWithValues: sections.map { ($0, shown($0)) })
         List {
             if shownBySection.values.allSatisfy({ $0.isEmpty }) {
-                ContentUnavailableView.search(text: query)
+                SearchUnavailableView(query: query)
                     .listRowBackground(Color.clear)
             }
             ForEach(sections, id: \.self) { section in

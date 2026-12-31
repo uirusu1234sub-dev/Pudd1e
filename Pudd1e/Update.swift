@@ -409,7 +409,7 @@ struct SoftwareUpdateView: View {
                 LabeledContent(L("対応"), value: L("iOS 26以降"))
                 if let last = checker.lastChecked {
                     LabeledContent(L("最後の確認"),
-                                   value: last.formatted(date: .abbreviated, time: .shortened))
+                                   value: last.localizedFormatted(date: .abbreviated, time: .shortened))
                 }
             }
 

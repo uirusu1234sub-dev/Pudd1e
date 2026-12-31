@@ -123,9 +123,11 @@ struct ToolsView: View {
         ]
         // Beta builds only: the automatic tests, which
         // judge every reported problem and standing
-        // instruction in the app itself. A release version
-        // name has no "Beta", so this item never appears
-        // there.
+        // instruction in the app itself, and effect
+        // playback, which plays every Pudd1eShare and
+        // camera effect with sound on one iPhone. A release
+        // version name has no "Beta", so these items never
+        // appear there.
         if BetaBuild.isBeta {
             let autoItem = Item(
                 route: .betaAutoTest, section: L("その他"),
@@ -140,11 +142,22 @@ struct ToolsView: View {
                              "automatic tests beta reported problems check",
                              "自动 测试 测试版 全项目 确认 问题",
                              "pruebas automáticas beta problemas informados comprobación"))
+            let effectItem = Item(
+                route: .betaEffectPlayback, section: L("その他"),
+                title: BetaEffectPlaybackView.title,
+                symbol: "sparkles", color: .blue,
+                detail: BetaEffectPlaybackView.detail,
+                keywords: CL("エフェクト 再生 音 Pudd1eShare カメラ ベータ 吸い込まれる 入ってくる",
+                             "effect playback sound Pudd1eShare camera beta sucked in streaming in",
+                             "效果 播放 声音 Pudd1eShare 相机 测试版 吸入 流入",
+                             "efecto reproducción sonido Pudd1eShare cámara beta absorción entrada"))
             if let position = list.firstIndex(
                 where: { $0.route == .languageFeedback }) {
                 list.insert(autoItem, at: position + 1)
+                list.insert(effectItem, at: position + 2)
             } else {
                 list.append(autoItem)
+                list.append(effectItem)
             }
         }
         return list
@@ -196,7 +209,7 @@ struct ToolsView: View {
                     }
                 }
                 if shownBySection.values.allSatisfy({ $0.isEmpty }) {
-                    ContentUnavailableView.search(text: query)
+                    SearchUnavailableView(query: query)
                         .listRowBackground(Color.clear)
                 }
                 ForEach(sections, id: \.self) { section in
@@ -236,6 +249,7 @@ struct ToolsView: View {
                 case .feedback: FeedbackView()
                 case .languageFeedback: LanguageFeedbackView()
                 case .betaAutoTest: BetaAutoTestView()
+                case .betaEffectPlayback: BetaEffectPlaybackView()
                 case .individualSettings: IndividualSettingsView()
                 case .files: FileBrowserView()
                 case .apps: AppsView()
@@ -281,6 +295,11 @@ struct ProfilesAndCodeView: View {
     @State private var saveResultText = ""
     @State private var showingCamera = false
     @State private var showingPudd1eShare = false
+    @State private var showingCameraEffect = false
+    @State private var cameraEffectPhase: ParticleTransferPhase = .idle
+    @State private var cameraEffectParticles:
+        [ParticleCode.DisplayParticle] = []
+    @State private var cameraEffectTask: Task<Void, Never>?
     @State private var nearbySendCode = ""
     @ObservedObject private var shareReceiver =
         Pudd1eShareReceiver.shared
@@ -573,7 +592,10 @@ struct ProfilesAndCodeView: View {
                 ForEach(store.profiles) { profile in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(profile.name)
-                        Text(L("\(profile.values.count) 件のキー · \(profile.date.formatted(date: .abbreviated, time: .shortened))"))
+                        Text(CL("\(profile.values.count) 件のキー · \(profile.date.localizedFormatted(date: .abbreviated, time: .shortened))",
+                                "\(profile.values.count) keys · \(profile.date.localizedFormatted(date: .abbreviated, time: .shortened))",
+                                "\(profile.values.count) 个键 · \(profile.date.localizedFormatted(date: .abbreviated, time: .shortened))",
+                                "\(profile.values.count) claves · \(profile.date.localizedFormatted(date: .abbreviated, time: .shortened))"))
                             .font(.footnote).foregroundStyle(.secondary)
                         // Same one-line capsule rule as the
                         // backup rows: narrow rows move whole
@@ -636,6 +658,20 @@ struct ProfilesAndCodeView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("プロファイルと設定コード"))
         .navigationBarTitleDisplayMode(.inline)
+        .overlay {
+            if showingCameraEffect {
+                CameraReadEffectView(
+                    particles: cameraEffectParticles,
+                    phase: cameraEffectPhase,
+                    message: resultText) {
+                    finishCameraEffect()
+                }
+                .transition(.opacity.combined(
+                    with: .scale(scale: 0.96)))
+            }
+        }
+        .animation(.spring(response: 0.45, dampingFraction: 0.86),
+                   value: showingCameraEffect)
         .onAppear {
             refreshExports()
             // Opening this screen enables Pudd1eShare
@@ -872,8 +908,148 @@ struct ProfilesAndCodeView: View {
         let stagedCount = restore(ids: Set(ids))
         resultText = L("青い配置を読み取りました。") + " "
             + L("\(stagedCount)件のプリセット変更を予約しました。")
+        // The pattern the camera just read streams back in
+        // as the blue sphere, with sound, before settling
+        // into the staged result underneath.
+        let onIndices = Set(ids.compactMap { id in
+            Presets.all.firstIndex { $0.id == id }
+        })
+        startCameraEffect(particles:
+            ParticleCode.displayParticles(
+                onIndices: onIndices,
+                count: Presets.all.count,
+                listHash: ParticleCode.listHash(
+                    Presets.all.map(\.id))))
     }
 
+    /// Camera-read celebration: the grains gather, stream
+    /// in from the centre and settle into the sphere around
+    /// the checkmark, reusing the Pudd1eShare receiving
+    /// effect and its synthesized sounds. It closes by
+    /// itself, and can also be closed at any time.
+    private func startCameraEffect(
+        particles: [ParticleCode.DisplayParticle]) {
+        cameraEffectTask?.cancel()
+        cameraEffectParticles = particles
+        cameraEffectPhase = .gathering(0.85)
+        showingCameraEffect = true
+        let sound = Pudd1eShareSoundPlayer.shared
+        sound.playConnect()
+        cameraEffectTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            cameraEffectPhase = .transferring(0)
+            sound.startTransfer(direction: .outward)
+            for step in 1...16 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled else { return }
+                cameraEffectPhase =
+                    .transferring(Double(step) / 16)
+            }
+            cameraEffectPhase = .complete
+            sound.playSuccess()
+            UINotificationFeedbackGenerator()
+                .notificationOccurred(.success)
+            try? await Task.sleep(for: .milliseconds(1700))
+            guard !Task.isCancelled else { return }
+            finishCameraEffect()
+        }
+    }
+
+    private func finishCameraEffect() {
+        cameraEffectTask?.cancel()
+        cameraEffectTask = nil
+        Pudd1eShareSoundPlayer.shared.stopTransfer()
+        showingCameraEffect = false
+    }
+
+}
+
+/// Full-screen celebration shown after the camera reads a
+/// blue-particle pattern: the same large frame, inward-
+/// streaming grains, spirals, shockwaves and Liquid Glass
+/// checkmark as the receiving side of Pudd1eShare, with
+/// the staged result underneath. Grains keep the one
+/// uniform diameter; Reduce Motion stills the cloud.
+struct CameraReadEffectView: View {
+    let particles: [ParticleCode.DisplayParticle]
+    let phase: ParticleTransferPhase
+    let message: String
+    let onClose: () -> Void
+
+    private var titleText: String {
+        if phase == .complete {
+            return CL("読み取りました。", "Pattern read.",
+                      "已读取图案。", "Patrón leído.")
+        }
+        return CL("読み取っています…", "Reading the pattern…",
+                  "正在读取图案…", "Leyendo el patrón…")
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45)
+                .ignoresSafeArea()
+                .onTapGesture { onClose() }
+            VStack(spacing: 20) {
+                Pudd1eShareFrame(isActive: true) {
+                    ParticleSphereView(
+                        particles: particles, code: "",
+                        transferPhase: phase,
+                        transferDirection: .outward)
+                        .accessibilityLabel(CL(
+                            "青い粒子の球",
+                            "Sphere of blue particles",
+                            "蓝色粒子球",
+                            "Esfera de partículas azules"))
+                }
+                .frame(maxWidth: 340)
+                Text(titleText)
+                    .font(.title3.bold())
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !message.isEmpty {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button {
+                    onClose()
+                } label: {
+                    Label(CL("閉じる", "Close", "关闭", "Cerrar"),
+                          systemImage: "xmark.circle.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .primaryAction()
+                .controlSize(.large)
+            }
+            .padding(22)
+            .frame(maxWidth: 420)
+            .background(.regularMaterial,
+                        in: RoundedRectangle(
+                            cornerRadius: 32, style: .continuous))
+            .overlay {
+                RoundedRectangle(
+                    cornerRadius: 32, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.blue.opacity(0.85),
+                                Color.cyan.opacity(0.55),
+                                Color.blue.opacity(0.35),
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing),
+                        lineWidth: 2.5)
+            }
+            .shadow(color: Color.blue.opacity(0.28),
+                    radius: 24, y: 8)
+            .padding(.horizontal, 20)
+        }
+        .accessibilityElement(children: .contain)
+    }
 }
 
 // MARK: - Backups / History
@@ -912,7 +1088,7 @@ struct BackupsView: View {
                 }
                 ForEach(store.backups) { backup in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(backup.date.formatted(date: .abbreviated, time: .shortened))
+                        Text(backup.date.localizedFormatted(date: .abbreviated, time: .shortened))
                         Text(backup.kind.label)
                             .font(.footnote).foregroundStyle(.secondary)
                         Text(ByteCountFormatter.string(fromByteCount: backup.size, countStyle: .file))
@@ -1027,7 +1203,7 @@ struct HistoryView: View {
                     HStack {
                         Text(entry.title)
                         Spacer()
-                        Text(entry.date.formatted(date: .abbreviated, time: .shortened))
+                        Text(entry.date.localizedFormatted(date: .abbreviated, time: .shortened))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Text(entry.detail).font(.footnote).foregroundStyle(.secondary)
@@ -1391,7 +1567,7 @@ enum FeedbackDiagnostics {
             lines.append(L("履歴はありません"))
         } else {
             for entry in store.history.prefix(maxHistoryEntries) {
-                let date = entry.date.formatted(date: .abbreviated,
+                let date = entry.date.localizedFormatted(date: .abbreviated,
                                                 time: .shortened)
                 let title = clipped(sanitized(entry.title, hiding: hidden),
                                     limit: 80)

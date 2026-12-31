@@ -435,7 +435,7 @@ struct FeatureTestsView: View {
                         "Abre un elemento para ir a esa función y anotar el resultado y una nota. Los resultados se guardan en esta app y se envían al tocar Enviar resultados, y también automáticamente junto con cualquier comentario que envíes. Los registros y el análisis (incluido el diagnóstico de conexión) se adjuntan tras ocultar identificadores del dispositivo, rutas, nombres de perfiles y similares. No se envía el contenido de MobileGestalt."))
             }
             if shownBySection.values.allSatisfy({ $0.isEmpty }) {
-                ContentUnavailableView.search(text: query)
+                SearchUnavailableView(query: query)
                     .listRowBackground(Color.clear)
             }
             ForEach(sectionsNow, id: \.self) { section in

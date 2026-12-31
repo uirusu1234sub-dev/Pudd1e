@@ -74,6 +74,25 @@ enum L10n {
         return value
     }
 
+    /// Locale matching the language chosen in the app, for
+    /// system formatters. `Date.formatted(...)` and the
+    /// system search empty view follow the bundle's
+    /// localization instead, which stayed English, so dates
+    /// read "Dec 31, 2026 at 15:25" and search read
+    /// "No Results for ..." in a Japanese UI. Every
+    /// user-visible date goes through
+    /// `Date.localizedFormatted` and every search empty
+    /// state through `SearchUnavailableView`, both driven
+    /// by this locale / the resolved language.
+    static var locale: Locale {
+        switch resolved {
+        case "en": return Locale(identifier: "en_US")
+        case "zh": return Locale(identifier: "zh_Hans")
+        case "es": return Locale(identifier: "es_ES")
+        default: return Locale(identifier: "ja_JP")
+        }
+    }
+
     private static var cachedLanguage = ""
     private static var cachedPairs: [(String, String)] = []
     /// Translated results, kept per language. Without this every
@@ -123,6 +142,48 @@ enum L10n {
 
 /// Localizes a Japanese UI string to the selected language.
 func L(_ text: String) -> String { L10n.translate(text) }
+
+extension Date {
+    /// Date/time in the language chosen in the app, not the
+    /// bundle localization (which the system formatters use
+    /// and which does not follow the in-app language).
+    func localizedFormatted(date: Date.FormatStyle.DateStyle,
+                            time: Date.FormatStyle.TimeStyle) -> String {
+        formatted(Date.FormatStyle(date: date, time: time,
+                                   locale: L10n.locale))
+    }
+}
+
+/// Search empty state in the language chosen in the app.
+/// `ContentUnavailableView.search(text:)` is localized by
+/// the system from the bundle localization and does not
+/// follow the in-app language, so it stayed English
+/// ("No Results for ...") in a Japanese UI. Same stock
+/// ContentUnavailableView, magnifying-glass symbol and
+/// wording shape, with the text in all four languages.
+struct SearchUnavailableView: View {
+    let query: String
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "magnifyingglass")
+        } description: {
+            Text(CL("スペルを確認するか、新しい検索を試してください。",
+                    "Check the spelling or try a new search.",
+                    "请检查拼写或尝试新的搜索。",
+                    "Comprueba la ortografía o prueba una búsqueda nueva."))
+        }
+    }
+    private var title: String {
+        if query.isEmpty {
+            return CL("結果はありません", "No Results",
+                      "没有结果", "Sin resultados")
+        }
+        return CL("\u{201c}\(query)\u{201d}の検索結果はありません",
+                  "No Results for \u{201c}\(query)\u{201d}",
+                  "没有\u{201c}\(query)\u{201d}的搜索结果",
+                  "Sin resultados para \u{201c}\(query)\u{201d}")
+    }
+}
 
 /// User-facing text for an error. Pudd1e's own errors already carry
 /// a sentence in the selected language. System errors arrive in

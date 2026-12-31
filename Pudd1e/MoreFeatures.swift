@@ -761,7 +761,7 @@ struct MoreFeaturesView: View {
             uniqueKeysWithValues: sections.map { ($0, shown($0)) })
         List {
             if shownBySection.values.allSatisfy({ $0.isEmpty }) {
-                ContentUnavailableView.search(text: query)
+                SearchUnavailableView(query: query)
                     .listRowBackground(Color.clear)
             }
             ForEach(sections, id: \.self) { section in
@@ -3107,7 +3107,7 @@ struct MoreWiFiShareView: View {
                         LabeledContent(
                             CL("自動で停止する時刻", "Stops Automatically At",
                                "自动停止时间", "Se detiene automáticamente a las"),
-                            value: endsAt.formatted(
+                            value: endsAt.localizedFormatted(
                                 date: .omitted, time: .shortened))
                     }
                 } else {

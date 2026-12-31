@@ -928,6 +928,14 @@ final class Pudd1eShareSoundPlayer {
         player.stop()
     }
 
+    /// Stops whatever is playing, including a one-shot
+    /// connection, completion or failure sound. The beta
+    /// effect playback mode uses this for its stop button.
+    func stop() {
+        transferDirection = nil
+        player.stop()
+    }
+
     func playSuccess() {
         stopTransfer()
         play(toneBuffer(notes: [

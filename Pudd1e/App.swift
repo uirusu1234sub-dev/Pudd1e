@@ -245,6 +245,9 @@ struct ContentView: View {
 
     var body: some View {
         Group { contentWithApplyBar }
+        // System components (pickers, search field, sheets)
+        // follow the language chosen in the app.
+        .environment(\.locale, L10n.locale)
         .keyboardDismissBar()
         .id(languageRaw) // rebuild the UI when the language changes
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
@@ -713,7 +716,7 @@ struct PresetsView: View {
             || islandShown
         List {
             if !anyShownNow {
-                ContentUnavailableView.search(text: query)
+                SearchUnavailableView(query: query)
                     .listRowBackground(Color.clear)
             }
             // Packs live one level down: the first screen only
@@ -799,7 +802,7 @@ struct PackPresetsView: View {
     var body: some View {
         List {
             if packs.isEmpty {
-                ContentUnavailableView.search(text: router.presetQuery)
+                SearchUnavailableView(query: router.presetQuery)
                     .listRowBackground(Color.clear)
             }
             Section {
@@ -923,7 +926,7 @@ struct IndividualSettingsView: View {
             }
             if categoryList.allSatisfy({ (grouped[$0] ?? []).isEmpty })
                 && root.isEmpty {
-                ContentUnavailableView.search(text: query)
+                SearchUnavailableView(query: query)
                     .listRowBackground(Color.clear)
             }
             ForEach(categoryList, id: \.self) { category in

@@ -1075,8 +1075,36 @@ enum BetaAutoTestCatalogue {
                     && (parsed?["a"] as? NSNumber)?.intValue == 1)
         },
         "localization-no-mixing": { _ in
-            verdict(localizationTablesAreClean(),
-                    "languages: ja/en/zh/es")
+            // Dates and the search empty state must follow
+            // the in-app language, not stay English: the
+            // locale matches the resolved language, a fixed
+            // date renders in that language, and the bundle
+            // declares all four localizations for
+            // system-provided text.
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+            let fixed = calendar.date(from: DateComponents(
+                year: 2026, month: 12, day: 31,
+                hour: 15, minute: 25)) ?? Date()
+            let rendered = fixed.localizedFormatted(
+                date: .abbreviated, time: .shortened)
+            let marker: String
+            switch L10n.resolved {
+            case "en": marker = "dec"
+            case "es": marker = "dic"
+            default: marker = "\u{5e74}"
+            }
+            let declared = Bundle.main.localizations
+            let declaresAll = ["ja", "en", "es"].allSatisfy {
+                    declared.contains($0)
+                } && declared.contains { $0.hasPrefix("zh") }
+            return verdict(
+                localizationTablesAreClean()
+                    && L10n.locale.language.languageCode?.identifier
+                        == L10n.resolved
+                    && rendered.lowercased().contains(marker)
+                    && declaresAll,
+                "languages: ja/en/zh/es, date: \(rendered)")
         },
         "formal-names-cautions": { _ in
             let text = catalogueText
@@ -1953,6 +1981,30 @@ enum BetaAutoTestCatalogue {
                     && backgroundModes.contains(
                         "bluetooth-central"),
                 "Pudd1eShare: \(backgroundModes)")
+        },
+        definition(
+            "auto-beta-effect-playback",
+            "ベータ版だけのエフェクト再生",
+            "Beta-only effect playback",
+            "仅限测试版的效果播放",
+            "Reproducción de efectos solo en beta",
+            "Pudd1eShareのする側とされる側、カメラで読み込んだ後の3つのエフェクトと、接続・吸い込み・流入・完了・失敗の5つの音を意図して再生でき、正式版では出ないことを確認します。自動テストでは音を鳴らしません。",
+            "Confirm the three effects — Pudd1eShare sending, Pudd1eShare receiving and after reading with the camera — and the five sounds — connection, sucked-in, streaming-in, completion and failure — can be played on purpose, and that the mode does not appear in release versions. Automatic tests do not play sound.",
+            "确认可以主动播放 Pudd1eShare 发送方、接收方和相机读取后的 3 种效果，以及连接、吸入、流入、完成、失败 5 种声音，且正式版不显示此模式。自动测试不会播放声音。",
+            "Confirma que los tres efectos —envío de Pudd1eShare, recepción de Pudd1eShare y después de leer con la cámara— y los cinco sonidos —conexión, absorción, entrada, finalización y fallo— se pueden reproducir a propósito, y que el modo no aparece en versiones finales. Las pruebas automáticas no reproducen sonido."
+        ) { _ in
+            verdict(
+                BetaBuild.isBeta
+                    && BetaBuild.isBeta(version: "27 Beta 17")
+                    && !BetaBuild.isBeta(version: "27")
+                    && BetaEffectKind.allCases.count == 3
+                    && BetaEffectKind.allCases.map(\.direction)
+                        == [.inward, .outward, .outward]
+                    && BetaEffectSoundKind.allCases.count == 5
+                    && catalogueText.contains(
+                        BetaEffectPlaybackView.title),
+                "effects: \(BetaEffectKind.allCases.count), "
+                    + "sounds: \(BetaEffectSoundKind.allCases.count)")
         },
         definition(
             "auto-photo-permission",

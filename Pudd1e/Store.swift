@@ -780,7 +780,7 @@ final class Store: ObservableObject {
             return n.stringValue
         }
         if let s = value as? String { return s }
-        if let d = value as? Date { return d.formatted(date: .abbreviated, time: .standard) }
+        if let d = value as? Date { return d.localizedFormatted(date: .abbreviated, time: .standard) }
         if let d = value as? Data { return L("データ \(d.count) バイト") }
         if let a = value as? [Any] { return L("配列 \(a.count) 件") }
         if let d = value as? [String: Any] { return L("辞書 \(d.count) 件") }
