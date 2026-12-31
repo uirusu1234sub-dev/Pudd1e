@@ -2319,10 +2319,12 @@ struct FeedbackReviewSheet: View {
 /// The sign of each axis is steady, with only a gentle
 /// frame-to-frame breathing of its strength, so a camera
 /// still recovers the chunk however its exposure falls
-/// across frames. Every bit is repeated three times in
-/// places spread over the background, clearest where the
-/// sphere and panels do not cover it, so the grains
-/// turning in front cannot take the code with them.
+/// across frames. Every bit is repeated as many times
+/// as the code leaves room for, with parity bytes for
+/// error correction, in places spread over the
+/// background, clearest where the sphere and panels
+/// do not cover it, so the grains turning in front
+/// cannot take the code with them.
 ///
 /// Pudd1eShare drives the same cloud through a transfer
 /// effect. While the sending screen waits, the sphere
@@ -4803,24 +4805,42 @@ enum ParticleCode {
 /// A camera reader finds the sphere, maps the rectangle
 /// from it, aligns itself on the pilots, and calibrates
 /// each axis against them, so exposure and white balance
-/// cancel. The header is repeated seven times and every
-/// data bit three times, in places ordered from the
+/// cancel. The alignment peak is only about one fine
+/// pixel wide, so the reader searches centre, size and
+/// tilt on a fine grid around each starting geometry
+/// instead of trusting a coarse estimate: a starting
+/// radius a few percent off otherwise scores the same
+/// as noise and no hill climb finds the peak. That is
+/// what made even a screenshot of the whole sending
+/// screen unreadable. Measurements whose colour is far
+/// more saturated than the faint tint — a blue grain
+/// turning in front — are treated as covered and left
+/// out, instead of voting with a strong wrong sign.
+///
+/// The header is repeated seven times. A data bit is
+/// repeated as many times as the chunk leaves room
+/// for, from three for the longest chunk to nine for a
+/// typical settings code, in places ordered from the
 /// clearest background — outside the sphere and the
 /// panels — to the most covered, and spread out within
-/// each band. The grains turning in front can therefore
-/// cover any one copy without taking the code: the other
-/// copies outvote it, soft evidence is clipped so one
-/// covered pixel cannot shout, and a CRC must match
-/// before anything is restored. One chunk holds 2,171
-/// bytes of the code, against 1,789 in the earlier
-/// 120 by 120 single-axis layer. Longer codes cycle
-/// through chunks for a reader that collects frames; one
-/// camera still carries one whole chunk.
+/// each band. Forty-eight parity bytes ride with the
+/// data: the least reliable bytes are treated as
+/// erasures and solved back from the parity, so a
+/// handful of covered or compressed bytes cannot take
+/// the code. A CRC must still match before anything
+/// is restored. One chunk holds 2,123 bytes of the
+/// code. Longer codes cycle through chunks for a
+/// reader that collects frames; one camera still
+/// carries one whole chunk. Captures of the earlier
+/// three-repetition form are still read.
 enum TemporalPixelCode {
     static let columns = 128
     static let rows = 214
     static let repetitions = 3
     static let headerRepetitions = 7
+    /// Parity bytes after the data in each chunk, used
+    /// to solve back the least reliable bytes.
+    static let parityByteCount = 48
     /// The background rectangle in sphere radii, shared by
     /// the drawing and the camera reader.
     static let codeWidthInRadii = 2.15
@@ -4850,6 +4870,20 @@ enum TemporalPixelCode {
     }
     static var dataCapacity: Int {
         dataSlots.count / repetitions / 8 - 2
+            - parityByteCount
+    }
+
+    /// How many times each data bit is repeated for a
+    /// chunk whose data, parity and CRC take this many
+    /// bits. Short chunks use the room they leave for
+    /// more copies instead of balanced filler, which is
+    /// what makes a typical settings code survive
+    /// grains, panels and camera compression.
+    static func dataRepetitions(
+        forDataBitCount bitCount: Int) -> Int {
+        guard bitCount > 0 else { return repetitions }
+        return min(9, max(repetitions,
+                          dataSlots.count / bitCount))
     }
 
     private static func hash64(_ value: UInt64) -> UInt64 {
@@ -4948,16 +4982,164 @@ enum TemporalPixelCode {
             let end = min(payload.count, start + dataCapacity)
             let data = Array(payload[start..<end])
             var chunk: [UInt8] = [
-                0x50, 0x57, 3,
+                0x50, 0x57, 4,
                 UInt8(index >> 8), UInt8(index & 0xFF),
                 UInt8(count >> 8), UInt8(count & 0xFF),
                 UInt8(data.count >> 8), UInt8(data.count & 0xFF),
             ]
             chunk += data
+            chunk += parityBytes(for: data)
             let crc = ParticleCode.crc16(chunk)
             chunk += [UInt8(crc >> 8), UInt8(crc & 0xFF)]
             return chunk
         }
+    }
+
+    // MARK: Parity
+
+    /// GF(256) tables for the parity bytes. Each parity
+    /// byte is a fixed pseudo-random combination of all
+    /// the data bytes, so any set of erased data bytes
+    /// up to the number of surviving parity equations
+    /// can be solved back by Gaussian elimination,
+    /// whatever the chunk length.
+    private static let gfExp: [UInt8] = {
+        var table = [UInt8](repeating: 0, count: 512)
+        var value = 1
+        for index in 0..<255 {
+            table[index] = UInt8(value)
+            value <<= 1
+            if value & 0x100 != 0 { value ^= 0x11D }
+        }
+        for index in 255..<512 {
+            table[index] = table[index - 255]
+        }
+        return table
+    }()
+    private static let gfLog: [Int] = {
+        var table = [Int](repeating: 0, count: 256)
+        var value = 1
+        for index in 0..<255 {
+            table[value] = index
+            value <<= 1
+            if value & 0x100 != 0 { value ^= 0x11D }
+        }
+        return table
+    }()
+
+    private static func gfMultiply(
+        _ a: UInt8, _ b: UInt8) -> UInt8 {
+        if a == 0 || b == 0 { return 0 }
+        return gfExp[gfLog[Int(a)] + gfLog[Int(b)]]
+    }
+
+    private static func gfDivide(
+        _ a: UInt8, _ b: UInt8) -> UInt8 {
+        if a == 0 { return 0 }
+        return gfExp[(gfLog[Int(a)] - gfLog[Int(b)] + 255) % 255]
+    }
+
+    private static func parityCoefficient(
+        row: Int, column: Int) -> UInt8 {
+        let value = UInt8(truncatingIfNeeded: hash64(
+            0xA076_1D64_78BD_642F
+                ^ (UInt64(row) << 32) ^ UInt64(column)))
+        return value == 0 ? 1 : value
+    }
+
+    private static func parityBytes(
+        for data: [UInt8]) -> [UInt8] {
+        (0..<parityByteCount).map { row in
+            var result: UInt8 = 0
+            for (column, byte) in data.enumerated() {
+                result ^= gfMultiply(
+                    parityCoefficient(row: row, column: column),
+                    byte)
+            }
+            return result
+        }
+    }
+
+    /// Solves erased data bytes back from the parity.
+    /// `body` is data followed by parity, as read;
+    /// `erased` holds data indices treated as unknown
+    /// and `unusableRows` parity rows whose own byte
+    /// was among the least reliable, so their equation
+    /// cannot be trusted. Returns the repaired data,
+    /// or nil when the surviving equations do not
+    /// determine it; the caller still checks the CRC.
+    private static func repairingErasures(
+        body: [UInt8], length: Int,
+        erased: [Int], unusableRows: Set<Int>) -> [UInt8]? {
+        guard body.count >= length + parityByteCount
+        else { return nil }
+        var data = Array(body[0..<length])
+        let unknownCount = erased.count
+        if unknownCount == 0 { return data }
+        let usableRows = (0..<parityByteCount)
+            .filter { !unusableRows.contains($0) }
+        guard usableRows.count >= unknownCount else {
+            return nil
+        }
+        let erasedSet = Set(erased)
+        // A random combination matrix is invertible with
+        // overwhelming probability; if one choice of
+        // rows is not, the next choice is tried.
+        for rowStart in 0...(usableRows.count - unknownCount) {
+            var matrix: [[UInt8]] = []
+            var rhs: [UInt8] = []
+            for row in usableRows[
+                rowStart..<(rowStart + unknownCount)] {
+                matrix.append(erased.map {
+                    parityCoefficient(row: row, column: $0)
+                })
+                var known: UInt8 = 0
+                for column in 0..<length
+                where !erasedSet.contains(column) {
+                    known ^= gfMultiply(
+                        parityCoefficient(
+                            row: row, column: column),
+                        data[column])
+                }
+                rhs.append(body[length + row] ^ known)
+            }
+            var solved = true
+            for column in 0..<unknownCount {
+                guard let pivot = (column..<unknownCount)
+                    .first(where: { matrix[$0][column] != 0 })
+                else {
+                    solved = false
+                    break
+                }
+                if pivot != column {
+                    matrix.swapAt(pivot, column)
+                    rhs.swapAt(pivot, column)
+                }
+                let inverse = gfDivide(1, matrix[column][column])
+                for index in column..<unknownCount {
+                    matrix[column][index] = gfMultiply(
+                        matrix[column][index], inverse)
+                }
+                rhs[column] = gfMultiply(rhs[column], inverse)
+                for row in 0..<unknownCount
+                where row != column
+                    && matrix[row][column] != 0 {
+                    let factor = matrix[row][column]
+                    for index in column..<unknownCount {
+                        matrix[row][index] ^= gfMultiply(
+                            factor, matrix[column][index])
+                    }
+                    rhs[row] ^= gfMultiply(factor, rhs[column])
+                }
+            }
+            if solved {
+                for (index, column) in erased.enumerated() {
+                    data[column] = rhs[index]
+                }
+                return data
+            }
+        }
+        return nil
     }
 
     private static func bits(of bytes: [UInt8]) -> [Bool] {
@@ -4992,7 +5174,12 @@ enum TemporalPixelCode {
             }
         }
         let dataBits = bits(of: Array(chunk[headerBytes...]))
-        for copy in 0..<repetitions {
+        // Earlier chunks repeat every bit three times;
+        // current chunks use all the room they leave.
+        let copies = chunk[2] >= 4
+            ? dataRepetitions(forDataBitCount: dataBits.count)
+            : repetitions
+        for copy in 0..<copies {
             for (offset, bit) in dataBits.enumerated() {
                 let position = copy * dataBits.count + offset
                 if position < dataSlots.count {
@@ -5159,12 +5346,18 @@ enum TemporalPixelCode {
         func headerIsValid(_ header: [UInt8]) -> Bool {
             guard header.count == headerBytes,
                   header[0] == 0x50, header[1] == 0x57,
-                  header[2] == 3 else { return false }
+                  header[2] == 3 || header[2] == 4
+            else { return false }
             let index = Int(header[3]) << 8 | Int(header[4])
             let count = Int(header[5]) << 8 | Int(header[6])
             let length = Int(header[7]) << 8 | Int(header[8])
+            // The earlier form carried no parity, so its
+            // chunks could hold a little more data.
+            let capacity = header[2] == 4
+                ? dataCapacity
+                : dataSlots.count / repetitions / 8 - 2
             return count > 0 && index < count
-                && length <= dataCapacity
+                && length <= capacity
         }
         let headerVotes = votes(
             slots: headerSlots, copies: headerRepetitions,
@@ -5197,17 +5390,63 @@ enum TemporalPixelCode {
         let index = Int(header[3]) << 8 | Int(header[4])
         let count = Int(header[5]) << 8 | Int(header[6])
         let length = Int(header[7]) << 8 | Int(header[8])
+        let parityCount = header[2] == 4 ? parityByteCount : 0
+        let bodyByteCount = length + parityCount + 2
+        let copies = header[2] == 4
+            ? dataRepetitions(
+                forDataBitCount: bodyByteCount * 8)
+            : repetitions
         let dataVotes = votes(
-            slots: dataSlots, copies: repetitions,
-            bitCount: (length + 2) * 8)
+            slots: dataSlots, copies: copies,
+            bitCount: bodyByteCount * 8)
         func dataIsValid(_ data: [UInt8]) -> Bool {
-            guard data.count == length + 2 else { return false }
+            guard data.count == bodyByteCount else {
+                return false
+            }
             let crc = ParticleCode.crc16(
-                header + Array(data[0..<length]))
-            return crc == UInt16(data[length]) << 8
-                | UInt16(data[length + 1])
+                header + Array(data[0..<(length + parityCount)]))
+            return crc == UInt16(data[length + parityCount]) << 8
+                | UInt16(data[length + parityCount + 1])
         }
         var data = bytes(from: dataVotes)
+        if !dataIsValid(data), parityCount > 0 {
+            // Treat the least reliable bytes as erasures
+            // and solve them back from the parity. A
+            // parity byte among them simply removes its
+            // equation. The CRC still has to match, so a
+            // wrong repair is never accepted.
+            let reliability = (0..<(length + parityCount)).map {
+                byte in
+                (0..<8).map {
+                    abs(dataVotes[byte * 8 + $0])
+                }.min() ?? 0
+            }
+            let leastReliable = reliability.indices
+                .sorted { reliability[$0] < reliability[$1] }
+            for erasureCount in
+                [parityByteCount, 40, 32, 24, 16]
+            where erasureCount <= length + parityCount {
+                let chosen = Array(
+                    leastReliable.prefix(erasureCount))
+                let erased = chosen.filter { $0 < length }
+                    .sorted()
+                let unusableRows = Set(
+                    chosen.filter { $0 >= length }
+                        .map { $0 - length })
+                guard let repaired = repairingErasures(
+                    body: data, length: length,
+                    erased: erased,
+                    unusableRows: unusableRows)
+                else { continue }
+                var candidate = data
+                candidate.replaceSubrange(
+                    0..<length, with: repaired)
+                if dataIsValid(candidate) {
+                    data = candidate
+                    break
+                }
+            }
+        }
         if !dataIsValid(data) {
             let weakest = dataVotes.indices
                 .sorted { abs(dataVotes[$0])
@@ -5279,59 +5518,60 @@ enum TemporalPixelCode {
         _ coefficients: ParticleCode.TransformCoefficients,
         cell: Int, smoothing: Double) -> (Double, Double) {
         let (x, y) = cellCenter(cell)
-        let red: Double
-        let green: Double
-        let blue: Double
+        let offsets: [(Double, Double)]
         if smoothing <= 0 {
-            let (px, py) = ParticleCode.transform(
-                (x, y), geometry, coefficients)
-            let rgb = sampler.rgb(px, py)
-            red = rgb.0
-            green = rgb.1
-            blue = rgb.2
+            offsets = [(0, 0)]
         } else if smoothing > 0.006 {
-            var sums = (0.0, 0.0, 0.0)
-            for offset in [(0.0, 0.0), (smoothing, 0),
-                           (-smoothing, 0), (0, smoothing),
-                           (0, -smoothing)] {
-                let (px, py) = ParticleCode.transform(
-                    (x + offset.0, y + offset.1),
-                    geometry, coefficients)
-                let rgb = sampler.rgb(px, py)
-                sums.0 += rgb.0
-                sums.1 += rgb.1
-                sums.2 += rgb.2
-            }
-            red = sums.0 / 5
-            green = sums.1 / 5
-            blue = sums.2 / 5
+            offsets = [(0, 0), (smoothing, 0),
+                       (-smoothing, 0), (0, smoothing),
+                       (0, -smoothing)]
         } else {
-            var reds: [Double] = []
-            var greens: [Double] = []
-            var blues: [Double] = []
-            reds.reserveCapacity(9)
-            greens.reserveCapacity(9)
-            blues.reserveCapacity(9)
-            for dy in [-smoothing, 0, smoothing] {
-                for dx in [-smoothing, 0, smoothing] {
-                    let (px, py) = ParticleCode.transform(
-                        (x + dx, y + dy),
-                        geometry, coefficients)
-                    let rgb = sampler.rgb(px, py)
-                    reds.append(rgb.0)
-                    greens.append(rgb.1)
-                    blues.append(rgb.2)
+            offsets = [-smoothing, 0, smoothing].flatMap {
+                dy in
+                [-smoothing, 0, smoothing].map {
+                    dx in (dx, dy)
                 }
             }
-            func trimmedMean(_ values: [Double]) -> Double {
-                let sorted = values.sorted()
-                let kept = sorted.dropFirst(2).dropLast(2)
-                return kept.reduce(0, +) / Double(kept.count)
-            }
-            red = trimmedMean(reds)
-            green = trimmedMean(greens)
-            blue = trimmedMean(blues)
         }
+        // A sample far more saturated than the faint
+        // tint can ever be is a blue grain turning in
+        // front of the background, not the background
+        // itself. Counting it gave covered copies a
+        // strong vote for the wrong sign on both axes;
+        // leaving covered samples out lets the clear
+        // copies decide, and a fully covered cell
+        // simply abstains.
+        var samples: [(Double, Double, Double)] = []
+        samples.reserveCapacity(offsets.count)
+        for offset in offsets {
+            let (px, py) = ParticleCode.transform(
+                (x + offset.0, y + offset.1),
+                geometry, coefficients)
+            let rgb = sampler.rgb(px, py)
+            let spread = max(rgb.0, rgb.1, rgb.2)
+                - min(rgb.0, rgb.1, rgb.2)
+            if spread <= 52,
+               rgb.2 - max(rgb.0, rgb.1) <= 44 {
+                samples.append(rgb)
+            }
+        }
+        guard samples.count
+                >= max(1, offsets.count / 3) else {
+            return (0, 0)
+        }
+        func channelMean(_ component: Int) -> Double {
+            let values = samples.map {
+                component == 0 ? $0.0
+                    : component == 1 ? $0.1 : $0.2
+            }.sorted()
+            let kept = values.count >= 5
+                ? Array(values.dropFirst().dropLast())
+                : values
+            return kept.reduce(0, +) / Double(kept.count)
+        }
+        let red = channelMean(0)
+        let green = channelMean(1)
+        let blue = channelMean(2)
         // Undo the colour mixing at mean strength. The
         // pilot calibration in the decoder absorbs
         // whatever exposure and white balance did to the
@@ -5358,6 +5598,13 @@ enum TemporalPixelCode {
         var position = 0
         while position < pilotSlots.count {
             let slot = pilotSlots[position]
+            // Pilots under the sphere or the panel are
+            // covered too often to judge alignment by;
+            // the clear background pilots carry it.
+            guard quality(cell: slot / 2) >= 0.65 else {
+                position += stride
+                continue
+            }
             let soft = softAt(
                 sampler, geometry, coefficients,
                 cell: slot / 2, smoothing: smoothing)
@@ -5388,8 +5635,11 @@ enum TemporalPixelCode {
             sampler, geometry, stride: 2, smoothing: 0)
         for (smoothing, stride) in
             [(0.009, 4), (0.0037, 3), (0.0, 2)] {
-            var steps = [0.012, 0.012, 0.012, 0.012,
-                         0.02, 0.08, 0.03, 0.03]
+            // Steps start inside the width of the
+            // alignment peak — about one fine pixel —
+            // and shrink from there.
+            var steps = [0.006, 0.006, 0.006, 0.006,
+                         0.01, 0.04, 0.015, 0.015]
             var stageBest = pilotScore(
                 sampler, geometry, stride: stride,
                 smoothing: smoothing)
@@ -5530,14 +5780,240 @@ enum TemporalPixelCode {
         return code
     }
 
+    /// Clear-background pilots used by the fine grid
+    /// alignment search, with everything the score
+    /// needs precomputed so thousands of geometries
+    /// can be tried against them.
+    private static let alignmentPilots:
+        [(x: Double, y: Double, axis: Int,
+          sign: Double, weight: Double)] = {
+        var pilots: [(Double, Double, Int, Double, Double)] = []
+        for (position, slot) in pilotSlots.enumerated()
+        where position % 3 == 0
+            && quality(cell: slot / 2) >= 0.65 {
+            let centre = cellCenter(slot / 2)
+            pilots.append((
+                centre.0, centre.1, slot % 2,
+                pilotBit(slot: slot) ? 1 : -1,
+                0.35 + 0.65 * quality(cell: slot / 2)))
+        }
+        return pilots
+    }()
+
+    /// Pilot agreement at one geometry, measured at
+    /// the cell centres with covered samples left out.
+    /// This is the score whose peak is about one fine
+    /// pixel wide.
+    private static func alignmentScore(
+        _ sampler: ParticleCode.Sampler,
+        _ geometry: ParticleCode.Geometry) -> Double {
+        let coefficients = ParticleCode.coefficients(
+            for: geometry)
+        var total = 0.0
+        var weight = 0.0
+        for pilot in alignmentPilots {
+            let (px, py) = ParticleCode.transform(
+                (pilot.x, pilot.y), geometry, coefficients)
+            let rgb = sampler.rgb(px, py)
+            let spread = max(rgb.0, rgb.1, rgb.2)
+                - min(rgb.0, rgb.1, rgb.2)
+            weight += pilot.weight
+            guard spread <= 52,
+                  rgb.2 - max(rgb.0, rgb.1) <= 44
+            else { continue }
+            let a = (rgb.0 - rgb.2) / (120 * meanAlpha / 255)
+            let b = ((rgb.1 - (rgb.0 + rgb.2) / 2)
+                     + 19 * meanAlpha / 255 * a)
+                / (102 * meanAlpha / 255)
+            let value = pilot.axis == 0 ? a : b
+            total += pilot.weight
+                * min(1.4, max(-1.4, value)) * pilot.sign
+        }
+        return weight > 0 ? total / weight : 0
+    }
+
+    /// Searches centre, size and tilt on a fine grid
+    /// around one starting geometry. A coarse starting
+    /// estimate — blue moments, the guide circle, the
+    /// full sending screen — is routinely a few
+    /// percent off in size, which puts every pilot on
+    /// the wrong fine pixel and scores like noise, so
+    /// the peak has to be sampled, not climbed to.
+    /// The grid steps are inside the peak's width:
+    /// about half a percent in size, a few image
+    /// pixels in centre, half a degree in tilt.
+    private static func gridAlign(
+        _ sampler: ParticleCode.Sampler,
+        initial: (Double, Double, Double, Double, Double),
+        mirror: Bool, live: Bool)
+        -> (Double, ParticleCode.Geometry)? {
+        let (cx, cy, radius, squash, phi) = initial
+        guard radius > 20 else { return nil }
+        // A near-round estimate carries no meaningful
+        // tilt axis; only a clearly squashed one does.
+        let variants = squash > 0.97
+            ? [(1.0, 0.0)] : [(squash, phi), (1.0, 0.0)]
+        let scales = live
+            ? stride(from: 0.94, through: 1.06, by: 0.02)
+            : stride(from: 0.92, through: 1.08, by: 0.01)
+        let centreStep = max(2.0, radius * 0.008)
+        let tiltDegrees = live
+            ? stride(from: -6.0, through: 6.0, by: 1.0)
+            : stride(from: -4.0, through: 4.0, by: 0.5)
+        var best: (Double, ParticleCode.Geometry)?
+        for (variantSquash, variantPhi) in variants {
+            for scale in scales {
+                for dxSteps in -2...2 {
+                    for dySteps in -2...2 {
+                        for degrees in tiltDegrees {
+                            let geometry =
+                                ParticleCode.Geometry(
+                                    cx: cx + Double(dxSteps)
+                                        * centreStep,
+                                    cy: cy + Double(dySteps)
+                                        * centreStep,
+                                    radius: radius * scale,
+                                    theta: degrees
+                                        * Double.pi / 180,
+                                    squash: variantSquash,
+                                    phi: variantPhi,
+                                    mirror: mirror)
+                            let score = alignmentScore(
+                                sampler, geometry)
+                            if best == nil
+                                || score > (best?.0 ?? 0) {
+                                best = (score, geometry)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return best
+    }
+
+    /// Tries aligned geometries at a few measurement
+    /// widths — the width that suits a sharp capture
+    /// is not the width that suits a blurred or
+    /// compressed one — then adds the best few
+    /// together, since they measure the same cells
+    /// and their noise differs.
+    private static func evidence(
+        _ sampler: ParticleCode.Sampler,
+        from refined: [(Double, ParticleCode.Geometry)])
+        -> PhotoEvidence? {
+        var aligned: [(score: Double, a: [Double],
+                       b: [Double])] = []
+        for (score, geometry) in refined {
+            for smoothing in [0.0028, 0.0, 0.0045] {
+                let soft = softArrays(
+                    sampler, geometry,
+                    smoothing: smoothing)
+                if smoothing == 0.0028 {
+                    aligned.append((score, soft.a, soft.b))
+                }
+                if let code = code(fromSoftA: soft.a,
+                                   softB: soft.b) {
+                    return PhotoEvidence(
+                        code: code, softA: soft.a,
+                        softB: soft.b, score: score)
+                }
+            }
+        }
+        guard let strongest = aligned.first else {
+            return nil
+        }
+        var combinedA = [Double](
+            repeating: 0, count: cellCount)
+        var combinedB = [Double](
+            repeating: 0, count: cellCount)
+        var totalWeight = 0.0
+        for entry in aligned.prefix(4)
+        where entry.score >= strongest.score * 0.55 {
+            let weight = entry.score * entry.score
+            totalWeight += weight
+            for cell in 0..<cellCount {
+                combinedA[cell] += entry.a[cell] * weight
+                combinedB[cell] += entry.b[cell] * weight
+            }
+        }
+        guard totalWeight > 0 else { return nil }
+        for cell in 0..<cellCount {
+            combinedA[cell] /= totalWeight
+            combinedB[cell] /= totalWeight
+        }
+        return PhotoEvidence(
+            code: code(fromSoftA: combinedA,
+                       softB: combinedB),
+            softA: combinedA, softB: combinedB,
+            score: strongest.score)
+    }
+
     private static func search(
         _ sampler: ParticleCode.Sampler,
         initials: [(Double, Double, Double, Double, Double)],
         rotations: [Int], mirrors: [Bool],
         refineLimit: Int,
         iterationLimit: Int) -> PhotoEvidence? {
+        // Live frames arrive with the guide circle as
+        // the starting geometry and a small tilt range;
+        // photos may be rotated arbitrarily and fall
+        // back to the coarse rotation search below.
+        let live = rotations.count < 40
         var bestEvidence: PhotoEvidence?
         for mirror in mirrors {
+            // Fine grid alignment around every starting
+            // geometry first. This is the path that
+            // reads a screenshot of the sending screen
+            // and a camera frame aligned to the guide
+            // circle, where the sphere is upright and
+            // the starting size is a few percent off.
+            var gridBest: [(Double, ParticleCode.Geometry)] =
+                initials.compactMap {
+                    gridAlign(sampler, initial: $0,
+                              mirror: mirror, live: live)
+                }
+            gridBest.sort { $0.0 > $1.0 }
+            if let strongest = gridBest.first,
+               strongest.0 > 0.12 {
+                var refined: [(Double,
+                               ParticleCode.Geometry)] = []
+                var seenGrid = Set<String>()
+                for (_, start) in gridBest.prefix(4) {
+                    let key = "\(Int(start.cx / 12))"
+                        + "-\(Int(start.cy / 12))"
+                        + "-\(Int(start.radius / 12))"
+                    guard seenGrid.insert(key).inserted
+                    else { continue }
+                    let (geometry, score) = refine(
+                        sampler, start,
+                        iterationLimit: iterationLimit)
+                    refined.append((score, geometry))
+                    refined.append((
+                        alignmentScore(sampler, start),
+                        start))
+                }
+                refined.sort { $0.0 > $1.0 }
+                if let found = evidence(
+                    sampler, from: refined) {
+                    if found.code != nil {
+                        return found
+                    }
+                    if bestEvidence == nil
+                        || found.score
+                            > (bestEvidence?.score ?? 0) {
+                        bestEvidence = found
+                    }
+                    // A live frame that aligned this well
+                    // contributes its values to the
+                    // accumulation; hunting rotations it
+                    // cannot be at would only slow the
+                    // next frame down.
+                    if live {
+                        return bestEvidence
+                    }
+                }
+            }
             var candidates: [(Double, ParticleCode.Geometry)] = []
             for (cx, cy, radius, squash, phi) in initials {
                 let variants = [(squash, phi), (1.0, 0.0)]
@@ -5599,66 +6075,14 @@ enum TemporalPixelCode {
                 refined.append((score, geometry))
             }
             refined.sort { $0.0 > $1.0 }
-            // Try each aligned geometry at a few
-            // measurement widths: the width that suits a
-            // sharp capture is not the width that suits a
-            // blurred or compressed one.
-            var aligned: [(score: Double, a: [Double],
-                           b: [Double])] = []
-            for (score, geometry) in refined {
-                for smoothing in [0.0028, 0.0, 0.0045] {
-                    let soft = softArrays(
-                        sampler, geometry,
-                        smoothing: smoothing)
-                    if smoothing == 0.0028 {
-                        aligned.append((score, soft.a, soft.b))
-                    }
-                    if let code = code(fromSoftA: soft.a,
-                                       softB: soft.b) {
-                        return PhotoEvidence(
-                            code: code, softA: soft.a,
-                            softB: soft.b, score: score)
-                    }
+            if let found = evidence(sampler, from: refined) {
+                if found.code != nil {
+                    return found
                 }
-            }
-            // No single alignment read exactly. The best
-            // few alignments are measuring the same cells,
-            // so their values are added together weighted
-            // by how well each aligned; measurement noise
-            // that differs between them cancels.
-            if let strongest = aligned.first {
-                var combinedA = [Double](
-                    repeating: 0, count: cellCount)
-                var combinedB = [Double](
-                    repeating: 0, count: cellCount)
-                var totalWeight = 0.0
-                for entry in aligned.prefix(4)
-                where entry.score >= strongest.score * 0.55 {
-                    let weight = entry.score * entry.score
-                    totalWeight += weight
-                    for cell in 0..<cellCount {
-                        combinedA[cell] += entry.a[cell] * weight
-                        combinedB[cell] += entry.b[cell] * weight
-                    }
-                }
-                if totalWeight > 0 {
-                    for cell in 0..<cellCount {
-                        combinedA[cell] /= totalWeight
-                        combinedB[cell] /= totalWeight
-                    }
-                    let evidence = PhotoEvidence(
-                        code: code(fromSoftA: combinedA,
-                                   softB: combinedB),
-                        softA: combinedA, softB: combinedB,
-                        score: strongest.score)
-                    if evidence.code != nil {
-                        return evidence
-                    }
-                    if bestEvidence == nil
-                        || evidence.score
-                            > (bestEvidence?.score ?? 0) {
-                        bestEvidence = evidence
-                    }
+                if bestEvidence == nil
+                    || found.score
+                        > (bestEvidence?.score ?? 0) {
+                    bestEvidence = found
                 }
             }
         }
@@ -5678,30 +6102,31 @@ enum TemporalPixelCode {
         else { return nil }
         var initials: [(Double, Double, Double, Double, Double)] = []
         if let moments = ParticleCode.momentsInitial(sampler) {
-            // The blue moments overstate the sphere radius,
-            // because the shell grains vote hardest; the
-            // true radius sits near four fifths of it. The
-            // squash and tilt from the moments carry over
-            // to every scaled start, since a tilted capture
-            // moves the far background pixels by far more
-            // than one pixel.
-            for scale in [0.78, 0.86, 0.94] {
+            // The blue moments overstate the sphere
+            // radius, because the shell grains and their
+            // perspective vote hardest; the true radius
+            // sits near nine tenths of it. The grid
+            // search covers the remaining few percent.
+            // The squash and tilt from the moments carry
+            // over, since a tilted capture moves the far
+            // background pixels by far more than one
+            // pixel.
+            for scale in [0.88, 0.92] {
                 initials.append((moments.0, moments.1,
                                  moments.2 * scale,
                                  moments.3, moments.4))
             }
         }
+        // The whole sending screen filling the photo —
+        // a screenshot, or a capture taken square-on —
+        // puts the sphere at a known place: centred
+        // across, a little above the middle down, with
+        // a radius of 0.465 of the width. This start is
+        // exact for a screenshot, which the moments
+        // estimate alone never was.
         initials.append((Double(sampler.width) / 2,
-                         Double(sampler.height) * 0.47,
-                         Double(sampler.width) * 0.28, 1, 0))
-        initials.append((Double(sampler.width) / 2,
-                         Double(sampler.height) * 0.36,
-                         Double(sampler.width) * 0.28, 1, 0))
-        initials.append((Double(sampler.width) / 2,
-                         Double(sampler.height) / 2,
-                         Double(min(sampler.width,
-                                    sampler.height)) * 0.28,
-                         1, 0))
+                         Double(sampler.height) * 0.42,
+                         Double(sampler.width) * 0.465, 1, 0))
         initials.append((Double(sampler.width) / 2,
                          Double(sampler.height) / 2,
                          Double(min(sampler.width,
@@ -5739,12 +6164,12 @@ enum TemporalPixelCode {
             * Double(sampler.width)
         guard radius > 20 else { return nil }
         var initials: [(Double, Double, Double, Double, Double)] = []
-        for scale in [0.90, 0.96, 1.02, 1.08] {
+        for scale in [0.94, 1.0, 1.06] {
             initials.append((cx, cy, radius * scale, 1, 0))
         }
         if let moments = ParticleCode.momentsInitial(sampler) {
             initials.append((moments.0, moments.1,
-                             moments.2 * 0.86,
+                             moments.2 * 0.90,
                              moments.3, moments.4))
         }
         return search(

@@ -806,9 +806,11 @@ enum BetaAutoTestCatalogue {
             else { return false }
             collected[decoded.index] = decoded.data
         }
-        guard TemporalPixelCode.columns == 128,
+        guard TemporalPixelCode
+                .dataRepetitions(forDataBitCount: 3024) == 9,
+              TemporalPixelCode.columns == 128,
               TemporalPixelCode.rows == 214,
-              TemporalPixelCode.dataCapacity == 2171,
+              TemporalPixelCode.dataCapacity == 2123,
               TemporalPixelCode.dataCapacity > 1789,
               TemporalPixelCode.assemble(
                 collected, count: chunks.count) == long
@@ -1286,7 +1288,7 @@ enum BetaAutoTestCatalogue {
         },
         "particle-invisible-pixels": { _ in
             temporalRoundTrip()
-                ? pass("128x214 / 2171")
+                ? pass("128x214 / 2123")
                 : fail("temporal pixels: mismatch")
         },
         "profile-code-unified": { _ in
@@ -1785,10 +1787,10 @@ enum BetaAutoTestCatalogue {
             "Grain and pixel data formats",
             "粒子与像素数据格式",
             "Formatos de granos y píxeles",
-            "均一な粒、128×214の背景画素（1画素に2ビット、3回繰り返し）が粒に隠れても往復し、カメラで読める旧形式の模様も往復することを確認します。",
-            "Confirm uniform grains, that the 128 by 214 background pixels — two bits per pixel, repeated three times — round-trip even with copies covered, and that the older camera-readable pattern round-trips.",
-            "确认均匀粒子、128×214 背景像素（每像素 2 比特、重复 3 次）在部分副本被遮挡时仍可往返，且相机可读的旧格式图案也可往返。",
-            "Confirma granos uniformes, que los píxeles de fondo 128×214 —dos bits por píxel, repetidos tres veces— van y vuelven aunque se cubran copias, y que el patrón antiguo legible con la cámara también."
+            "均一な粒、128×214の背景画素（1画素に2ビット、短いコードほど多く繰り返し、誤り訂正付き）が粒に隠れても往復し、カメラで読める旧形式の模様も往復することを確認します。",
+            "Confirm uniform grains, that the 128 by 214 background pixels — two bits per pixel, repeated more often for shorter codes, with error correction — round-trip even with copies covered, and that the older camera-readable pattern round-trips.",
+            "确认均匀粒子、128×214 背景像素（每像素 2 比特，代码越短重复越多，并带纠错）在部分副本被遮挡时仍可往返，且相机可读的旧格式图案也可往返。",
+            "Confirma granos uniformes, que los píxeles de fondo 128×214 —dos bits por píxel, repetidos más veces cuanto más corto es el código, con corrección de errores— van y vuelven aunque se cubran copias, y que el patrón antiguo legible con la cámara también."
         ) { context in
             let photo = await photoRoundTrip(context)
             return verdict(photo && temporalRoundTrip()
