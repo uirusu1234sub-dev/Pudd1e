@@ -425,13 +425,13 @@ struct SpoofView: View {
 
     private let subtypes: [(Int, String)] = [
         (0, L("変更しない")),
-        (2436, L("2436（iPhone X系・ホームバー）")),
-        (2556, L("2556（Dynamic Island系）")),
-        (2736, L("2736（iPhone Air系）")),
-        (2796, L("2796（Dynamic Island系）")),
-        (2976, L("2976（Dynamic Island系）")),
-        (2622, L("2622（Dynamic Island系）")),
-        (2868, L("2868（Dynamic Island系）")),
+        (2436, L("2436（iPhone Xと同じ・ホームバー）")),
+        (2556, L("2556（iPhone 14 Proと同じ）")),
+        (2736, L("2736（iPhone Airと同じ）")),
+        (2796, L("2796（iPhone 14 Pro Maxと同じ）")),
+        (2976, L("2976（iPhone 15 Pro Maxと同じ）")),
+        (2622, L("2622（iPhone 16 Proと同じ）")),
+        (2868, L("2868（iPhone 16 Pro Maxと同じ）")),
         (2670, L("2670（Dynamic Island系）")),
     ]
 
@@ -481,11 +481,13 @@ struct SpoofView: View {
 
     private func stage() {
         guard !locked else { return }
-        var staged = 0
+        var entered = false
+        var targetKeys: Set<String> = []
         let product = productType.trimmingCharacters(in: .whitespaces)
         if !product.isEmpty {
             store.stage(key: "h9jDsbgj7xIVeIQ8S3/X3Q", value: .set(product))
-            staged += 1
+            entered = true
+            targetKeys.insert("h9jDsbgj7xIVeIQ8S3/X3Q")
         }
         let name = modelName.trimmingCharacters(in: .whitespaces)
         if !name.isEmpty {
@@ -498,7 +500,10 @@ struct SpoofView: View {
                 traits["ArtworkDeviceSubtype"] = NSNumber(value: subtype)
             }
             store.stage(key: "oPeik/9e8lQWMszEjbPzng", value: .set(traits))
-            staged += 1
+            entered = true
+            targetKeys.formUnion(["Z/dqyWS6OZTRy10UcmUAhw",
+                                  "bbtR9jQx50Fv5Af/affNtA",
+                                  "oPeik/9e8lQWMszEjbPzng"])
         }
         if subtype != 0 {
             // Merge into the current ArtworkTraits instead of
@@ -511,10 +516,22 @@ struct SpoofView: View {
                 traits["ArtworkDeviceProductDescription"] = name
             }
             store.stage(key: "oPeik/9e8lQWMszEjbPzng", value: .set(traits))
-            staged += 1
+            entered = true
+            targetKeys.insert("oPeik/9e8lQWMszEjbPzng")
         }
-        message = staged > 0
-            ? L("\(staged)件の変更を予約しました。下の適用ボタンから適用してください。")
-            : L("変更する項目を入力してください。")
+        // Reservations that put a key back exactly as it
+        // already is are dropped, so count what is actually
+        // waiting for the apply bar.
+        let staged = targetKeys.filter { store.staged[$0] != nil }.count
+        if staged > 0 {
+            message = L("\(staged)件の変更を予約しました。下の適用ボタンから適用してください。")
+        } else if entered {
+            message = CL("現在の値と同じため、予約する変更はありません。",
+                         "These are already the current values, so there is nothing to queue.",
+                         "这些已经是当前值，没有需要暂存的更改。",
+                         "Ya son los valores actuales, así que no hay nada que poner en espera.")
+        } else {
+            message = L("変更する項目を入力してください。")
+        }
     }
 }

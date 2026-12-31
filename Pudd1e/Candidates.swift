@@ -3632,6 +3632,15 @@ struct LiquidGlassCandidateView: View {
                                     feature: .liquidGlassApps)
         }
         .listStyle(.insetGrouped)
+        // Same icon-only respring button as beside Clear All on
+        // the presets screen, top-right. This is a pushed
+        // screen, so the tab-root settings button is absent and
+        // nothing else sits in the trailing toolbar.
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                RespringToolbarButton()
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
                 CandidateBarMessage(message: runner.message)

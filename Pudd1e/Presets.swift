@@ -181,18 +181,18 @@ enum Presets {
         Preset(id: "aodFlipbookCount5", category: L("常時表示"), title: L("フリップブック件数 5"),
                detail: L("フリップブックのエントリー数を5件にします。受け付けられる範囲はビルドにより異なります。"),
                symbol: "5.circle.fill", values: ["qqrspu7CpuPdZwSDxNY+Fg": NSNumber(value: 5)], caution: true),
-        Preset(id: "homeBar2436", category: L("ディスプレイ"), title: L("ホームバー 2436"),
+        Preset(id: "homeBar2436", category: L("ディスプレイ"), title: L("ホームバー 2436（iPhone Xと同じ）"),
                detail: L("ArtworkDeviceSubtypeを2436にします。機種によってはホームバーが表示されることがあります。表示に問題がある場合は、オフに戻してください。"),
                symbol: "minus.rectangle.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2436)]],
                caution: true, merge: true),
-        Preset(id: "subtype2556", category: L("ディスプレイ"), title: L("サブタイプ 2556"),
-               detail: L("ArtworkDeviceSubtypeを2556にします。機種によってはDynamic Islandが丸くならない場合があります。"),
+        Preset(id: "subtype2556", category: L("ディスプレイ"), title: L("サブタイプ 2556（iPhone 14 Proと同じ）"),
+               detail: L("ArtworkDeviceSubtypeを2556にします。iPhone 14 Proと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2556)]],
                caution: true, merge: true),
-        Preset(id: "subtype2736", category: L("ディスプレイ"), title: L("サブタイプ 2736"),
-               detail: L("ArtworkDeviceSubtypeを2736にします。ホームバーと干渉することがあります。"),
+        Preset(id: "subtype2736", category: L("ディスプレイ"), title: L("サブタイプ 2736（iPhone Airと同じ）"),
+               detail: L("ArtworkDeviceSubtypeを2736にします。iPhone Airと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
                symbol: "rectangle.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2736)]],
                caution: true, merge: true),
@@ -315,23 +315,23 @@ enum Presets {
         Preset(id: "regionCA", category: L("インテリジェンス"), title: L("地域コード カナダ（C）"),
                detail: L("地域コードをCに変更します。販売地域のサフィックスはそのままです。"),
                symbol: "globe.americas.fill", values: ["h63QSdBCiT/z0WU6rdQv6Q": "C"], caution: true),
-        Preset(id: "subtype2796", category: L("ディスプレイ"), title: L("サブタイプ 2796"),
-               detail: L("ArtworkDeviceSubtypeを2796にします。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "subtype2796", category: L("ディスプレイ"), title: L("サブタイプ 2796（iPhone 14 Pro Maxと同じ）"),
+               detail: L("ArtworkDeviceSubtypeを2796にします。iPhone 14 Pro Maxと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2796)]],
                caution: true, merge: true),
-        Preset(id: "subtype2976", category: L("ディスプレイ"), title: L("サブタイプ 2976"),
-               detail: L("ArtworkDeviceSubtypeを2976にします。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "subtype2976", category: L("ディスプレイ"), title: L("サブタイプ 2976（iPhone 15 Pro Maxと同じ）"),
+               detail: L("ArtworkDeviceSubtypeを2976にします。iPhone 15 Pro Maxと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2976)]],
                caution: true, merge: true),
-        Preset(id: "subtype2622", category: L("ディスプレイ"), title: L("サブタイプ 2622"),
-               detail: L("ArtworkDeviceSubtypeを2622にします。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "subtype2622", category: L("ディスプレイ"), title: L("サブタイプ 2622（iPhone 16 Proと同じ）"),
+               detail: L("ArtworkDeviceSubtypeを2622にします。iPhone 16 Proと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2622)]],
                caution: true, merge: true),
-        Preset(id: "subtype2868", category: L("ディスプレイ"), title: L("サブタイプ 2868"),
-               detail: L("ArtworkDeviceSubtypeを2868にします。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "subtype2868", category: L("ディスプレイ"), title: L("サブタイプ 2868（iPhone 16 Pro Maxと同じ）"),
+               detail: L("ArtworkDeviceSubtypeを2868にします。iPhone 16 Pro Maxと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubtype": NSNumber(value: 2868)]],
                caution: true, merge: true),
@@ -377,8 +377,8 @@ extension Preset {
         case "hdrPhoto": return L("写真をHDRで表示")
         case "pwm": return L("PWM調光として扱う")
         case "homeBar2436": return L("ホームバーを表示")
-        case "subtype2556": return L("Dynamic Island向けサブタイプ")
-        case "subtype2736": return L("iPhone Air向けサブタイプ")
+        case "subtype2556": return L("iPhone 14 Proと同じ値")
+        case "subtype2736": return L("iPhone Airと同じ値")
         case "bootChime": return L("起動・終了音の設定")
         case "chargeLimit": return L("充電上限の設定")
         case "tapToWake": return L("タップでスリープ解除の設定")
@@ -413,8 +413,11 @@ extension Preset {
         case "regionTW": return L("地域コード TA")
         case "regionUK": return L("地域コード B")
         case "regionCA": return L("地域コード C")
-        case "subtype2796", "subtype2976", "subtype2622",
-             "subtype2868", "subtype2670":
+        case "subtype2796": return L("iPhone 14 Pro Maxと同じ値")
+        case "subtype2976": return L("iPhone 15 Pro Maxと同じ値")
+        case "subtype2622": return L("iPhone 16 Proと同じ値")
+        case "subtype2868": return L("iPhone 16 Pro Maxと同じ値")
+        case "subtype2670":
             return L("Dynamic Island向けサブタイプ")
         case "internalSettings": return L("内部設定を表示")
         case "storeDemoMode": return L("展示機として扱う")

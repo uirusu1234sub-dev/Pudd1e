@@ -281,15 +281,30 @@ struct ContentView: View {
 
     @ViewBuilder
     private var contentWithApplyBar: some View {
-        if !store.hasStaged {
-            tabs
+        // Real iOS 26 placement: the apply bar lives in the
+        // tab bar's bottom accessory, so the system glass tab
+        // bar and the bar stack correctly on every screen size
+        // instead of a hand-guessed bottom padding overlapping
+        // the tab bar (the old safeAreaInset + 56pt guess did).
+        // The accessory modifier stays attached at all times and
+        // only its enabled state follows the staged changes:
+        // branching around the whole TabView (plain tabs versus
+        // tabs with the accessory) rebuilt every tab's list when
+        // the first change was staged, which threw the presets
+        // list back to the top while a switch was being chosen.
+        // The availability branch never changes at runtime, so
+        // it cannot reset anything either.
+        if #available(iOS 26.1, *) {
+            tabs.tabViewBottomAccessory(isEnabled: store.hasStaged) {
+                ApplyBar()
+            }
         } else {
-            // Real iOS 26 placement: the apply bar lives in the
-            // tab bar's bottom accessory, so the system glass tab
-            // bar and the bar stack correctly on every screen size
-            // instead of a hand-guessed bottom padding overlapping
-            // the tab bar (the old safeAreaInset + 56pt guess did).
-            tabs.tabViewBottomAccessory { ApplyBar() }
+            // iOS 26.0 has no isEnabled variant; hiding the bar
+            // inside the accessory content keeps the same single
+            // TabView identity there.
+            tabs.tabViewBottomAccessory {
+                if store.hasStaged { ApplyBar() }
+            }
         }
     }
 

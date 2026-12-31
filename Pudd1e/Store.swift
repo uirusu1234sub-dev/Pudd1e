@@ -143,6 +143,7 @@ final class Store: ObservableObject {
                     self.rootItems = root
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
                     self.loaded = true
+                    self.pruneStagedNoOps()
                     self.busy = false
                     self.appendLog(L("読み込み完了：CacheExtra \(self.extra.count) 件"))
                 }
@@ -168,6 +169,43 @@ final class Store: ObservableObject {
         if case .set(let v) = staged[key] { return v }
         if case .remove = staged[key] { return nil }
         return extra[key]
+    }
+
+    /// Stages one change, dropping the reservation instead when
+    /// it puts the key back exactly as it already is on the
+    /// device (same value and kind, or removing a key that is
+    /// not there). Without this, flipping a preset switch on
+    /// and back off before applying left a reservation that
+    /// changed nothing, so the apply bar and its count stayed
+    /// on screen. Every staging path (presets and packs,
+    /// individual settings, key editing, profiles, device
+    /// spoofing, Shortcuts) goes through here, so returning any
+    /// of them to the current state clears its reservation and
+    /// the bar disappears once the count reaches zero.
+    func setStaged(_ value: StagedValue, for key: String) {
+        if loaded {
+            switch value {
+            case .remove where extra[key] == nil:
+                staged.removeValue(forKey: key)
+                return
+            case .set(let newValue)
+                where Self.sameValueAndKind(newValue, extra[key]):
+                staged.removeValue(forKey: key)
+                return
+            default:
+                break
+            }
+        }
+        staged[key] = value
+    }
+
+    /// Drops reservations that a fresh read shows are already
+    /// in effect, for example after pull-to-refresh.
+    func pruneStagedNoOps() {
+        guard loaded else { return }
+        for (key, value) in Array(staged) {
+            setStaged(value, for: key)
+        }
     }
 
     func isPresetOn(_ preset: Preset) -> Bool {
@@ -204,11 +242,11 @@ final class Store: ObservableObject {
                 if preset.merge, let want = value as? [String: Any],
                    var have = currentValue(for: key) as? [String: Any] {
                     for sub in want.keys { have.removeValue(forKey: sub) }
-                    staged[key] = have.isEmpty ? .remove : .set(have)
+                    setStaged(have.isEmpty ? .remove : .set(have), for: key)
                 } else if let original = originals[key], let any = original.anyValue {
-                    staged[key] = .set(any)
+                    setStaged(.set(any), for: key)
                 } else {
-                    staged[key] = .remove
+                    setStaged(.remove, for: key)
                 }
             }
             appendLog(L("プリセットを外す予約：") + preset.title)
@@ -229,9 +267,9 @@ final class Store: ObservableObject {
                 if preset.merge, let want = value as? [String: Any] {
                     var have = currentValue(for: key) as? [String: Any] ?? [:]
                     for (sub, subValue) in want { have[sub] = subValue }
-                    staged[key] = .set(have)
+                    setStaged(.set(have), for: key)
                 } else {
-                    staged[key] = .set(value)
+                    setStaged(.set(value), for: key)
                 }
             }
             appendLog(L("プリセットを有効にする予約：") + preset.title)
@@ -244,7 +282,7 @@ final class Store: ObservableObject {
         appendLog(L("全プリセットを外す予約をしました"))
     }
 
-    func stage(key: String, value: StagedValue) { staged[key] = value }
+    func stage(key: String, value: StagedValue) { setStaged(value, for: key) }
 
     /// Every CacheExtra key that can be handled: keys present on
     /// this device, keys already reserved, every known key, and
@@ -286,7 +324,7 @@ final class Store: ObservableObject {
     func stageField(key: String, value: StagedValue) -> Bool {
         guard UserDefaults.standard.bool(
             forKey: "poth0le.allowDangerousKeys") else { return false }
-        staged[key] = value
+        setStaged(value, for: key)
         return true
     }
 
@@ -328,17 +366,32 @@ final class Store: ObservableObject {
         guard UserDefaults.standard.bool(forKey: "poth0le.allowDangerousKeys"),
               canToggleKey(key) else { return }
         let current = effectiveValue(for: key)
-        if let number = current as? NSNumber {
+        // Flipping back to the on/off state already on the
+        // device cancels the reservation outright, restoring
+        // the exact original value (or its absence) instead of
+        // staging a look-alike such as 0 for a key that was not
+        // there, or 1 for a key that held another number.
+        func isOn(_ value: Any?) -> Bool {
+            guard let value else { return false }
+            if let number = value as? NSNumber {
+                return number.doubleValue != 0
+            }
+            return true
+        }
+        if loaded, isOn(current) != isOn(extra[key]) {
+            staged.removeValue(forKey: key)
+        } else if let number = current as? NSNumber {
             let isBool = CFGetTypeID(number) == CFBooleanGetTypeID()
             let on = number.doubleValue != 0
-            staged[key] = .set(isBool ? NSNumber(value: !on)
-                                      : NSNumber(value: on ? 0 : 1))
+            setStaged(.set(isBool ? NSNumber(value: !on)
+                                  : NSNumber(value: on ? 0 : 1)),
+                      for: key)
         } else if current != nil {
-            staged[key] = .remove
+            setStaged(.remove, for: key)
         } else if let original = extra[key] {
-            staged[key] = .set(original)
+            setStaged(.set(original), for: key)
         } else {
-            staged[key] = .set(NSNumber(value: 1))
+            setStaged(.set(NSNumber(value: 1)), for: key)
         }
         appendLog(L("個別設定を切り替える予約：") + (KnownKeys.names[key] ?? key))
     }
@@ -387,7 +440,7 @@ final class Store: ObservableObject {
         guard !trimmed.isEmpty else { return false }
         switch valueKind(for: key) {
         case .string:
-            staged[key] = .set(trimmed)
+            setStaged(.set(trimmed), for: key)
         case .number:
             // Digits only, matching the numeric input field:
             // no signs, decimal points, or other characters.
@@ -395,7 +448,7 @@ final class Store: ObservableObject {
                   let int = Int64(trimmed) else {
                 return false
             }
-            staged[key] = .set(NSNumber(value: int))
+            setStaged(.set(NSNumber(value: int)), for: key)
         case .boolean, .other:
             return false
         }

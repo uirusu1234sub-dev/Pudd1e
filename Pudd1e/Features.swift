@@ -523,10 +523,10 @@ extension Store {
         for (key, value) in profile.values {
             switch value {
             case .remove:
-                staged[key] = .remove
+                setStaged(.remove, for: key)
             default:
                 if let any = value.anyValue {
-                    staged[key] = .set(any)
+                    setStaged(.set(any), for: key)
                 } else {
                     // Never turn an unreadable value into a removal.
                     dropped.append(key)

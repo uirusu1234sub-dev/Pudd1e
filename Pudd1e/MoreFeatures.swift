@@ -4175,14 +4175,14 @@ enum MoreDynamicIslandChoice: String, AppEnum {
             .enable: "Dynamic Islandを有効化",
             .alwaysRenderOn: "Dynamic Islandを常に描画（オン）",
             .alwaysRenderOff: "Dynamic Islandを常に描画（オフ）",
-            .subtype2436: "サブタイプ 2436（ホームバー）",
-            .subtype2556: "サブタイプ 2556",
-            .subtype2622: "サブタイプ 2622",
+            .subtype2436: "サブタイプ 2436（iPhone Xと同じ・ホームバー）",
+            .subtype2556: "サブタイプ 2556（iPhone 14 Proと同じ）",
+            .subtype2622: "サブタイプ 2622（iPhone 16 Proと同じ）",
             .subtype2670: "サブタイプ 2670",
-            .subtype2736: "サブタイプ 2736",
-            .subtype2796: "サブタイプ 2796",
-            .subtype2868: "サブタイプ 2868",
-            .subtype2976: "サブタイプ 2976",
+            .subtype2736: "サブタイプ 2736（iPhone Airと同じ）",
+            .subtype2796: "サブタイプ 2796（iPhone 14 Pro Maxと同じ）",
+            .subtype2868: "サブタイプ 2868（iPhone 16 Pro Maxと同じ）",
+            .subtype2976: "サブタイプ 2976（iPhone 15 Pro Maxと同じ）",
         ]
     }
 
