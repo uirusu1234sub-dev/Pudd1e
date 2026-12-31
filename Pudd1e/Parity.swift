@@ -141,9 +141,13 @@ struct SpoofView: View {
             store.stage(key: "bbtR9jQx50Fv5Af/affNtA", value: .set(name))
             var traits = (store.effectiveValue(
                 for: "oPeik/9e8lQWMszEjbPzng") as? [String: Any]) ?? [:]
+            // Drop the misspelled subtype subkey earlier
+            // versions wrote; iOS only reads the capital-T
+            // spelling set below.
+            traits.removeValue(forKey: "ArtworkDeviceSubtype")
             traits["ArtworkDeviceProductDescription"] = name
             if subtype != 0 {
-                traits["ArtworkDeviceSubtype"] = NSNumber(value: subtype)
+                traits["ArtworkDeviceSubType"] = NSNumber(value: subtype)
             }
             store.stage(key: "oPeik/9e8lQWMszEjbPzng", value: .set(traits))
             entered = true
@@ -157,7 +161,8 @@ struct SpoofView: View {
             // subkeys are not silently dropped.
             var traits = (store.effectiveValue(
                 for: "oPeik/9e8lQWMszEjbPzng") as? [String: Any]) ?? [:]
-            traits["ArtworkDeviceSubtype"] = NSNumber(value: subtype)
+            traits.removeValue(forKey: "ArtworkDeviceSubtype")
+            traits["ArtworkDeviceSubType"] = NSNumber(value: subtype)
             if !name.isEmpty {
                 traits["ArtworkDeviceProductDescription"] = name
             }

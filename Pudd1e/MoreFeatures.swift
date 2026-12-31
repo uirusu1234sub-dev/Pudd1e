@@ -4218,6 +4218,7 @@ struct MoreExportsView: View {
 // MARK: - 10. Network diagnostics
 
 struct MoreNetworkView: View {
+    @ObservedObject private var network = NetworkStatus.shared
     @State private var host = "example.com"
     @State private var port = "443"
     @State private var lines: [String] = []
@@ -4225,6 +4226,9 @@ struct MoreNetworkView: View {
 
     var body: some View {
         List {
+            if network.isOffline {
+                Section { OfflineNotice() }
+            }
             Section {
                 TextField(CL("ホスト名", "Host name", "主机名", "Nombre de host"),
                           text: $host)
@@ -4286,6 +4290,10 @@ struct MoreNetworkView: View {
     }
 
     private func run() {
+        if network.isOffline {
+            lines = [NetworkStatus.offlineMessage]
+            return
+        }
         busy = true
         lines = []
         let host = self.host.trimmingCharacters(in: .whitespaces)
@@ -4294,8 +4302,11 @@ struct MoreNetworkView: View {
         else { busy = false; return }
         Task { @MainActor in
             var result: [String] = []
-            if let url = URL(string: "https://api.ipify.org"),
-               let (data, _) = try? await URLSession.shared.data(from: url),
+            var publicIPRequest = URLRequest(
+                url: URL(string: "https://api.ipify.org")!)
+            publicIPRequest.timeoutInterval = 10
+            if let (data, _) = try? await URLSession.shared.data(
+                for: publicIPRequest),
                let ip = String(data: data, encoding: .utf8) {
                 result.append(CL("公開IP：\(ip)",
                                  "Public IP: \(ip)",
@@ -4313,7 +4324,10 @@ struct MoreNetworkView: View {
             result.append(tcp)
             if let url = URL(string: "https://\(host)/") {
                 let start = Date()
-                if let (_, response) = try? await URLSession.shared.data(from: url),
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 10
+                if let (_, response) = try? await URLSession.shared.data(
+                    for: request),
                    let http = response as? HTTPURLResponse {
                     let elapsed = Int(Date().timeIntervalSince(start) * 1000)
                     result.append(CL("TLSとHTTP：成功（\(http.statusCode)、\(elapsed)ミリ秒）",

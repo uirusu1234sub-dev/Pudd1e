@@ -93,18 +93,24 @@ final class UpdateChecker: ObservableObject {
 
     func checkOnLaunch() async {
         if available != nil { return }
-        let last = UserDefaults.standard.double(forKey: "poth0le.updateLastCheck")
-        if Date().timeIntervalSince1970 - last < 6 * 3600 {
-            // Still surface a previously found update.
-            if let data = UserDefaults.standard.data(forKey: "poth0le.updateCached"),
-               let cached = try? JSONDecoder().decode(UpdateInfo.self, from: data) {
-                if isNewerThanInstalled(cached) {
-                    available = cached
-                    notifyIfNeeded(cached)
-                    return
-                }
+        // A previously found update is surfaced from the
+        // cache without any network access, so it is still
+        // shown offline. Downloading it needs the internet.
+        if let data = UserDefaults.standard.data(forKey: "poth0le.updateCached"),
+           let cached = try? JSONDecoder().decode(UpdateInfo.self, from: data) {
+            if isNewerThanInstalled(cached) {
+                available = cached
+                notifyIfNeeded(cached)
+            } else {
                 UserDefaults.standard.removeObject(forKey: "poth0le.updateCached")
             }
+        }
+        // Offline launch is silent: no request, no error, and
+        // the throttle timestamp is left alone so the check
+        // runs as soon as the device is back online.
+        if NetworkStatus.shared.isOfflineNow { return }
+        let last = UserDefaults.standard.double(forKey: "poth0le.updateLastCheck")
+        if Date().timeIntervalSince1970 - last < 6 * 3600 {
             return
         }
         await check()
@@ -112,6 +118,10 @@ final class UpdateChecker: ObservableObject {
 
     func check() async {
         guard !checking, let url = URL(string: source) else { return }
+        if NetworkStatus.shared.isOfflineNow {
+            checkError = NetworkStatus.offlineMessage
+            return
+        }
         checking = true
         checkError = nil
         defer { checking = false }
@@ -232,6 +242,10 @@ final class UpdateChecker: ObservableObject {
         guard let info = available, let url = URL(string: info.ipaURL),
               Self.isIPAURL(info.ipaURL),
               downloadProgress == nil else { return }
+        if NetworkStatus.shared.isOfflineNow {
+            checkError = NetworkStatus.offlineMessage
+            return
+        }
         downloadProgress = 0
         downloadedFile = nil
         do {
@@ -276,11 +290,15 @@ final class UpdateChecker: ObservableObject {
 /// and the up-to-date state when there is nothing new.
 struct SoftwareUpdateView: View {
     @ObservedObject private var checker = UpdateChecker.shared
+    @ObservedObject private var network = NetworkStatus.shared
     @State private var sourceText = ""
     @State private var editingSource = false
 
     var body: some View {
         List {
+            if network.isOffline {
+                Section { OfflineNotice() }
+            }
             if let info = checker.available {
                 Section {
                     VStack(spacing: 8) {
@@ -334,6 +352,7 @@ struct SoftwareUpdateView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .primaryAction()
+                        .disabled(network.isOffline)
                         .controlSize(.large)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -381,7 +400,7 @@ struct SoftwareUpdateView: View {
                         Text(L("アップデートを確認"))
                     }
                 }
-                .disabled(checker.checking)
+                .disabled(checker.checking || network.isOffline)
                 Toggle(L("新バージョンを通知"), isOn: Binding(
                     get: { checker.notificationsEnabled },
                     set: { checker.notificationsEnabled = $0 }))

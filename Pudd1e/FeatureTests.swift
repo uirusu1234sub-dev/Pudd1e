@@ -127,7 +127,6 @@ enum FeatureTestTarget {
     case candidate(CandidateFeature)
     case more(MoreFeature)
     case workshop(WorkshopFeature)
-    case watchFace(String)
 }
 
 struct FeatureTestItem: Identifiable {
@@ -215,14 +214,6 @@ enum FeatureTestCatalogue {
             item("wallpaper", toolsSection, L("壁紙"),
                  L("内容の確認と壁紙の作成"),
                  "photo.on.rectangle.angled", .cyan, .wallpaper),
-            item("watch.faces", toolsSection,
-                 CL("Watch文字盤", "Watch Faces", "Watch 表盘", "Esferas del Watch"),
-                 CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
-                 "applewatch", .orange, .watchFace("faces")),
-            item("watch.faceFile", toolsSection,
-                 CL("文字盤ファイルの取り込み", "Import a Watch Face File", "导入表盘文件", "Importar un archivo de esfera"),
-                 CL(".watchfaceファイルを確認して追加します", "Review and add a .watchface file", "查看并添加 .watchface 文件", "Revisar y añadir un archivo .watchface"),
-                 "square.and.arrow.down.fill", .cyan, .watchFace("faceFile")),
             item("spoof", toolsSection, L("機種偽装"),
                  L("ProductType、機種名"),
                  "iphone.gen3", .orange, .spoof),
@@ -301,6 +292,7 @@ enum FeatureTestCatalogue {
 
 struct FeatureTestsView: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var network = NetworkStatus.shared
     @AppStorage("poth0le.featureTests") private var rawRecords = "{}"
     @State private var query = ""
     @State private var filter: FeatureTestResult? = nil
@@ -413,8 +405,12 @@ struct FeatureTestsView: View {
                             text: composedSendText(),
                             includesDiagnostics: includeDiagnostics)
                     }
-                    .disabled(!hasResultsNow || sendingResults)
-                    .opacity(hasResultsNow ? 1 : 0.45)
+                    .disabled(!hasResultsNow || sendingResults
+                              || network.isOffline)
+                    .opacity(hasResultsNow && !network.isOffline ? 1 : 0.45)
+                if network.isOffline {
+                    OfflineNotice()
+                }
                 if sendingResults {
                     HStack(spacing: DS.rowSpacing) {
                         ProgressView()
@@ -496,6 +492,10 @@ struct FeatureTestsView: View {
 
     private func sendResults(_ item: FeatureTestSendReview) async {
         guard hasResults, !sendingResults, !item.text.isEmpty else { return }
+        if network.isOffline {
+            sendResultText = NetworkStatus.offlineMessage
+            return
+        }
         // The snapshot from when the review sheet opened, so
         // what was reviewed is what is sent even if a record
         // changes while sending.
@@ -533,6 +533,7 @@ struct FeatureTestSendReview: Identifiable {
 /// Sending state and the result come through bindings so
 /// the sheet always shows the current values.
 struct FeatureTestSendReviewSheet: View {
+    @ObservedObject private var network = NetworkStatus.shared
     let item: FeatureTestSendReview
     @Binding var sending: Bool
     @Binding var resultText: String
@@ -542,6 +543,9 @@ struct FeatureTestSendReviewSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if network.isOffline {
+                    Section { OfflineNotice() }
+                }
                 Section {
                     LabeledContent(
                         CL("進み具合", "Progress", "进度", "Progreso"),
@@ -588,7 +592,8 @@ struct FeatureTestSendReviewSheet: View {
                         if sending { ProgressView() }
                         else { Text(L("送信する")).bold() }
                     }
-                    .disabled(sending || item.text.isEmpty)
+                    .disabled(sending || item.text.isEmpty
+                              || network.isOffline)
                 }
             }
             .interactiveDismissDisabled(sending)
@@ -779,11 +784,6 @@ struct FeatureTestDetailView: View {
                 RowLabel(title: item.title, detail: item.detail,
                          symbol: item.symbol, color: item.color)
             }
-        case .watchFace(let page):
-            NavigationLink(destination: watchFaceDestination(page)) {
-                RowLabel(title: item.title, detail: item.detail,
-                         symbol: item.symbol, color: item.color)
-            }
         case .home, .presets, .tools, .backups, .about:
             // Covered by .tab above; kept so the switch stays
             // exhaustive if a target is ever split out.
@@ -795,13 +795,3 @@ struct FeatureTestDetailView: View {
     }
 }
 
-
-extension FeatureTestDetailView {
-    @ViewBuilder
-    func watchFaceDestination(_ page: String) -> some View {
-        switch page {
-        case "faceFile": WatchFaceFileView()
-        default: WatchFacesView()
-        }
-    }
-}

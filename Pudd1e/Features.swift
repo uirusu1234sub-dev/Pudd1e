@@ -530,7 +530,12 @@ extension Store {
                 setStaged(.remove, for: key)
             default:
                 if let any = value.anyValue {
-                    setStaged(.set(any), for: key)
+                    // Profiles and setting codes saved by
+                    // earlier versions may carry the subtype
+                    // under its misspelled subkey; rename it
+                    // so the saved subtype actually applies.
+                    setStaged(.set(Self.normalizingLegacySubtypeSpelling(
+                        any, for: key)), for: key)
                 } else {
                     // Never turn an unreadable value into a removal.
                     dropped.append(key)

@@ -235,6 +235,40 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Earlier versions wrote the subtype under the misspelled
+    /// subkey "ArtworkDeviceSubtype" (lowercase t). iOS reads
+    /// "ArtworkDeviceSubType" (capital T) and ignores the other
+    /// spelling, so choosing a subtype changed nothing on the
+    /// device. Drop the misspelled subkey whenever ArtworkTraits
+    /// is staged through a preset, so applying also cleans up
+    /// the stray value those versions left behind.
+    private func removingLegacySubtypeSpelling(
+        _ traits: [String: Any], for key: String) -> [String: Any] {
+        guard key == "oPeik/9e8lQWMszEjbPzng" else { return traits }
+        var cleaned = traits
+        cleaned.removeValue(forKey: "ArtworkDeviceSubtype")
+        return cleaned
+    }
+
+    /// The same misspelling in a profile or setting code saved
+    /// by an earlier version: rename it to the spelling iOS
+    /// reads, so restoring an old code still applies the
+    /// subtype it was saved with. When both spellings are
+    /// present, the correct one wins and the stray is dropped.
+    static func normalizingLegacySubtypeSpelling(
+        _ value: Any, for key: String) -> Any {
+        guard key == "oPeik/9e8lQWMszEjbPzng",
+              var traits = value as? [String: Any],
+              let legacy = traits.removeValue(
+                forKey: "ArtworkDeviceSubtype") else {
+            return value
+        }
+        if traits["ArtworkDeviceSubType"] == nil {
+            traits["ArtworkDeviceSubType"] = legacy
+        }
+        return traits
+    }
+
     func togglePreset(_ preset: Preset) {
         if isPresetOn(preset) {
             let originals = presetOriginals[preset.id] ?? [:]
@@ -242,6 +276,7 @@ final class Store: ObservableObject {
                 if preset.merge, let want = value as? [String: Any],
                    var have = currentValue(for: key) as? [String: Any] {
                     for sub in want.keys { have.removeValue(forKey: sub) }
+                    have = removingLegacySubtypeSpelling(have, for: key)
                     setStaged(have.isEmpty ? .remove : .set(have), for: key)
                 } else if let original = originals[key], let any = original.anyValue {
                     setStaged(.set(any), for: key)
@@ -266,6 +301,7 @@ final class Store: ObservableObject {
             for (key, value) in preset.values {
                 if preset.merge, let want = value as? [String: Any] {
                     var have = currentValue(for: key) as? [String: Any] ?? [:]
+                    have = removingLegacySubtypeSpelling(have, for: key)
                     for (sub, subValue) in want { have[sub] = subValue }
                     setStaged(.set(have), for: key)
                 } else {
