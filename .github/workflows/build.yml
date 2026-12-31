@@ -5,7 +5,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [xcode-27]
+        os: [xcode-27, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -19,6 +19,7 @@ jobs:
       # ScreenWarp.metal needs the Metal compiler, which is a
       # separate downloadable component on newer Xcode.
       - name: Install Metal Toolchain
+        continue-on-error: true
         run: xcodebuild -downloadComponent MetalToolchain
       - name: Install XcodeGen
         run: brew install xcodegen
