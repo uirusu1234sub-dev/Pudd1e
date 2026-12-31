@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Pudd1e — full-screen warp for the Pudd1eShare and
-// camera-read effects. The whole effect scene, not only
-// the grains inside a frame, twists and is sucked toward
-// the centre on the sending side; a negative strength
-// reverses the mapping so the scene streams back out on
-// the receiving side and after a camera read.
+// Pudd1e — full-screen warp for the camera-read effect.
+// The whole effect scene, not only the grains inside a
+// frame, twists and opens back outward after a camera
+// read. Pudd1eShare itself keeps its round sphere and
+// does not warp the pictured screen.
 #include <metal_stdlib>
 using namespace metal;
 

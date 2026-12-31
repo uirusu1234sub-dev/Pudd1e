@@ -15,7 +15,7 @@
 // state and profile values together, device identifiers
 // already removed by the caller). The receiving screen then
 // opens by itself over the whole display, with the
-// pictured screen warping outward as grains stream in. Nothing is
+// grains streaming in to form the round sphere. Nothing is
 // applied on receipt: the receiving side confirms first,
 // and restoration is only staged, exactly like every other
 // restore path. Works offline and on models without a
@@ -976,6 +976,12 @@ final class Pudd1eShareSoundPlayer {
 
 struct Pudd1eShareSenderView: View {
     let code: String
+    /// Whether the round pattern shown while waiting
+    /// carries everything being shared. The pattern holds
+    /// the preset state; staged profile values move in
+    /// full only by bringing the iPhones close, so the
+    /// camera wording appears only when this is true.
+    let cameraPatternCarriesAllSettings: Bool
     let particles: [ParticleCode.DisplayParticle]
     let onReceive: (String) -> Void
 
@@ -983,9 +989,12 @@ struct Pudd1eShareSenderView: View {
     @StateObject private var engine: NearbyShareEngine
 
     init(code: String,
+         cameraPatternCarriesAllSettings: Bool = true,
          particles: [ParticleCode.DisplayParticle],
          onReceive: @escaping (String) -> Void) {
         self.code = code
+        self.cameraPatternCarriesAllSettings =
+            cameraPatternCarriesAllSettings
         self.particles = particles
         self.onReceive = onReceive
         _engine = StateObject(wrappedValue: NearbyShareEngine(
@@ -1044,10 +1053,19 @@ struct Pudd1eShareSenderView: View {
     }
 
     private var explanationText: String {
-        CL("受け取る側は操作しません。Pudd1eを開いた相手のiPhoneを近づけるだけで、設定が自動で共有されます。",
-           "The receiving side does nothing. Bring the other iPhone, with Pudd1e open, close and the settings are shared automatically.",
-           "接收方无需操作。只要将打开 Pudd1e 的对方 iPhone 靠近，设置就会自动共享。",
-           "Quien recibe no hace nada. Acerca el otro iPhone, con Pudd1e abierto, y los ajustes se comparten automáticamente.")
+        let proximity = CL(
+            "受け取る側は操作しません。Pudd1eを開いた相手のiPhoneを近づけるだけで、設定が自動で共有されます。",
+            "The receiving side does nothing. Bring the other iPhone, with Pudd1e open, close and the settings are shared automatically.",
+            "接收方无需操作。只要将打开 Pudd1e 的对方 iPhone 靠近，设置就会自动共享。",
+            "Quien recibe no hace nada. Acerca el otro iPhone, con Pudd1e abierto, y los ajustes se comparten automáticamente.")
+        guard cameraPatternCarriesAllSettings else {
+            return proximity
+        }
+        return proximity + " " + CL(
+            "丸い模様は相手のカメラでも読み取れます。",
+            "The round pattern can also be read with the other iPhone's camera.",
+            "圆形图案也可以用对方 iPhone 的相机读取。",
+            "El patrón redondo también se puede leer con la cámara del otro iPhone.")
     }
 
     private var transferPhase: ParticleTransferPhase {
@@ -1077,20 +1095,21 @@ struct Pudd1eShareSenderView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                // No frame or card: the backdrop, grains,
-                // spirals and trails fill the display, and
-                // the pictured screen itself twists and is
-                // sucked into the centre while settings move.
+                // No frame or card. While waiting, the
+                // round pattern itself is shown still and
+                // crisp for the other iPhone's camera; once
+                // settings move, that round sphere spirals
+                // and is sucked into the centre.
                 ParticleSphereView(
                     particles: particles, code: code,
                     transferPhase: transferPhase,
                     transferDirection: transferDirection,
-                    fillsScreen: true)
+                    presentation: .cameraReadableEffect)
                     .accessibilityLabel(CL(
-                        "青い粒子の球",
-                        "Sphere of blue particles",
-                        "蓝色粒子球",
-                        "Esfera de partículas azules"))
+                        "カメラで読み取れる青い粒子の丸い模様",
+                        "Round blue-particle pattern readable with a camera",
+                        "可用相机读取的蓝色粒子圆形图案",
+                        "Patrón redondo de partículas azules legible con la cámara"))
                     .animation(
                         .easeInOut(duration: 0.38),
                         value: transferPhase)
@@ -1249,14 +1268,14 @@ struct Pudd1eShareReceiverView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                // No frame or card: the whole pictured
-                // screen opens outward from the centre as
-                // the grains stream in across the display.
+                // No frame or card: the grains stream in
+                // from the centre and settle into the round
+                // sphere, matching the sending side.
                 ParticleSphereView(
                     particles: [], code: "",
                     transferPhase: transferPhase,
                     transferDirection: .outward,
-                    fillsScreen: true)
+                    presentation: .roundEffect)
                     .accessibilityLabel(CL(
                         "青い粒子の球",
                         "Sphere of blue particles",
@@ -1333,8 +1352,8 @@ struct Pudd1eShareReceiverView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
-                // The full-screen receiving screen cannot be
-                // swiped away like the old sheet, so closing
+                // The receiving screen cannot be swiped
+                // away like the old sheet, so closing
                 // stays available while it connects or moves
                 // settings. Received settings still stage
                 // only after the confirmation below.

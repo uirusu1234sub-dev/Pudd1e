@@ -1963,15 +1963,63 @@ enum BetaAutoTestCatalogue {
             "Pudd1eShare automatic receiving",
             "Pudd1eShare 自动接收",
             "Recepción automática de Pudd1eShare",
-            "送る側だけが押し、受け取る側は近づけるだけで自動で受け取れること、近接判定、設定コードの往復、バックグラウンド受信の宣言を確認します。自動テストでは共有を開始しません。",
-            "Confirm only the sending side presses, the receiving side receives automatically when brought close, proximity detection, settings-code round trip and the background receiving declaration. Automatic tests do not start sharing.",
-            "确认只有发送方需要按下，接收方靠近即可自动接收，并确认接近判定、设置代码往返和后台接收声明。自动测试不会启动共享。",
-            "Confirma que solo quien envía pulsa, quien recibe lo hace automáticamente al acercarse, la detección de proximidad, la ida y vuelta del código y la declaración de recepción en segundo plano. Las pruebas no inician el uso compartido."
+            "送る側だけが押し、受け取る側は近づけるだけで自動で受け取れること、近接判定、設定コードの往復、バックグラウンド受信の宣言、送る側で待つ間にカメラで読み取れる丸い模様が出て転送で丸い球が吸い込まれることを確認します。自動テストでは共有を開始しません。",
+            "Confirm only the sending side presses, the receiving side receives automatically when brought close, proximity detection, settings-code round trip, the background receiving declaration, and that the sending screen waits with the round pattern a camera can read before the round sphere is sucked in. Automatic tests do not start sharing.",
+            "确认只有发送方需要按下，接收方靠近即可自动接收，并确认接近判定、设置代码往返、后台接收声明，以及发送画面等待时显示可用相机读取的圆形图案、传输时圆球被吸入。自动测试不会启动共享。",
+            "Confirma que solo quien envía pulsa, quien recibe lo hace automáticamente al acercarse, la detección de proximidad, la ida y vuelta del código, la declaración de recepción en segundo plano y que la pantalla de envío espera con el patrón redondo legible con la cámara antes de que la esfera redonda sea absorbida. Las pruebas no inician el uso compartido."
         ) { _ in
             let code = "pudd1e2:{\"presets\":[\"example\"]}"
             let stream = NearbySharePacket.stream(for: code)
             let backgroundModes = Bundle.main.infoDictionary?[
                 "UIBackgroundModes"] as? [String] ?? []
+            // The waiting pattern is a round disc a camera
+            // can read: one radius for both axes, decorative
+            // grains clear of every cell centre, the pattern
+            // fully present while waiting and gone once the
+            // round sphere is being sucked in.
+            let displaySize = CGSize(width: 393, height: 852)
+            let sphereRadius = ParticleSphereView.sphereRadius(
+                for: displaySize,
+                presentation: .cameraReadableEffect)
+            let sphereCentre = ParticleSphereView.sceneCenter(
+                for: displaySize,
+                presentation: .cameraReadableEffect)
+            let decorativeClear =
+                ParticleCode.cameraPatternDecorativeGrains
+                    .allSatisfy { grain in
+                        ParticleCode
+                            .cameraPatternCellPositions
+                            .allSatisfy { cell in
+                                let dx = grain.x - cell.0
+                                let dy = grain.y - cell.1
+                                return dx * dx + dy * dy
+                                    >= 0.042 * 0.042
+                            }
+                    }
+            let patternWaits = ParticleSphereView
+                .cameraPatternOpacity(
+                    presentation: .cameraReadableEffect,
+                    phase: .idle, previousPhase: .idle,
+                    transitionWeight: 1) == 1
+                && ParticleSphereView.sphereOpacity(
+                    presentation: .cameraReadableEffect,
+                    phase: .idle, previousPhase: .idle,
+                    transitionWeight: 1) == 0
+                && ParticleSphereView.cameraPatternOpacity(
+                    presentation: .cameraReadableEffect,
+                    phase: .transferring(0.5),
+                    previousPhase: .gathering(0.85),
+                    transitionWeight: 1) == 0
+            let sphereSucksIn = ParticleSphereView
+                .transferRadialScale(
+                    phase: .transferring(0), direction: .inward,
+                    intensity: 1, progress: 0) == 1
+                && ParticleSphereView.transferRadialScale(
+                    phase: .transferring(1), direction: .inward,
+                    intensity: 1, progress: 1) < 0.2
+                && ParticleSphereView.transferRadialScale(
+                    phase: .transferring(1), direction: .outward,
+                    intensity: 1, progress: 1) == 1
             return verdict(
                 NearbySharePacket.advertisementName == "Pudd1eShare"
                     && NearbySharePacket.proximityThreshold == -55
@@ -1979,8 +2027,18 @@ enum BetaAutoTestCatalogue {
                     && stream.flatMap(
                         NearbySharePacket.decode) == code
                     && backgroundModes.contains(
-                        "bluetooth-central"),
-                "Pudd1eShare: \(backgroundModes)")
+                        "bluetooth-central")
+                    && abs(sphereRadius - 393 * 0.45) < 0.001
+                    && sphereCentre.x == 393 / 2
+                    && sphereCentre.y < 852 / 2
+                    && ParticleCode
+                        .cameraPatternDecorativeGrains.count > 2000
+                    && decorativeClear
+                    && patternWaits
+                    && sphereSucksIn,
+                "Pudd1eShare: \(backgroundModes), "
+                    + "radius: \(sphereRadius), "
+                    + "decorative clear: \(decorativeClear)")
         },
         definition(
             "auto-beta-effect-playback",
@@ -1988,10 +2046,10 @@ enum BetaAutoTestCatalogue {
             "Beta-only effect playback",
             "仅限测试版的效果播放",
             "Reproducción de efectos solo en beta",
-            "Pudd1eShareのする側とされる側、カメラで読み込んだ後の3つのエフェクトを画面全体で再生でき、画面そのものが中心へ歪んで吸い込まれる向きと外へ開く向きが正しく、最初と最後はゆっくり、途中は速い滑らかな動きで段階同士が継ぎ目なくつながり、接続・吸い込み・流入・完了・失敗の5つの自然な効果音ファイルが入っていて意図して再生でき、正式版では出ず、する側の説明文がアプリ内に表示されないことを確認します。自動テストでは音を鳴らしません。",
-            "Confirm the three effects — Pudd1eShare sending, Pudd1eShare receiving and after reading with the camera — can be played over the whole display, that the pictured screen warps into the centre and back outward in the correct directions, that motion is smooth and ease-in-out with seamless joins between phases, and that the five natural sound-effect files — connection, sucked-in, streaming-in, completion and failure — are bundled and can be played on purpose, without the mode appearing in release versions, and that no explanatory caption for the sending effect appears in the app. Automatic tests do not play sound.",
-            "确认可以在整个画面上主动播放 Pudd1eShare 发送方、接收方和相机读取后的 3 种效果，画面本身向中心扭曲吸入和向外展开的方向正确，动作平滑且先慢后快再慢、阶段之间无缝衔接，连接、吸入、流入、完成、失败 5 种自然音效文件已包含并可主动播放，且正式版不显示此模式，发送方效果的说明文字也不会显示在应用内。自动测试不会播放声音。",
-            "Confirma que los tres efectos —envío de Pudd1eShare, recepción de Pudd1eShare y después de leer con la cámara— se pueden reproducir en toda la pantalla, que la pantalla se deforma hacia el centro y se abre hacia fuera en las direcciones correctas, que el movimiento es suave, despacio al principio y al final y más rápido en el medio, con uniones sin costuras entre fases, y que los cinco archivos de efectos naturales —conexión, absorción, entrada, finalización y fallo— están incluidos y se pueden reproducir a propósito, sin que el modo aparezca en versiones finales y sin que aparezca en la app un texto explicativo del efecto de envío. Las pruebas automáticas no reproducen sonido."
+            "Pudd1eShareのする側とされる側、カメラで読み込んだ後の3つのエフェクトを画面全体で再生でき、する側はカメラで読み取れる丸い模様から丸い球が吸い込まれ、される側は丸い球へ入ってきて、カメラで読み込んだ後は画面そのものが外へ開く向きが正しく、最初と最後はゆっくり、途中は速い滑らかな動きで段階同士が継ぎ目なくつながり、接続・吸い込み・流入・完了・失敗の5つの自然な効果音ファイルが入っていて意図して再生でき、正式版では出ず、する側の説明文がアプリ内に表示されないことを確認します。自動テストでは音を鳴らしません。",
+            "Confirm the three effects — Pudd1eShare sending, Pudd1eShare receiving and after reading with the camera — can be played over the whole display, that sending goes from the round pattern a camera can read to the round sphere being sucked in, receiving streams back into the round sphere, and after a camera read the pictured screen opens back outward, that motion is smooth and ease-in-out with seamless joins between phases, and that the five natural sound-effect files — connection, sucked-in, streaming-in, completion and failure — are bundled and can be played on purpose, without the mode appearing in release versions, and that no explanatory caption for the sending effect appears in the app. Automatic tests do not play sound.",
+            "确认可以在整个画面上主动播放 Pudd1eShare 发送方、接收方和相机读取后的 3 种效果，发送方从可用相机读取的圆形图案变为圆球被吸入，接收方流入形成圆球，相机读取后画面向外展开，动作平滑且先慢后快再慢、阶段之间无缝衔接，连接、吸入、流入、完成、失败 5 种自然音效文件已包含并可主动播放，且正式版不显示此模式，发送方效果的说明文字也不会显示在应用内。自动测试不会播放声音。",
+            "Confirma que los tres efectos —envío de Pudd1eShare, recepción de Pudd1eShare y después de leer con la cámara— se pueden reproducir en toda la pantalla, que el envío pasa del patrón redondo legible con la cámara a la esfera redonda absorbida, la recepción entra formando la esfera redonda y tras leer con la cámara la pantalla se abre hacia fuera, que el movimiento es suave, despacio al principio y al final y más rápido en el medio, con uniones sin costuras entre fases, y que los cinco archivos de efectos naturales —conexión, absorción, entrada, finalización y fallo— están incluidos y se pueden reproducir a propósito, sin que el modo aparezca en versiones finales y sin que aparezca en la app un texto explicativo del efecto de envío. Las pruebas automáticas no reproducen sonido."
         ) { _ in
             let soundNames = [
                 "Pudd1eShareConnect", "Pudd1eShareInward",

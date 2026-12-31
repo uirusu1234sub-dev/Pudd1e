@@ -4,7 +4,7 @@
 // and the camera-read effect cannot be seen in their real
 // moments, so beta builds can play each of them on purpose,
 // over the whole display and with the same blue grains,
-// screen warp, ease-in-out motion and natural sampled
+// round sphere, ease-in-out motion and natural sampled
 // sounds as the real screens. The individual sounds can
 // also be played on their own. Nothing is shared, read or
 // changed here. Every entry point is gated by the beta
@@ -48,10 +48,10 @@ enum BetaEffectKind: String, CaseIterable, Identifiable {
             // nor its accessibility hint carries it.
             return nil
         case .pudd1eShareReceiver:
-            return CL("画面全体が外へ開きながら青い粒が入ってきます",
-                      "The whole display opens outward as blue grains stream in",
-                      "整个画面向外展开，蓝色粒子流入",
-                      "Toda la pantalla se abre hacia fuera mientras entran los granos azules")
+            return CL("青い粒が入ってきて丸い球になります",
+                      "Blue grains stream in and form the round sphere",
+                      "蓝色粒子流入并形成圆球",
+                      "Los granos azules entran y forman la esfera redonda")
         case .cameraRead:
             return CL("画面全体が外へ開きながら青い粒が入ってきて完了します",
                       "The whole display opens outward as blue grains stream in and finish",
@@ -436,11 +436,14 @@ struct BetaEffectPlaybackView: View {
     }
 
     /// Playback itself is not confined to the preview in
-    /// the list. Every effect takes over the whole display,
-    /// with the pictured screen warping into or out of the
-    /// centre exactly as on the real sending, receiving and
-    /// camera-read screens. Only the title, status, progress
-    /// and stop control float above it.
+    /// the list. Every effect takes over the whole display
+    /// exactly as on the real screens: the sending side
+    /// shows the round pattern a camera can read, then the
+    /// round sphere being sucked in; the receiving side
+    /// streams back into the round sphere; the camera-read
+    /// celebration keeps its full-display warp. Only the
+    /// title, status, progress and stop control float
+    /// above it.
     @ViewBuilder
     private var fullScreenEffect: some View {
         if activeEffect == .cameraRead {
@@ -460,7 +463,8 @@ struct BetaEffectPlaybackView: View {
                     particles: Self.particles, code: "",
                     transferPhase: phase,
                     transferDirection: direction,
-                    fillsScreen: true)
+                    presentation: activeEffect == .pudd1eShareSender
+                        ? .cameraReadableEffect : .roundEffect)
                     .accessibilityLabel(CL(
                         "青い粒子の球",
                         "Sphere of blue particles",

@@ -281,7 +281,11 @@ struct ToolsView: View {
 /// Quick Start; the unified string is also written into the
 /// fine background-colour pixels in alternating chrominance
 /// frames, in the manner described by Apple's
-/// invisible-optical-label patent. Restoring accepts a camera
+/// invisible-optical-label patent. The sending screen waits
+/// with the round pattern itself, still and crisp, so the
+/// other iPhone's camera can read it, and the round sphere
+/// is sucked in once settings start moving. Restoring
+/// accepts a camera
 /// capture of an older blue-particle pattern, a pasted string
 /// or JSON, or settings received with Pudd1eShare. Existing
 /// profiles and settings codes remain readable.
@@ -301,6 +305,7 @@ struct ProfilesAndCodeView: View {
         [ParticleCode.DisplayParticle] = []
     @State private var cameraEffectTask: Task<Void, Never>?
     @State private var nearbySendCode = ""
+    @State private var nearbySendCameraPatternComplete = true
     @ObservedObject private var shareReceiver =
         Pudd1eShareReceiver.shared
 
@@ -465,6 +470,13 @@ struct ProfilesAndCodeView: View {
                 // simply brought close and receives by itself.
                 Button {
                     nearbySendCode = currentCode
+                    // The round pattern a camera reads carries
+                    // the preset state. It carries everything
+                    // only when no profile values are staged;
+                    // those still move in full by bringing
+                    // the iPhones close.
+                    nearbySendCameraPatternComplete =
+                        currentPayload.profile == nil
                     showingPudd1eShare = true
                 } label: {
                     VStack(spacing: 16) {
@@ -700,6 +712,8 @@ struct ProfilesAndCodeView: View {
         .fullScreenCover(isPresented: $showingPudd1eShare) {
             Pudd1eShareSenderView(
                 code: nearbySendCode,
+                cameraPatternCarriesAllSettings:
+                    nearbySendCameraPatternComplete,
                 particles: ParticleCode.displayParticles(
                     onIndices: particleOnIndices,
                     count: Presets.all.count,
@@ -999,7 +1013,7 @@ struct CameraReadEffectView: View {
                 particles: particles, code: "",
                 transferPhase: phase,
                 transferDirection: .outward,
-                fillsScreen: true)
+                presentation: .fullScreenWarpEffect)
                 .accessibilityLabel(CL(
                     "青い粒子の球",
                     "Sphere of blue particles",
@@ -2233,15 +2247,19 @@ struct FeedbackReviewSheet: View {
 /// recover the chunk.
 ///
 /// Pudd1eShare drives the same cloud through a transfer
-/// effect. On the sending iPhone the grains spiral into
-/// the centre with fine trails, as if sucked in. On the
-/// receiving iPhone they stream in from the centre and
-/// settle into the sphere. On completion the cloud bursts
-/// back into the sphere around a checkmark. Grains keep
-/// the one uniform diameter throughout; only position,
-/// opacity and shade change. Reduce Motion replaces the
-/// motion with a still, contracted sphere and the
-/// checkmark.
+/// effect. While the sending screen waits, it shows the
+/// round blue-particle pattern itself, still and crisp,
+/// so the other iPhone's camera can read it; once settings
+/// start moving, that round sphere spirals into the
+/// centre with fine trails, as if sucked in. On the
+/// receiving iPhone the grains stream in from the centre
+/// and settle back into the round sphere. On completion
+/// the cloud bursts back into the sphere around a
+/// checkmark. Grains keep the one uniform diameter
+/// throughout; only position, opacity and shade change.
+/// Reduce Motion replaces the motion with a still,
+/// contracted sphere and the checkmark. The camera-read
+/// celebration keeps its own full-display warp.
 enum ParticleTransferPhase: Equatable {
     case idle
     /// The other iPhone is nearby; the value is how strongly
@@ -2313,6 +2331,25 @@ enum ParticleTransferDirection {
     case outward
 }
 
+/// How the cloud is presented. The Pudd1eShare entry on
+/// the profiles screen keeps the small framed sphere. The
+/// sending screen shows the round pattern a camera can
+/// read, then the round sphere being sucked in; the
+/// receiving screen shows the round sphere streaming in.
+/// Only the camera-read celebration warps the whole
+/// pictured display.
+enum ParticleSpherePresentation {
+    case framed
+    case cameraReadableEffect
+    case roundEffect
+    case fullScreenWarpEffect
+
+    var fillsDisplay: Bool { self != .framed }
+    var isRoundEffect: Bool {
+        self == .cameraReadableEffect || self == .roundEffect
+    }
+}
+
 struct ParticleSphereView: View, Animatable {
     let particles: [ParticleCode.DisplayParticle]
     let chunks: [[UInt8]]
@@ -2323,13 +2360,7 @@ struct ParticleSphereView: View, Animatable {
     let invisibleImages: [CGImage]
     let transferPhase: ParticleTransferPhase
     let transferDirection: ParticleTransferDirection
-    /// Effect screens use the whole display: the cloud,
-    /// spirals, trails, shockwaves and backdrop reach every
-    /// edge, and the pictured scene itself warps toward or
-    /// away from the centre. The small sphere inside the
-    /// Pudd1eShare entry on the profiles screen keeps the
-    /// original square form.
-    let fillsScreen: Bool
+    let presentation: ParticleSpherePresentation
     /// Displayed intensity and progress. Parents animate
     /// changes to the phase with an ease-in-out curve, and
     /// SwiftUI interpolates these two values, so chunky
@@ -2351,11 +2382,11 @@ struct ParticleSphereView: View, Animatable {
     init(particles: [ParticleCode.DisplayParticle], code: String,
          transferPhase: ParticleTransferPhase = .idle,
          transferDirection: ParticleTransferDirection = .inward,
-         fillsScreen: Bool = false) {
+         presentation: ParticleSpherePresentation = .framed) {
         self.particles = particles
         self.transferPhase = transferPhase
         self.transferDirection = transferDirection
-        self.fillsScreen = fillsScreen
+        self.presentation = presentation
         self.displayedIntensity = transferPhase.intensity
         self.displayedProgress = transferPhase.progress
         let chunks = TemporalPixelCode.chunks(for: code)
@@ -2442,9 +2473,102 @@ struct ParticleSphereView: View, Animatable {
         return grains
     }()
 
+    /// The sphere is round on every presentation: one
+    /// radius from the shorter side, used for both axes,
+    /// never stretched to the display's height. Effect
+    /// screens sit it a little above centre, clear of the
+    /// status panel along the bottom.
+    static func sphereRadius(
+        for size: CGSize,
+        presentation: ParticleSpherePresentation) -> Double {
+        let side = Double(min(size.width, size.height))
+        switch presentation {
+        case .framed:
+            return side * 0.425
+        case .cameraReadableEffect, .roundEffect:
+            return side * 0.45
+        case .fullScreenWarpEffect:
+            return side * 0.54
+        }
+    }
+
+    static func sceneCenter(
+        for size: CGSize,
+        presentation: ParticleSpherePresentation) -> CGPoint {
+        CGPoint(
+            x: size.width / 2,
+            y: size.height * (presentation.isRoundEffect
+                ? 0.42 : 0.5))
+    }
+
+    /// While the sending screen waits or gathers, the flat
+    /// round pattern is fully present and the turning
+    /// sphere is not drawn at all, so nothing crosses the
+    /// cells a camera measures. The two cross over with
+    /// the phase blend once settings start moving.
+    static func cameraPatternOpacity(
+        presentation: ParticleSpherePresentation,
+        phase: ParticleTransferPhase,
+        previousPhase: ParticleTransferPhase,
+        transitionWeight: Double) -> Double {
+        guard presentation == .cameraReadableEffect else {
+            return 0
+        }
+        func value(_ phase: ParticleTransferPhase) -> Double {
+            switch phase {
+            case .idle, .gathering: return 1
+            case .transferring, .complete: return 0
+            }
+        }
+        return ParticleEffectMotion.mix(
+            value(previousPhase), value(phase),
+            transitionWeight)
+    }
+
+    static func sphereOpacity(
+        presentation: ParticleSpherePresentation,
+        phase: ParticleTransferPhase,
+        previousPhase: ParticleTransferPhase,
+        transitionWeight: Double) -> Double {
+        guard presentation == .cameraReadableEffect else {
+            return 1
+        }
+        return 1 - cameraPatternOpacity(
+            presentation: presentation, phase: phase,
+            previousPhase: previousPhase,
+            transitionWeight: transitionWeight)
+    }
+
+    /// The whole round sphere's size through a transfer:
+    /// it shrinks as it is sucked in on the sending side
+    /// and grows back as it streams in on the receiving
+    /// side, eased slow-fast-slow like every other part
+    /// of the effect. Individual grains spiral inside it.
+    static func transferRadialScale(
+        phase: ParticleTransferPhase,
+        direction: ParticleTransferDirection,
+        intensity: Double, progress: Double) -> Double {
+        switch phase {
+        case .idle:
+            return 1
+        case .gathering:
+            let eased = ParticleEffectMotion.easeInOut(intensity)
+            return direction == .inward
+                ? 1 - 0.06 * eased
+                : 0.78 + 0.14 * eased
+        case .transferring:
+            let eased = ParticleEffectMotion.easeInOut(progress)
+            return direction == .inward
+                ? ParticleEffectMotion.mix(1, 0.16, eased)
+                : ParticleEffectMotion.mix(0.18, 1, eased)
+        case .complete:
+            return 1
+        }
+    }
+
     var body: some View {
         Group {
-            if fillsScreen {
+            if presentation.fillsDisplay {
                 fullScreenScene
             } else {
                 scene
@@ -2494,18 +2618,23 @@ struct ParticleSphereView: View, Animatable {
             // background colour, underneath the grains. Only
             // this layer needs 60 fps; the cloud itself turns
             // at 30 fps, so the expensive grain drawing is not
-            // doubled.
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0,
-                                    paused: ParticleCode.sphereAnimationPaused(
-                                        reduceMotion: reduceMotion,
-                                        isVisible: isVisible))) { timeline in
-                Canvas { context, size in
-                    drawInvisibleCode(in: &context, size: size,
-                                      date: timeline.date)
+            // doubled. It stays in the framed entry only: on
+            // the sending screen the round pattern itself is
+            // what a camera reads, and an alternating layer
+            // over it would only muddy that capture.
+            if presentation == .framed {
+                TimelineView(.animation(minimumInterval: 1.0 / 60.0,
+                                        paused: ParticleCode.sphereAnimationPaused(
+                                            reduceMotion: reduceMotion,
+                                            isVisible: isVisible))) { timeline in
+                    Canvas { context, size in
+                        drawInvisibleCode(in: &context, size: size,
+                                          date: timeline.date)
+                    }
                 }
             }
             TimelineView(.animation(
-                minimumInterval: fillsScreen
+                minimumInterval: presentation.fillsDisplay
                     && (transferPhase != .idle
                         || previousTransferPhase != .idle)
                     ? 1.0 / 60.0 : 1.0 / 30.0,
@@ -2516,19 +2645,26 @@ struct ParticleSphereView: View, Animatable {
                     draw(in: &context, size: size, date: timeline.date)
                 }
             }
-            if transferPhase != .idle
-                || previousTransferPhase != .idle {
+            // No spirals or core over the waiting pattern:
+            // the round pattern stays clean for a camera
+            // until settings actually start moving.
+            if (transferPhase != .idle
+                || previousTransferPhase != .idle)
+                && (presentation != .cameraReadableEffect
+                    || transferPhase.kind >= 2
+                    || previousTransferPhase.kind >= 2) {
                 transferOverlay
             }
         }
     }
 
-    /// The effect scene at display size. A Metal distortion
-    /// shader remaps the backdrop, grains, spirals, trails,
-    /// core and checkmark together, so the screen itself
-    /// twists and collapses into the centre while sending,
-    /// then opens back outward while receiving. Controls
-    /// and status text sit above this view in each effect
+    /// The effect scene at display size. Pudd1eShare keeps
+    /// its round sphere on a quiet backdrop; only the
+    /// camera-read celebration remaps the backdrop, grains,
+    /// spirals, trails, core and checkmark together with a
+    /// Metal distortion shader, so that pictured screen
+    /// itself twists and opens back outward. Controls and
+    /// status text sit above this view in each effect
     /// screen and stay readable.
     private var fullScreenScene: some View {
         GeometryReader { geometry in
@@ -2552,7 +2688,9 @@ struct ParticleSphereView: View, Animatable {
                                     .truncatingRemainder(
                                         dividingBy: 1000)))),
                         maxSampleOffset: geometry.size,
-                        isEnabled: !reduceMotion
+                        isEnabled: presentation
+                            == .fullScreenWarpEffect
+                            && !reduceMotion
                             && (transferPhase != .idle
                                 || previousTransferPhase != .idle))
             }
@@ -2561,14 +2699,27 @@ struct ParticleSphereView: View, Animatable {
     }
 
     private var fullScreenBackdrop: some View {
+        // The round Pudd1eShare sphere sits on a neutral
+        // backdrop, near-black or near-white, so the blue
+        // grains read cleanly to a camera as well as to the
+        // eye. The camera-read celebration keeps its deep
+        // blue field.
         LinearGradient(
-            colors: colorScheme == .dark
-                ? [Color(red: 0.005, green: 0.015, blue: 0.055),
-                   Color(red: 0.01, green: 0.05, blue: 0.16),
-                   Color.black]
-                : [Color(red: 0.90, green: 0.96, blue: 1),
-                   Color(red: 0.74, green: 0.88, blue: 1),
-                   Color(red: 0.94, green: 0.98, blue: 1)],
+            colors: presentation.isRoundEffect
+                ? (colorScheme == .dark
+                    ? [Color(red: 0.02, green: 0.02, blue: 0.03),
+                       Color.black,
+                       Color(red: 0.03, green: 0.03, blue: 0.04)]
+                    : [Color.white,
+                       Color(red: 0.96, green: 0.97, blue: 0.98),
+                       Color(red: 0.92, green: 0.94, blue: 0.96)])
+                : (colorScheme == .dark
+                    ? [Color(red: 0.005, green: 0.015, blue: 0.055),
+                       Color(red: 0.01, green: 0.05, blue: 0.16),
+                       Color.black]
+                    : [Color(red: 0.90, green: 0.96, blue: 1),
+                       Color(red: 0.74, green: 0.88, blue: 1),
+                       Color(red: 0.94, green: 0.98, blue: 1)]),
             startPoint: .topLeading,
             endPoint: .bottomTrailing)
         .ignoresSafeArea()
@@ -2660,7 +2811,7 @@ struct ParticleSphereView: View, Animatable {
     @ViewBuilder
     private var transferOverlay: some View {
         TimelineView(.animation(
-            minimumInterval: fillsScreen
+            minimumInterval: presentation.fillsDisplay
                 && (transferPhase != .idle
                     || previousTransferPhase != .idle)
                 ? 1.0 / 60.0 : 1.0 / 30.0,
@@ -2684,8 +2835,15 @@ struct ParticleSphereView: View, Animatable {
                             startRadius: 0,
                             endRadius: min(geometry.size.width,
                                            geometry.size.height) / 2))
-                        .frame(width: geometry.size.width,
-                               height: geometry.size.height)
+                        .frame(
+                            width: min(geometry.size.width,
+                                       geometry.size.height),
+                            height: min(geometry.size.width,
+                                        geometry.size.height))
+                        .offset(y: Self.sceneCenter(
+                            for: geometry.size,
+                            presentation: presentation).y
+                            - geometry.size.height / 2)
                     if !reduceMotion {
                         Canvas { context, size in
                             drawBlendedTransferSpirals(
@@ -2718,6 +2876,10 @@ struct ParticleSphereView: View, Animatable {
                                 date: timeline.date))
                         .blur(radius: 14)
                         .opacity(coreOpacity(date: timeline.date))
+                        .offset(y: Self.sceneCenter(
+                            for: geometry.size,
+                            presentation: presentation).y
+                            - geometry.size.height / 2)
                     if transferPhase == .complete {
                         Image(systemName: "checkmark")
                             .font(.system(size: 40, weight: .bold))
@@ -2730,6 +2892,10 @@ struct ParticleSphereView: View, Animatable {
                                 date: timeline.date))
                             .opacity(checkmarkOpacity(
                                 date: timeline.date))
+                            .offset(y: Self.sceneCenter(
+                                for: geometry.size,
+                                presentation: presentation).y
+                                - geometry.size.height / 2)
                     }
                 }
                 .frame(width: geometry.size.width,
@@ -2894,7 +3060,7 @@ struct ParticleSphereView: View, Animatable {
         elapsed: Double, intensity rawIntensity: Double,
         progress: Double, opacityScale: Double) {
         let side = Double(min(size.width, size.height))
-        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let center = Self.sceneCenter(for: size, presentation: presentation)
         let intensity = rawIntensity * opacityScale
         guard intensity > 0.001 else { return }
         let direction: Double
@@ -2902,14 +3068,25 @@ struct ParticleSphereView: View, Animatable {
         case .inward: direction = 1
         case .outward: direction = -1
         }
+        // Every orbit is a circle around the sphere's own
+        // centre, measured from the shorter side for both
+        // axes, and it shrinks or grows with the round
+        // sphere itself through the transfer.
+        let overallScale = Self.transferRadialScale(
+            phase: phase, direction: transferDirection,
+            intensity: rawIntensity, progress: progress)
         for arm in 0..<5 {
             var path = Path()
             let steps = 80
             for step in 0...steps {
                 let fraction = Double(step) / Double(steps)
-                let radiusFraction = (fillsScreen
-                    ? 0.025 + 0.60 * fraction
-                    : 0.045 + 0.43 * fraction)
+                let spiralOuter =
+                    presentation == .fullScreenWarpEffect
+                    ? 0.60
+                    : presentation.isRoundEffect ? 0.47 : 0.43
+                let radiusFraction = (0.025
+                    + spiralOuter * fraction)
+                    * overallScale
                     * (1 - 0.10
                        * ParticleEffectMotion.easeInOut(progress))
                 let angle = Double(arm) * 2 * Double.pi / 5
@@ -2917,10 +3094,10 @@ struct ParticleSphereView: View, Animatable {
                                    + fraction * 5.6)
                 let point = CGPoint(
                     x: Double(center.x)
-                        + Double(size.width) * radiusFraction
+                        + side * radiusFraction
                         * cos(angle),
                     y: Double(center.y)
-                        + Double(size.height) * radiusFraction
+                        + side * radiusFraction
                         * sin(angle))
                 if step == 0 {
                     path.move(to: point)
@@ -2959,8 +3136,12 @@ struct ParticleSphereView: View, Animatable {
                     cycleRaw - floor(cycleRaw))
                 let angle = seed * 2 * Double.pi
                     + direction * elapsed * 0.45
-                let outer = fillsScreen ? 0.66 : 0.49
-                let inner = fillsScreen ? 0.08 : 0.15
+                let outer = (presentation
+                    == .fullScreenWarpEffect ? 0.66 : 0.50)
+                    * overallScale
+                let inner = (presentation
+                    == .fullScreenWarpEffect ? 0.08 : 0.06)
+                    * overallScale
                 let head = direction > 0
                     ? outer - (outer - inner) * cycle
                     : inner + (outer - inner) * cycle
@@ -2969,14 +3150,14 @@ struct ParticleSphereView: View, Animatable {
                     : head - 0.075
                 streaks.move(to: CGPoint(
                     x: Double(center.x)
-                        + Double(size.width) * tail * cos(angle),
+                        + side * tail * cos(angle),
                     y: Double(center.y)
-                        + Double(size.height) * tail * sin(angle)))
+                        + side * tail * sin(angle)))
                 streaks.addLine(to: CGPoint(
                     x: Double(center.x)
-                        + Double(size.width) * head * cos(angle),
+                        + side * head * cos(angle),
                     y: Double(center.y)
-                        + Double(size.height) * head * sin(angle)))
+                        + side * head * sin(angle)))
             }
             context.stroke(
                 streaks,
@@ -2994,11 +3175,12 @@ struct ParticleSphereView: View, Animatable {
                     - Double(ringIndex) * 0.14) / 0.85
                 guard rawValue > 0, rawValue < 1 else { continue }
                 let value = ParticleEffectMotion.easeInOut(rawValue)
-                let radiusFraction = fillsScreen
-                    ? 0.05 + 0.72 * value
-                    : 0.08 + 0.42 * value
-                let radiusX = Double(size.width) * radiusFraction
-                let radiusY = Double(size.height) * radiusFraction
+                let radiusFraction =
+                    presentation == .fullScreenWarpEffect
+                    ? 0.05 + 0.62 * value
+                    : 0.08 + 0.44 * value
+                let radiusX = side * radiusFraction
+                let radiusY = side * radiusFraction
                 var wave = Path()
                 wave.addEllipse(in: CGRect(
                     x: Double(center.x) - radiusX,
@@ -3016,12 +3198,14 @@ struct ParticleSphereView: View, Animatable {
             }
         }
         // A dashed ring contracting toward the core.
-        let ringFraction = (fillsScreen
+        let ringFraction = (presentation
+            == .fullScreenWarpEffect
             ? 0.64 - 0.18 * intensity
-            : 0.47 - 0.13 * intensity)
+            : 0.49 - 0.10 * intensity)
+            * overallScale
             * (1 + 0.018 * sin(elapsed * 5))
-        let ringRadiusX = Double(size.width) * ringFraction
-        let ringRadiusY = Double(size.height) * ringFraction
+        let ringRadiusX = side * ringFraction
+        let ringRadiusY = side * ringFraction
         var ring = Path()
         ring.addEllipse(in: CGRect(
             x: Double(center.x) - ringRadiusX,
@@ -3105,22 +3289,127 @@ struct ParticleSphereView: View, Animatable {
             in: CGRect(origin: .zero, size: size))
     }
 
+    /// The round pattern the sending screen waits with.
+    /// Data and sync grains sit exactly where the flat
+    /// pattern puts them, at one uniform diameter, over
+    /// decorative grains that keep clear of every cell
+    /// centre, on a neutral backdrop with no alternating
+    /// layer over it. A camera capture of this disc
+    /// measures the same cells as a rendered pattern.
+    /// Gathering only scales the whole disc a little and
+    /// brightens its glow as the other iPhone approaches;
+    /// no grain moves relative to another, so it stays
+    /// readable until settings start moving.
+    private func drawCameraPattern(
+        in context: inout GraphicsContext,
+        size: CGSize, date: Date, opacity: Double) {
+        guard opacity > 0.001 else { return }
+        let center = Self.sceneCenter(
+            for: size, presentation: presentation)
+        let sphereRadius = Self.sphereRadius(
+            for: size, presentation: presentation)
+        let patternScale = sphereRadius / 1.04
+        let dotDiameter = 2 * ParticleCode.uniformRadius
+            * patternScale
+        let emphasis = transferPhase.kind == 1
+            ? ParticleEffectMotion.easeInOut(displayedIntensity)
+            : 0
+        let breathe = reduceMotion ? 1
+            : 1 + 0.006 * sin(
+                date.timeIntervalSinceReferenceDate * 0.7)
+        let scale = patternScale
+            * (1 + 0.018 * emphasis) * breathe
+        let dark = colorScheme == .dark
+
+        var glow = Path()
+        glow.addEllipse(in: CGRect(
+            x: Double(center.x) - sphereRadius * 1.04,
+            y: Double(center.y) - sphereRadius * 1.04,
+            width: sphereRadius * 2.08,
+            height: sphereRadius * 2.08))
+        context.fill(
+            glow,
+            with: .radialGradient(
+                Gradient(colors: [
+                    Color.blue.opacity(
+                        (0.10 + 0.12 * emphasis) * opacity),
+                    Color.cyan.opacity(
+                        (0.05 + 0.06 * emphasis) * opacity),
+                    Color.blue.opacity(0),
+                ]),
+                center: center, startRadius: 0,
+                endRadius: sphereRadius * 1.04))
+
+        func dotPath(x: Double, y: Double) -> Path {
+            var path = Path()
+            path.addEllipse(in: CGRect(
+                x: Double(center.x) + x * scale
+                    - dotDiameter / 2,
+                y: Double(center.y) + y * scale
+                    - dotDiameter / 2,
+                width: dotDiameter, height: dotDiameter))
+            return path
+        }
+
+        var buckets = [Path](repeating: Path(), count: 24)
+        for grain in ParticleCode.cameraPatternDecorativeGrains {
+            let alphaBucket = min(
+                5, max(0, Int(grain.alpha * 12)))
+            let shadeBucket = min(
+                3, max(0, Int(grain.shade * 4)))
+            buckets[alphaBucket * 4 + shadeBucket]
+                .addPath(dotPath(x: grain.x, y: grain.y))
+        }
+        for (index, path) in buckets.enumerated()
+        where !path.isEmpty {
+            let shade = (Double(index % 4) + 0.5) / 4
+            let alpha = (Double(index / 4) + 0.5) / 12
+            context.fill(
+                path,
+                with: .color(Color(
+                    red: 0.04 + 0.20 * shade,
+                    green: 0.42 + 0.30 * shade,
+                    blue: 1.0).opacity(
+                        alpha * opacity * (dark ? 1 : 1.15))))
+        }
+
+        var dataPath = Path()
+        for particle in particles {
+            dataPath.addPath(
+                dotPath(x: particle.x, y: particle.y))
+        }
+        context.fill(
+            dataPath,
+            with: .color(Color(
+                red: 0.04, green: 0.47, blue: 1.0)
+                .opacity(opacity)))
+    }
+
     private func draw(in context: inout GraphicsContext,
                       size: CGSize, date: Date) {
-        let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        // On an effect screen the cloud is stretched over
-        // the whole display instead of sitting as a small
-        // sphere in the middle: grains begin at the edges
-        // and corners and are pulled across the full height.
-        let sphereRadiusX = Double(size.width)
-            * (fillsScreen ? 0.54 : 0.425)
-        let sphereRadiusY = Double(size.height)
-            * (fillsScreen ? 0.54 : 0.425)
+        let center = Self.sceneCenter(
+            for: size, presentation: presentation)
+        // One radius from the shorter side for both axes:
+        // the cloud is a round sphere on every screen,
+        // never stretched to the display's height.
+        let sphereRadius = Self.sphereRadius(
+            for: size, presentation: presentation)
         // One diameter for every grain on screen: decorative,
         // data and sync grains alike, near or far.
         let grainDiameter = max(
             1.35, Double(min(size.width, size.height))
-                * (fillsScreen ? 0.0052 : 0.0046))
+                * (presentation.isRoundEffect ? 0.0068
+                   : presentation == .fullScreenWarpEffect
+                   ? 0.0052 : 0.0046))
+        let blendWeight = transitionWeight(date: date)
+        let patternOpacity = Self.cameraPatternOpacity(
+            presentation: presentation, phase: transferPhase,
+            previousPhase: previousTransferPhase,
+            transitionWeight: blendWeight)
+        let sphereOpacity = Self.sphereOpacity(
+            presentation: presentation, phase: transferPhase,
+            previousPhase: previousTransferPhase,
+            transitionWeight: blendWeight)
         let time = reduceMotion
             ? 0 : date.timeIntervalSinceReferenceDate
         // One slow turn in about forty seconds, with a gentle
@@ -3143,9 +3432,9 @@ struct ParticleSphereView: View, Animatable {
             let depth = min(1, max(0, (z2 + 1.15) / 2.3))
             return Projected(
                 x: Double(center.x)
-                    + x1 * sphereRadiusX * perspective,
+                    + x1 * sphereRadius * perspective,
                 y: Double(center.y)
-                    + y1 * sphereRadiusY * perspective,
+                    + y1 * sphereRadius * perspective,
                 alpha: alpha * (0.16 + 0.84 * pow(depth, 1.35)),
                 shade: min(1, max(0, shade * 0.75 + depth * 0.25)),
                 trailX: Double(center.x), trailY: Double(center.y),
@@ -3192,7 +3481,11 @@ struct ParticleSphereView: View, Animatable {
                         + grainPhase * 2 * Double.pi))
                 let point = transferPoint(
                     grain,
-                    radialScale: 1 - 0.13 * pull,
+                    radialScale: Self.transferRadialScale(
+                        phase: phase,
+                        direction: transferDirection,
+                        intensity: intensity, progress: progress)
+                        * (1 - 0.07 * pull),
                     twist: reduceMotion
                         ? 0.18 * easedIntensity
                         : 0.28 * pull * sin(
@@ -3212,7 +3505,11 @@ struct ParticleSphereView: View, Animatable {
                 if reduceMotion {
                     let point = transferPoint(
                         grain,
-                        radialScale: 1 - 0.22 * easedProgress,
+                        radialScale: Self.transferRadialScale(
+                            phase: phase,
+                            direction: transferDirection,
+                            intensity: intensity,
+                            progress: progress),
                         twist: transferDirection == .outward
                             ? -0.35 * easedProgress
                             : 0.35 * easedProgress)
@@ -3234,16 +3531,21 @@ struct ParticleSphereView: View, Animatable {
                 // itself has no visible seam.
                 let easedCycle =
                     ParticleEffectMotion.easeInOut(cycle)
+                let overallScale = Self.transferRadialScale(
+                    phase: phase, direction: transferDirection,
+                    intensity: intensity, progress: progress)
                 func radialAndTwist(
                     _ value: Double) -> (Double, Double) {
                     if inward {
                         return (
-                            pow(1 - value, 1.45) * 0.98 + 0.015,
+                            (pow(1 - value, 1.45) * 0.98 + 0.015)
+                                * overallScale,
                             value * value * 6.8
                                 + elapsed * 0.75)
                     }
                     return (
-                        pow(value, 0.72) * 0.98 + 0.015,
+                        (pow(value, 0.72) * 0.98 + 0.015)
+                            * overallScale,
                         -(value * value * 6.8
                           + elapsed * 0.75))
                 }
@@ -3320,7 +3622,6 @@ struct ParticleSphereView: View, Animatable {
         // grain. Positions, alpha, shade and trails all
         // cross over with the same ease-in-out weight, so
         // no grain teleports when the phase changes.
-        let blendWeight = transitionWeight(date: date)
         let previousElapsed = reduceMotion ? 0
             : previousPhaseElapsed(date: date)
         func blendedTransformed(
@@ -3361,6 +3662,9 @@ struct ParticleSphereView: View, Animatable {
         var projected: [Projected] = []
         projected.reserveCapacity(Self.decorativeGrains.count
                                   + particles.count)
+        // While the camera pattern is fully present, the
+        // turning sphere is not drawn at all.
+        if sphereOpacity > 0.001 {
         for (index, grain) in Self.decorativeGrains.enumerated() {
             // Slightly different speeds, faster at the equator,
             // so the cloud swirls instead of turning rigidly.
@@ -3390,8 +3694,14 @@ struct ParticleSphereView: View, Animatable {
                 grainPhase: particle.phase, speed: 1,
                 index: 13000 + offset))
         }
+        }
+        if sphereOpacity < 1 {
+            for index in projected.indices {
+                projected[index].alpha *= sphereOpacity
+            }
+        }
 
-        if fillsScreen {
+        if presentation == .fullScreenWarpEffect {
             drawFullScreenBackdrop(
                 in: &context, size: size, date: date)
         }
@@ -3447,6 +3757,12 @@ struct ParticleSphereView: View, Animatable {
                 with: .color(Color(red: red, green: green, blue: 1.0)
                     .opacity(alpha)))
         }
+        // The waiting pattern fades out over the emerging
+        // sphere as the transfer begins, with the same
+        // ease-in-out blend as every grain.
+        drawCameraPattern(
+            in: &context, size: size, date: date,
+            opacity: patternOpacity)
     }
 }
 
@@ -3625,6 +3941,72 @@ enum ParticleCode {
         }
         return particles
     }
+
+    /// Every data and sync cell centre, in the same disc
+    /// coordinates as the display particles. The camera
+    /// pattern shown on the Pudd1eShare sending screen keeps
+    /// its decorative grains clear of these centres, so a
+    /// camera capture measures the same present-or-absent
+    /// cells as a rendered pattern.
+    static var cameraPatternCellPositions: [(Double, Double)] {
+        dataCells + syncCells.map { $0.0 }
+    }
+
+    struct CameraPatternGrain {
+        var x: Double
+        var y: Double
+        var alpha: Double
+        var shade: Double
+    }
+
+    /// Fine decorative grains for the round pattern the
+    /// sending screen shows while it waits. They fill the
+    /// disc so it reads as one gathered cloud, at the same
+    /// uniform diameter as the data and sync grains, but
+    /// none sits near a cell centre: the pattern stays
+    /// readable by the other iPhone's camera exactly as
+    /// drawn, with no moving grain crossing a cell.
+    static let cameraPatternDecorativeGrains:
+        [CameraPatternGrain] = {
+        var seed: UInt64 = 0x6A09E667F3BCC909
+        func rand() -> Double {
+            seed = seed &* 6364136223846793005
+                &+ 1442695040888963407
+            return Double((seed >> 33) % 100000) / 100000
+        }
+        let cells = cameraPatternCellPositions
+        var grains: [CameraPatternGrain] = []
+        grains.reserveCapacity(3200)
+        var attempts = 0
+        while grains.count < 3200, attempts < 24000 {
+            attempts += 1
+            let angle = rand() * 2 * Double.pi
+            // Denser toward the shell, filled through the
+            // middle, dissolving just past the rim.
+            let radius = pow(rand(), 0.5) * 1.04
+            let x = radius * cos(angle)
+            let y = radius * sin(angle)
+            let clearOfCells = cells.allSatisfy { cell in
+                let dx = x - cell.0
+                let dy = y - cell.1
+                return dx * dx + dy * dy >= 0.042 * 0.042
+            }
+            guard clearOfCells else { continue }
+            // No cells sit inside the innermost sync ring,
+            // so thin the middle out; otherwise it gathers
+            // into a dense blob instead of a sphere.
+            if radius < 0.28, rand() > 0.35 { continue }
+            let shell = min(1, radius)
+            let rimFade = radius > 0.96
+                ? max(0.35, 1 - (radius - 0.96) * 6) : 1
+            grains.append(CameraPatternGrain(
+                x: x, y: y,
+                alpha: (0.10 + 0.10 * shell + 0.06 * rand())
+                    * rimFade,
+                shade: rand()))
+        }
+        return grains
+    }()
 
     // MARK: Rendering
 
