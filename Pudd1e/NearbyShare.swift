@@ -1304,6 +1304,15 @@ struct Pudd1eShareReceiverView: View {
         }
     }
 
+    private var isActive: Bool {
+        switch presentationState {
+        case .connecting, .transferring:
+            return true
+        case .received, .failed:
+            return false
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -1313,8 +1322,7 @@ struct Pudd1eShareReceiverView: View {
                     Spacer(minLength: 0)
                     Pudd1eShareEmblemView(
                         symbol: emblemSymbol,
-                        isActive: presentationState == .connecting
-                            || presentationState == .transferring,
+                        isActive: isActive,
                         isComplete: presentationState == .received,
                         isFailed: presentationState == .failed)
                     Spacer(minLength: 0)
