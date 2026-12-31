@@ -60,7 +60,7 @@ struct ToolsView: View {
              detail: CL("作成、復元、書き出し", "Create, restore and export", "创建、恢复与导出", "Crear, restaurar y exportar"),
              keywords: CL("MobileGestalt 復元 書き出し", "MobileGestalt restore export", "MobileGestalt 恢复 导出", "MobileGestalt restaurar exportar")),
         Item(route: .profilesAndCode, section: L("管理"), title: L("プロファイルと設定コード"), symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: L("保存と共有"),
-             keywords: CL("設定コード 青い粒子 動画 画素 見えないデータ JSON 共有 復元 プリセット", "settings code blue particles video pixels invisible data JSON share restore presets", "设置代码 蓝色粒子 视频 像素 不可见数据 JSON 分享 恢复 预设", "código de ajustes partículas azules video píxeles datos invisibles JSON compartir restaurar preajustes")),
+             keywords: CL("Pudd1eShare 設定コード 青い粒子 動画 画素 見えないデータ JSON 共有 復元 プリセット 近づけて共有 自動で受け取る Bluetooth", "Pudd1eShare settings code blue particles video pixels invisible data JSON share restore presets share by bringing close receive automatically Bluetooth", "Pudd1eShare 设置代码 蓝色粒子 视频 像素 不可见数据 JSON 分享 恢复 预设 靠近共享 自动接收 蓝牙", "Pudd1eShare código de ajustes partículas azules video píxeles datos invisibles JSON compartir restaurar preajustes compartir acercando recibir automáticamente Bluetooth")),
         Item(route: .history, section: L("管理"), title: L("変更履歴"), symbol: "list.bullet.clipboard.fill", color: .orange, detail: L("適用と復元の記録")),
         Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名"),
              keywords: CL("ProductType 機種名 サブタイプ ArtworkDeviceSubType", "ProductType model name subtype ArtworkDeviceSubType", "ProductType 机型名称 子类型 ArtworkDeviceSubType", "ProductType nombre del modelo subtipo ArtworkDeviceSubType")),
@@ -290,6 +290,10 @@ struct ProfilesAndCodeView: View {
     @State private var showingCamera = false
     @State private var generatingVideo = false
     @State private var saveNeedsSettings = false
+    @State private var showingPudd1eShare = false
+    @State private var nearbySendCode = ""
+    @ObservedObject private var shareReceiver =
+        Pudd1eShareReceiver.shared
 
     private var loadFailureText: String {
         CL("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真または動画のいずれかを確認してください。",
@@ -508,6 +512,98 @@ struct ProfilesAndCodeView: View {
                                                "Sphere of blue particles",
                                                "蓝色粒子球",
                                                "Esfera de partículas azules"))
+                    // Pudd1eShare is the large, unmistakable
+                    // frame on this screen. Only the sending
+                    // side presses it; the receiving iPhone
+                    // is simply brought close and receives
+                    // by itself.
+                    Button {
+                        nearbySendCode = currentCode
+                        showingPudd1eShare = true
+                    } label: {
+                        HStack(spacing: 16) {
+                            Image(systemName: "iphone.radiowaves.left.and.right")
+                                .font(.system(
+                                    size: 34, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 68, height: 68)
+                                .background(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.blue,
+                                            Color.cyan,
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing),
+                                    in: RoundedRectangle(
+                                        cornerRadius: 21,
+                                        style: .continuous))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Pudd1eShare")
+                                    .font(.title3.bold())
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text(CL("近づけるだけで自動共有",
+                                        "Share automatically by bringing iPhones close",
+                                        "靠近即可自动共享",
+                                        "Comparte automáticamente al acercar los iPhone"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .fixedSize(
+                                        horizontal: false,
+                                        vertical: true)
+                                Text(CL("受け取る側は操作しません",
+                                        "No action needed on the receiving iPhone",
+                                        "接收方无需操作",
+                                        "Sin tocar el iPhone que recibe"))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(
+                                        horizontal: false,
+                                        vertical: true)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.headline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        .padding(18)
+                        .frame(maxWidth: .infinity, minHeight: 116)
+                        .background(
+                            Color.blue.opacity(0.10),
+                            in: RoundedRectangle(
+                                cornerRadius: 30,
+                                style: .continuous))
+                        .overlay {
+                            RoundedRectangle(
+                                cornerRadius: 30,
+                                style: .continuous)
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.blue.opacity(0.90),
+                                            Color.cyan.opacity(0.60),
+                                            Color.blue.opacity(0.38),
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing),
+                                    lineWidth: 2.5)
+                        }
+                        .shadow(color: Color.blue.opacity(0.16),
+                                radius: 14, y: 5)
+                        .contentShape(RoundedRectangle(
+                            cornerRadius: 30, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(generatingVideo)
+                    .accessibilityLabel("Pudd1eShare")
+                    .accessibilityHint(CL(
+                        "近づけるだけで自動共有。受け取る側は操作しません",
+                        "Share automatically by bringing iPhones close. No action needed on the receiving iPhone",
+                        "靠近即可自动共享。接收方无需操作",
+                        "Comparte automáticamente al acercar los iPhone. Sin tocar el iPhone que recibe"))
                     Button {
                         if let data = particlePNGData {
                             Task { await saveToPhotos(data) }
@@ -569,11 +665,6 @@ struct ProfilesAndCodeView: View {
                 }
             } header: {
                 Text(L("保存と共有"))
-            } footer: {
-                Text(CL("名前を付けて保存、JSON、文字列、青い粒子の写真や動画のどれでも同じ設定を共有できます。粒の大きさはすべて同じで、設定は写真や動画の画素にも目に見えない形で書き込まれます。共有する内容に識別子は含まれません。",
-                        "Share the same settings by saving them with a name, as JSON, as a string, or as a photo or video of blue particles. Every grain is the same size, and the settings are also written invisibly into the pixels of the photo or video. Shared content contains no identifiers.",
-                        "可以通过命名保存、JSON、字符串或蓝色粒子的照片或视频分享相同的设置。所有粒子的大小相同，设置还会以看不见的形式写入照片或视频的像素。分享内容不包含标识符。",
-                        "Comparte los mismos ajustes guardándolos con un nombre, como JSON, como texto o como foto o video de partículas azules. Todas las partículas tienen el mismo tamaño y los ajustes también se escriben de forma invisible en los píxeles de la foto o el video. El contenido compartido no contiene identificadores."))
             }
 
             Section {
@@ -619,6 +710,9 @@ struct ProfilesAndCodeView: View {
             }
 
             Section {
+                // No receiving button: Pudd1eShare receiving
+                // starts by itself when a sender is brought
+                // close.
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button { showingCamera = true } label: {
                         Label(L("カメラで撮影して読み込む"), systemImage: "camera.fill")
@@ -657,7 +751,18 @@ struct ProfilesAndCodeView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("プロファイルと設定コード"))
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { refreshExports() }
+        .onAppear {
+            refreshExports()
+            // Opening this screen enables Pudd1eShare
+            // receiving, including the one-time Bluetooth
+            // permission prompt in context. After that, the
+            // receiving side presses nothing.
+            shareReceiver.start(requestAuthorization: true)
+            consumeReceivedCode()
+        }
+        .onChange(of: shareReceiver.pendingCodeToStage) { _ in
+            consumeReceivedCode()
+        }
         .onChange(of: store.profiles.count) { _ in refreshExports() }
         .onChange(of: photoItem) { item in
             guard let item else { return }
@@ -689,6 +794,15 @@ struct ProfilesAndCodeView: View {
             }
             .ignoresSafeArea()
         }
+        .sheet(isPresented: $showingPudd1eShare) {
+            Pudd1eShareSenderView(
+                code: nearbySendCode,
+                particles: ParticleCode.displayParticles(
+                    onIndices: particleOnIndices,
+                    count: Presets.all.count,
+                    listHash: ParticleCode.listHash(
+                        Presets.all.map(\.id)))) { _ in }
+        }
         .fileImporter(isPresented: $importingFile,
                       allowedContentTypes: [.json, .image, .png, .jpeg,
                                             .movie, .mpeg4Movie,
@@ -715,6 +829,15 @@ struct ProfilesAndCodeView: View {
             if case .success = result {
                 saveResultText = L("ファイルに保存しました。")
             }
+        }
+    }
+
+    /// A code received by Pudd1eShare and confirmed on the
+    /// receiving screen is staged here, through the same
+    /// restore path as every other form.
+    private func consumeReceivedCode() {
+        if let code = shareReceiver.consumePendingCode() {
+            restore(fromText: code)
         }
     }
 
@@ -2303,7 +2426,62 @@ struct FeedbackReviewSheet: View {
 /// recover the chunk. The saved photo and file keep the flat,
 /// camera-readable arrangement, so existing codes stay
 /// readable; a saved video uses the same alternating frames.
-private struct ParticleSphereView: View {
+///
+/// Pudd1eShare drives the same cloud through a transfer
+/// effect. On the sending iPhone the grains spiral into
+/// the centre with fine trails, as if sucked in. On the
+/// receiving iPhone they stream in from the centre and
+/// settle into the sphere. On completion the cloud bursts
+/// back into the sphere around a checkmark. Grains keep
+/// the one uniform diameter throughout; only position,
+/// opacity and shade change. Reduce Motion replaces the
+/// motion with a still, contracted sphere and the
+/// checkmark.
+enum ParticleTransferPhase: Equatable {
+    case idle
+    /// The other iPhone is nearby; the value is how strongly
+    /// the cloud is pulled inward, from 0 to 1.
+    case gathering(Double)
+    /// Settings are moving; the value is progress, 0 to 1.
+    case transferring(Double)
+    case complete
+
+    var kind: Int {
+        switch self {
+        case .idle: return 0
+        case .gathering: return 1
+        case .transferring: return 2
+        case .complete: return 3
+        }
+    }
+
+    var intensity: Double {
+        switch self {
+        case .idle: return 0
+        case .gathering(let value): return min(1, max(0, value))
+        case .transferring, .complete: return 1
+        }
+    }
+
+    var progress: Double {
+        switch self {
+        case .transferring(let value):
+            return min(1, max(0, value))
+        case .complete: return 1
+        case .idle, .gathering: return 0
+        }
+    }
+}
+
+enum ParticleTransferDirection {
+    /// Grains are sucked into the centre.
+    case inward
+    /// Grains stream in from the centre and settle into
+    /// the sphere.
+    case outward
+}
+
+struct ParticleSphereView: View {
     let particles: [ParticleCode.DisplayParticle]
     let chunks: [[UInt8]]
     /// The fine background-colour layer for each chunk and
@@ -2311,9 +2489,15 @@ private struct ParticleSphereView: View {
     /// without smoothing. Drawing thousands of separate
     /// blocks every frame would make scrolling stutter.
     let invisibleImages: [CGImage]
+    let transferPhase: ParticleTransferPhase
+    let transferDirection: ParticleTransferDirection
 
-    init(particles: [ParticleCode.DisplayParticle], code: String) {
+    init(particles: [ParticleCode.DisplayParticle], code: String,
+         transferPhase: ParticleTransferPhase = .idle,
+         transferDirection: ParticleTransferDirection = .inward) {
         self.particles = particles
+        self.transferPhase = transferPhase
+        self.transferDirection = transferDirection
         let chunks = TemporalPixelCode.chunks(for: code)
         self.chunks = chunks
         self.invisibleImages = chunks.flatMap { chunk in
@@ -2326,6 +2510,7 @@ private struct ParticleSphereView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @State private var isVisible = false
+    @State private var transferPhaseStartedAt = Date()
 
     struct Grain {
         var x: Double
@@ -2342,6 +2527,9 @@ private struct ParticleSphereView: View {
         var y: Double
         var alpha: Double
         var shade: Double
+        var trailX: Double
+        var trailY: Double
+        var hasTrail: Bool
     }
 
     /// Fine decorative grains, fixed once so the cloud keeps
@@ -2414,6 +2602,9 @@ private struct ParticleSphereView: View {
                     draw(in: &context, size: size, date: timeline.date)
                 }
             }
+            if transferPhase != .idle {
+                transferOverlay
+            }
         }
         .aspectRatio(1, contentMode: .fit)
         .background(Color(uiColor: .secondarySystemGroupedBackground),
@@ -2423,6 +2614,276 @@ private struct ParticleSphereView: View {
                                     style: .continuous))
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
+        .onChange(of: transferPhase) { oldPhase, newPhase in
+            if oldPhase.kind != newPhase.kind {
+                transferPhaseStartedAt = Date()
+            }
+        }
+    }
+
+    /// The bright core, contracting spiral arms and, on
+    /// completion, the checkmark. The grains themselves are
+    /// transformed in the main drawing; this layer only
+    /// adds the centre they are sucked into.
+    @ViewBuilder
+    private var transferOverlay: some View {
+        TimelineView(.animation(
+            minimumInterval: 1.0 / 30.0,
+            paused: ParticleCode.sphereAnimationPaused(
+                reduceMotion: reduceMotion,
+                isVisible: isVisible))) { timeline in
+            GeometryReader { geometry in
+                ZStack {
+                    Circle()
+                        .fill(RadialGradient(
+                            colors: [
+                                Color.blue.opacity(
+                                    0.20 * transferPhase.intensity),
+                                Color.cyan.opacity(
+                                    0.08 * transferPhase.intensity),
+                                Color.blue.opacity(0),
+                            ],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: min(geometry.size.width,
+                                           geometry.size.height) / 2))
+                        .frame(width: geometry.size.width,
+                               height: geometry.size.height)
+                    if !reduceMotion {
+                        Canvas { context, size in
+                            drawTransferSpirals(
+                                in: &context, size: size,
+                                date: timeline.date)
+                        }
+                    }
+                    Circle()
+                        .fill(RadialGradient(
+                            colors: [
+                                Color.white.opacity(0.95),
+                                Color(red: 0.35, green: 0.72, blue: 1)
+                                    .opacity(0.75),
+                                Color.blue.opacity(0),
+                            ],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: coreDiameter(
+                                side: min(geometry.size.width,
+                                          geometry.size.height),
+                                date: timeline.date) / 2))
+                        .frame(
+                            width: coreDiameter(
+                                side: min(geometry.size.width,
+                                          geometry.size.height),
+                                date: timeline.date),
+                            height: coreDiameter(
+                                side: min(geometry.size.width,
+                                          geometry.size.height),
+                                date: timeline.date))
+                        .blur(radius: 14)
+                        .opacity(coreOpacity(date: timeline.date))
+                    if transferPhase == .complete {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 40, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 84, height: 84)
+                            .background(
+                                Color.blue.opacity(0.82), in: .circle)
+                            .glassEffect(.regular, in: .circle)
+                            .scaleEffect(checkmarkScale(
+                                date: timeline.date))
+                            .opacity(checkmarkOpacity(
+                                date: timeline.date))
+                    }
+                }
+                .frame(width: geometry.size.width,
+                       height: geometry.size.height)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func coreDiameter(side: CGFloat, date: Date) -> CGFloat {
+        let elapsed = max(
+            0, date.timeIntervalSince(transferPhaseStartedAt))
+        let pulse = reduceMotion
+            ? 0 : 0.08 * sin(elapsed * 7)
+        let base: Double
+        switch transferPhase {
+        case .idle:
+            base = 0
+        case .gathering(let intensity):
+            base = 0.16 + 0.20 * intensity
+        case .transferring(let progress):
+            base = 0.34 + 0.22 * progress
+        case .complete:
+            base = elapsed < 0.16 ? 0.62 : 0.42
+        }
+        return side * CGFloat(max(0, base + pulse))
+    }
+
+    private func coreOpacity(date: Date) -> Double {
+        switch transferPhase {
+        case .idle:
+            return 0
+        case .gathering(let intensity):
+            return 0.25 + 0.45 * intensity
+        case .transferring:
+            return 0.92
+        case .complete:
+            let elapsed = max(
+                0, date.timeIntervalSince(transferPhaseStartedAt))
+            return elapsed < 0.2 ? 1 : 0.55
+        }
+    }
+
+    private func checkmarkScale(date: Date) -> Double {
+        if reduceMotion { return 1 }
+        let elapsed = max(
+            0, date.timeIntervalSince(transferPhaseStartedAt))
+        let value = min(1, max(0, (elapsed - 0.10) / 0.45))
+        // A small overshoot, like a spring settling.
+        return 0.55 + 0.55 * value
+            + 0.10 * sin(value * Double.pi)
+    }
+
+    private func checkmarkOpacity(date: Date) -> Double {
+        if reduceMotion { return 1 }
+        let elapsed = max(
+            0, date.timeIntervalSince(transferPhaseStartedAt))
+        return min(1, max(0, (elapsed - 0.08) / 0.25))
+    }
+
+    /// Five spiral arms turning into the centre while
+    /// settings move, drawn under the grains' own trails.
+    private func drawTransferSpirals(
+        in context: inout GraphicsContext,
+        size: CGSize, date: Date) {
+        let side = Double(min(size.width, size.height))
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let elapsed = max(
+            0, date.timeIntervalSince(transferPhaseStartedAt))
+        let intensity = transferPhase.intensity
+        guard intensity > 0 else { return }
+        let direction: Double
+        switch transferDirection {
+        case .inward: direction = 1
+        case .outward: direction = -1
+        }
+        for arm in 0..<5 {
+            var path = Path()
+            let steps = 80
+            for step in 0...steps {
+                let fraction = Double(step) / Double(steps)
+                let radius = side * (0.045 + 0.43 * fraction)
+                    * (1 - 0.10 * transferPhase.progress)
+                let angle = Double(arm) * 2 * Double.pi / 5
+                    + direction * (elapsed * 2.4
+                                   + fraction * 5.6)
+                let point = CGPoint(
+                    x: Double(center.x) + radius * cos(angle),
+                    y: Double(center.y) + radius * sin(angle))
+                if step == 0 {
+                    path.move(to: point)
+                } else {
+                    path.addLine(to: point)
+                }
+            }
+            // A wide faint pass under a narrow bright one
+            // gives the arms a glowing edge.
+            context.stroke(
+                path,
+                with: .color(Color(
+                    red: 0.15, green: 0.55, blue: 1)
+                    .opacity(0.16 * intensity)),
+                style: StrokeStyle(
+                    lineWidth: max(3, side * 0.011),
+                    lineCap: .round))
+            context.stroke(
+                path,
+                with: .color(Color(
+                    red: 0.45, green: 0.80, blue: 1)
+                    .opacity(0.42 * intensity)),
+                style: StrokeStyle(
+                    lineWidth: max(1.2, side * 0.004),
+                    lineCap: .round))
+        }
+        // Speed lines racing along the transfer direction:
+        // inward on the sending iPhone, outward on the
+        // receiving one.
+        if case .transferring = transferPhase {
+            var streaks = Path()
+            for index in 0..<42 {
+                let seed = Double(index) * 0.61803398875
+                let cycleRaw = seed + elapsed * 0.85
+                let cycle = cycleRaw - floor(cycleRaw)
+                let angle = seed * 2 * Double.pi
+                    + direction * elapsed * 0.45
+                let head = direction > 0
+                    ? 0.49 - 0.34 * cycle
+                    : 0.15 + 0.34 * cycle
+                let tail = direction > 0
+                    ? head + 0.075
+                    : head - 0.075
+                streaks.move(to: CGPoint(
+                    x: Double(center.x)
+                        + side * tail * cos(angle),
+                    y: Double(center.y)
+                        + side * tail * sin(angle)))
+                streaks.addLine(to: CGPoint(
+                    x: Double(center.x)
+                        + side * head * cos(angle),
+                    y: Double(center.y)
+                        + side * head * sin(angle)))
+            }
+            context.stroke(
+                streaks,
+                with: .color(Color(
+                    red: 0.55, green: 0.85, blue: 1)
+                    .opacity(0.38 * intensity)),
+                style: StrokeStyle(
+                    lineWidth: max(1, side * 0.0032),
+                    lineCap: .round))
+        }
+        // Shockwave rings bursting out on completion.
+        if transferPhase == .complete {
+            for ringIndex in 0..<3 {
+                let value = (elapsed - Double(ringIndex) * 0.14)
+                    / 0.85
+                guard value > 0, value < 1 else { continue }
+                let radius = side * (0.08 + 0.42 * value)
+                var wave = Path()
+                wave.addEllipse(in: CGRect(
+                    x: Double(center.x) - radius,
+                    y: Double(center.y) - radius,
+                    width: radius * 2, height: radius * 2))
+                context.stroke(
+                    wave,
+                    with: .color(Color(
+                        red: 0.45, green: 0.80, blue: 1)
+                        .opacity(0.55 * (1 - value))),
+                    style: StrokeStyle(
+                        lineWidth: max(
+                            1, side * 0.006 * (1 - value)),
+                        lineCap: .round))
+            }
+        }
+        // A dashed ring contracting toward the core.
+        let ringRadius = side * (0.47 - 0.13 * intensity)
+            * (1 + 0.018 * sin(elapsed * 5))
+        var ring = Path()
+        ring.addEllipse(in: CGRect(
+            x: Double(center.x) - ringRadius,
+            y: Double(center.y) - ringRadius,
+            width: ringRadius * 2, height: ringRadius * 2))
+        context.stroke(
+            ring,
+            with: .color(Color.blue.opacity(0.28 * intensity)),
+            style: StrokeStyle(
+                lineWidth: max(1, side * 0.003),
+                lineCap: .round,
+                dash: [2, 7],
+                dashPhase: CGFloat(elapsed * 26 * direction)))
     }
 
     /// The alternating chrominance layer. Each pair of frames
@@ -2477,39 +2938,215 @@ private struct ParticleSphereView: View {
                 x: Double(center.x) + x1 * sphereRadius * perspective,
                 y: Double(center.y) + y1 * sphereRadius * perspective,
                 alpha: alpha * (0.16 + 0.84 * pow(depth, 1.35)),
-                shade: min(1, max(0, shade * 0.75 + depth * 0.25)))
+                shade: min(1, max(0, shade * 0.75 + depth * 0.25)),
+                trailX: Double(center.x), trailY: Double(center.y),
+                hasTrail: false)
+        }
+
+        // Pudd1eShare transfer effect. The sending iPhone's
+        // grains spiral into the centre; the receiving
+        // iPhone's grains stream out of the centre and settle
+        // into the sphere. Every grain keeps the uniform
+        // diameter: the streak behind it is a trail, not a
+        // larger grain.
+        let transferElapsed = reduceMotion ? 0 : max(
+            0, date.timeIntervalSince(transferPhaseStartedAt))
+        func transferPoint(
+            _ grain: Projected, radialScale: Double,
+            twist: Double) -> (x: Double, y: Double) {
+            let dx = grain.x - Double(center.x)
+            let dy = grain.y - Double(center.y)
+            let cosTwist = cos(twist)
+            let sinTwist = sin(twist)
+            return (
+                Double(center.x)
+                    + (dx * cosTwist - dy * sinTwist) * radialScale,
+                Double(center.y)
+                    + (dx * sinTwist + dy * cosTwist) * radialScale)
+        }
+        func transformed(
+            _ grain: Projected, phase: Double, speed: Double,
+            index: Int) -> Projected {
+            var result = grain
+            switch transferPhase {
+            case .idle:
+                return result
+            case .gathering(let intensity):
+                let pull = reduceMotion ? intensity : intensity
+                    * (0.72 + 0.28 * sin(
+                        time * 2.2 + phase * 2 * Double.pi))
+                let point = transferPoint(
+                    grain,
+                    radialScale: 1 - 0.13 * pull,
+                    twist: reduceMotion
+                        ? 0.18 * intensity
+                        : 0.28 * pull * sin(
+                            time * 1.5 + phase * 2 * Double.pi))
+                result.x = point.x
+                result.y = point.y
+                result.alpha = min(
+                    1, grain.alpha * (1 + 0.35 * intensity))
+                result.shade = min(
+                    1, grain.shade + 0.18 * intensity)
+                return result
+            case .transferring(let progress):
+                if reduceMotion {
+                    let point = transferPoint(
+                        grain,
+                        radialScale: 1 - 0.22 * progress,
+                        twist: transferDirection == .outward
+                            ? -0.35 * progress : 0.35 * progress)
+                    result.x = point.x
+                    result.y = point.y
+                    result.alpha = min(
+                        1, grain.alpha * (1 + 0.25 * progress))
+                    return result
+                }
+                let inward = transferDirection == .inward
+                let cycleRaw = phase
+                    + transferElapsed * (0.34 + 0.24 * speed)
+                    + progress * 0.55
+                let cycle = cycleRaw - floor(cycleRaw)
+                func radialAndTwist(
+                    _ value: Double) -> (Double, Double) {
+                    if inward {
+                        return (
+                            pow(1 - value, 1.45) * 0.98 + 0.015,
+                            value * value * 6.8
+                                + transferElapsed * 0.75)
+                    }
+                    return (
+                        pow(value, 0.72) * 0.98 + 0.015,
+                        -(value * value * 6.8
+                          + transferElapsed * 0.75))
+                }
+                let (radialScale, twist) = radialAndTwist(cycle)
+                let point = transferPoint(
+                    grain, radialScale: radialScale, twist: twist)
+                result.x = point.x
+                result.y = point.y
+                let fade = pow(sin(Double.pi * cycle), 0.35)
+                let brightness = inward
+                    ? 0.38 + 1.05 * cycle
+                    : 1.22 - 0.42 * cycle
+                result.alpha = min(
+                    1, grain.alpha * fade * brightness * 1.35)
+                result.shade = min(
+                    1, grain.shade + (inward ? 0.38 * cycle
+                                              : 0.38 * (1 - cycle)))
+                // Trails on alternate decorative grains and
+                // every data grain: dense enough to read as
+                // streams, without doubling the drawing work.
+                if index % 2 == 0 || index >= 13000 {
+                    let previous = max(0, cycle - 0.09)
+                    let (previousScale, previousTwist) =
+                        radialAndTwist(previous)
+                    let trail = transferPoint(
+                        grain, radialScale: previousScale,
+                        twist: previousTwist)
+                    result.trailX = trail.x
+                    result.trailY = trail.y
+                    result.hasTrail = true
+                }
+                return result
+            case .complete:
+                if reduceMotion { return result }
+                let radialScale: Double
+                let twist: Double
+                if transferElapsed < 0.16 {
+                    let value = transferElapsed / 0.16
+                    radialScale = 0.34 - 0.24 * value
+                    twist = value * 1.8
+                } else {
+                    let value = min(
+                        1, (transferElapsed - 0.16) / 0.72)
+                    let eased = 1 - pow(1 - value, 3)
+                    radialScale = 0.10 + 0.90 * eased
+                        + 0.06 * sin(value * Double.pi)
+                    twist = (1 - value) * 1.8
+                }
+                let point = transferPoint(
+                    grain, radialScale: radialScale, twist: twist)
+                result.x = point.x
+                result.y = point.y
+                result.alpha = min(1, grain.alpha * 1.18)
+                result.shade = min(1, grain.shade + 0.16)
+                if index % 2 == 0 || index >= 13000 {
+                    let trail = transferPoint(
+                        grain,
+                        radialScale: max(0.03, radialScale * 0.82),
+                        twist: twist - 0.16)
+                    result.trailX = trail.x
+                    result.trailY = trail.y
+                    result.hasTrail = transferElapsed < 0.9
+                }
+                return result
+            }
         }
 
         var projected: [Projected] = []
         projected.reserveCapacity(Self.decorativeGrains.count
                                   + particles.count)
-        for grain in Self.decorativeGrains {
+        for (index, grain) in Self.decorativeGrains.enumerated() {
             // Slightly different speeds, faster at the equator,
             // so the cloud swirls instead of turning rigidly.
             let swirl = angleY * grain.speed
                 + (reduceMotion ? 0 : time * 0.012 * (1 - grain.y * grain.y))
             let breathe = reduceMotion ? 1
                 : 1 + 0.012 * sin(time * 0.7 + grain.phase * 2 * Double.pi)
-            projected.append(project(
-                x: grain.x * breathe, y: grain.y * breathe,
-                z: grain.z * breathe,
-                alpha: grain.alpha, shade: grain.shade, turn: swirl))
+            projected.append(transformed(
+                project(
+                    x: grain.x * breathe, y: grain.y * breathe,
+                    z: grain.z * breathe,
+                    alpha: grain.alpha, shade: grain.shade,
+                    turn: swirl),
+                phase: grain.phase, speed: grain.speed,
+                index: index))
         }
         // The data and sync grains ride on the sphere's surface,
         // keeping the arrangement that the flat photo carries,
         // at the same diameter as every other grain.
-        for particle in particles {
+        for (offset, particle) in particles.enumerated() {
             let r2 = particle.x * particle.x + particle.y * particle.y
             let z = sqrt(max(0, 1 - r2)) * 0.86
-            projected.append(project(
-                x: particle.x * 0.96, y: particle.y * 0.96, z: z,
-                alpha: 0.88, shade: 0.35, turn: angleY))
+            projected.append(transformed(
+                project(
+                    x: particle.x * 0.96, y: particle.y * 0.96, z: z,
+                    alpha: 0.88, shade: 0.35, turn: angleY),
+                phase: particle.phase, speed: 1,
+                index: 13000 + offset))
         }
 
         // Thousands of grains are grouped by shade and opacity
         // into a few dozen paths, faint grains first, so the
         // cloud can stay dense without redrawing every grain
         // as its own shape each frame.
+        // Trails first, under the grains, grouped the same
+        // way so thousands of streaks stay a few dozen paths.
+        var trailBuckets = [Path](repeating: Path(), count: 24)
+        for grain in projected where grain.hasTrail {
+            let alphaBucket = min(5, max(0, Int(grain.alpha * 6)))
+            let shadeBucket = min(3, max(0, Int(grain.shade * 4)))
+            var trail = Path()
+            trail.move(to: CGPoint(x: grain.trailX, y: grain.trailY))
+            trail.addLine(to: CGPoint(x: grain.x, y: grain.y))
+            trailBuckets[alphaBucket * 4 + shadeBucket]
+                .addPath(trail)
+        }
+        for (index, path) in trailBuckets.enumerated()
+        where !path.isEmpty {
+            let shade = (Double(index % 4) + 0.5) / 4
+            let alpha = (Double(index / 4) + 0.5) / 6
+            context.stroke(
+                path,
+                with: .color(Color(
+                    red: 0.08 + 0.28 * shade,
+                    green: 0.42 + 0.36 * shade,
+                    blue: 1.0).opacity(alpha * 0.55)),
+                style: StrokeStyle(
+                    lineWidth: grainDiameter * 0.68,
+                    lineCap: .round))
+        }
         var buckets = [Path](repeating: Path(), count: 72)
         for grain in projected {
             let alphaBucket = min(5, max(0, Int(grain.alpha * 6)))

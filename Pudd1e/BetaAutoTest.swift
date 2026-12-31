@@ -1974,6 +1974,31 @@ enum BetaAutoTestCatalogue {
                         .contains("evidence"))
         },
         definition(
+            "auto-pudd1eshare",
+            "Pudd1eShareの自動受信",
+            "Pudd1eShare automatic receiving",
+            "Pudd1eShare 自动接收",
+            "Recepción automática de Pudd1eShare",
+            "送る側だけが押し、受け取る側は近づけるだけで自動で受け取れること、近接判定、設定コードの往復、バックグラウンド受信の宣言を確認します。自動テストでは共有を開始しません。",
+            "Confirm only the sending side presses, the receiving side receives automatically when brought close, proximity detection, settings-code round trip and the background receiving declaration. Automatic tests do not start sharing.",
+            "确认只有发送方需要按下，接收方靠近即可自动接收，并确认接近判定、设置代码往返和后台接收声明。自动测试不会启动共享。",
+            "Confirma que solo quien envía pulsa, quien recibe lo hace automáticamente al acercarse, la detección de proximidad, la ida y vuelta del código y la declaración de recepción en segundo plano. Las pruebas no inician el uso compartido."
+        ) { _ in
+            let code = "pudd1e2:{\"presets\":[\"example\"]}"
+            let stream = NearbySharePacket.stream(for: code)
+            let backgroundModes = Bundle.main.infoDictionary?[
+                "UIBackgroundModes"] as? [String] ?? []
+            return verdict(
+                NearbySharePacket.advertisementName == "Pudd1eShare"
+                    && NearbySharePacket.proximityThreshold == -55
+                    && NearbySharePacket.proximitySamples == 2
+                    && stream.flatMap(
+                        NearbySharePacket.decode) == code
+                    && backgroundModes.contains(
+                        "bluetooth-central"),
+                "Pudd1eShare: \(backgroundModes)")
+        },
+        definition(
             "auto-photo-permission",
             "写真へのアクセス許可", "Photos permission",
             "照片访问权限", "Permiso de Fotos",

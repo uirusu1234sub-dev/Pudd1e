@@ -236,6 +236,8 @@ struct PresetToggleRow: View, Equatable {
 
 struct ContentView: View {
     @ObservedObject private var updates = UpdateChecker.shared
+    @ObservedObject private var shareReceiver =
+        Pudd1eShareReceiver.shared
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @AppStorage("poth0le.accent") private var accentRaw = AccentChoice.cyan.rawValue
@@ -249,6 +251,11 @@ struct ContentView: View {
         .onAppear {
             store.loadExtras()
             if !store.loaded { store.load() }
+            // Pudd1eShare receiving listens by itself once
+            // Bluetooth permission has been granted. This
+            // never prompts on launch: the profiles and
+            // settings code screen asks in context.
+            shareReceiver.start(requestAuthorization: false)
             if UserDefaults.standard.bool(forKey: MoreShortcuts.pendingRespringKey) {
                 UserDefaults.standard.set(false, forKey: MoreShortcuts.pendingRespringKey)
                 store.showingRespring = true
@@ -277,6 +284,16 @@ struct ContentView: View {
         } message: { Text(store.respringPromptMessage ?? store.message ?? "") }
         .fullScreenCover(isPresented: $store.showingRespring) {
             NeoSpringView()
+        }
+        // The receiving side of Pudd1eShare presses
+        // nothing: when a sender is brought close, this
+        // screen opens by itself.
+        .sheet(isPresented: Binding(
+            get: { shareReceiver.presentation != nil },
+            set: { if !$0 { shareReceiver.cancel() } })) {
+            Pudd1eShareReceiverView(receiver: shareReceiver) {
+                router.openTool(.profilesAndCode)
+            }
         }
     }
 

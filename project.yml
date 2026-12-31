@@ -9,6 +9,19 @@ targets:
     platform: iOS
     sources:
       - path: Pudd1e
+    # A real Info.plist base file, because UIBackgroundModes
+    # cannot be expressed through INFOPLIST_KEY_ build
+    # settings: Xcode carries such a setting in the project
+    # and never writes it into the generated plist. The
+    # INFOPLIST_KEY_ values below are merged into this file
+    # because GENERATE_INFOPLIST_FILE stays YES.
+    # bluetooth-central lets Pudd1eShare receiving listen
+    # while the app is in the background, once Bluetooth
+    # permission has been granted.
+    info:
+      path: Pudd1e/Info.plist
+      properties:
+        UIBackgroundModes: [bluetooth-central]
     settings:
       base:
         # Fixed across all versions so updates reuse the same App ID
@@ -16,7 +29,7 @@ targets:
         # No app extensions: one App ID is enough.
         PRODUCT_BUNDLE_IDENTIFIER: com.poth0le.app
         PRODUCT_NAME: Pudd1e
-        MARKETING_VERSION: "27 Beta 14"
+        MARKETING_VERSION: "27 Beta 15"
         CURRENT_PROJECT_VERSION: "15"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -35,6 +48,7 @@ targets:
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "設定コードの青い粒子の写真や動画を保存するために使います。"
         INFOPLIST_KEY_NSCameraUsageDescription: "設定コードの読み込みと、Wi-Fiファイル共有で撮影したものを共有するために使います。"
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Pudd1eShareで近くのiPhoneへ設定を共有したり、近づけられたiPhoneから設定を受け取ったりするために使います。"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Wi-Fiファイル共有で、同じWi-Fiのパソコンとファイルをやり取りするために使います。"
         INFOPLIST_KEY_UIFileSharingEnabled: YES
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
