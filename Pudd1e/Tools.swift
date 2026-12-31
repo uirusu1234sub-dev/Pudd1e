@@ -279,14 +279,15 @@ struct ToolsView: View {
 /// Inside the large Pudd1eShare frame, fine blue grains of one
 /// uniform size gather into a slowly turning sphere, like
 /// Quick Start; the unified string is also written into the
-/// fine background-colour pixels in alternating chrominance
-/// frames, in the manner described by Apple's
-/// invisible-optical-label patent. The sending screen waits
-/// with the round pattern itself, still and crisp, so the
-/// other iPhone's camera can read it, and the round sphere
-/// is sucked in once settings start moving. Restoring
-/// accepts a camera
-/// capture of an older blue-particle pattern, a pasted string
+/// fine background pixels in subtle chrominance, in the
+/// manner described by Apple's invisible-optical-label
+/// patent. The sending screen keeps the same sphere
+/// turning in three dimensions while it waits, with the
+/// code in the background pixels behind it for the other
+/// iPhone's camera, and the round sphere is sucked in
+/// once settings start moving. Restoring accepts a camera
+/// capture of that background code or of an older
+/// blue-particle pattern, a pasted string
 /// or JSON, or settings received with Pudd1eShare. Existing
 /// profiles and settings codes remain readable.
 struct ProfilesAndCodeView: View {
@@ -305,7 +306,7 @@ struct ProfilesAndCodeView: View {
         [ParticleCode.DisplayParticle] = []
     @State private var cameraEffectTask: Task<Void, Never>?
     @State private var nearbySendCode = ""
-    @State private var nearbySendCameraPatternComplete = true
+    @State private var nearbySendCameraCodeComplete = true
     @ObservedObject private var shareReceiver =
         Pudd1eShareReceiver.shared
 
@@ -470,13 +471,15 @@ struct ProfilesAndCodeView: View {
                 // simply brought close and receives by itself.
                 Button {
                     nearbySendCode = currentCode
-                    // The round pattern a camera reads carries
-                    // the preset state. It carries everything
-                    // only when no profile values are staged;
-                    // those still move in full by bringing
-                    // the iPhones close.
-                    nearbySendCameraPatternComplete =
-                        currentPayload.profile == nil
+                    // The fine background pixels carry the
+                    // whole unified code, preset state and
+                    // profile values together, when it fits
+                    // in one chunk for one camera capture.
+                    // A longer code still moves in full by
+                    // bringing the iPhones close.
+                    nearbySendCameraCodeComplete =
+                        currentCode.utf8.count
+                            <= TemporalPixelCode.dataCapacity
                     showingPudd1eShare = true
                 } label: {
                     VStack(spacing: 16) {
@@ -712,8 +715,8 @@ struct ProfilesAndCodeView: View {
         .fullScreenCover(isPresented: $showingPudd1eShare) {
             Pudd1eShareSenderView(
                 code: nearbySendCode,
-                cameraPatternCarriesAllSettings:
-                    nearbySendCameraPatternComplete,
+                cameraCodeCarriesAllSettings:
+                    nearbySendCameraCodeComplete,
                 particles: ParticleCode.displayParticles(
                     onIndices: particleOnIndices,
                     count: Presets.all.count,
@@ -873,9 +876,20 @@ struct ProfilesAndCodeView: View {
         resultText = self.loadFailureText
     }
 
-    // MARK: - Camera capture of an older blue-particle pattern
+    // MARK: - Camera capture
 
+    /// The fine background pixels behind the turning
+    /// sphere carry the whole unified code, so a capture
+    /// of the sending screen restores through the same
+    /// path as a pasted string. Captures of an older
+    /// blue-particle pattern still read as preset state.
     private func loadFromPhoto(_ image: UIImage) {
+        if let code = TemporalPixelCode.decodePhoto(image) {
+            restore(fromText: code)
+            startCameraEffect(particles:
+                cameraEffectParticles(forCode: code))
+            return
+        }
         guard let decoded = ParticleCode.decode(image) else {
             resultText = self.loadFailureText
             return
@@ -928,6 +942,40 @@ struct ProfilesAndCodeView: View {
                 count: Presets.all.count,
                 listHash: ParticleCode.listHash(
                     Presets.all.map(\.id))))
+    }
+
+    /// Preset grains for the celebration after a
+    /// background-code capture, taken from the code
+    /// itself when it carries preset state.
+    private func cameraEffectParticles(
+        forCode code: String) -> [ParticleCode.DisplayParticle] {
+        var text = code
+            .components(separatedBy: .whitespacesAndNewlines)
+            .joined()
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        while text.count % 4 != 0 { text += "=" }
+        if let data = Data(base64Encoded: text),
+           let decoded = String(data: data, encoding: .utf8),
+           decoded.hasPrefix("pudd1e2:"),
+           let json = String(decoded.dropFirst("pudd1e2:".count))
+               .data(using: .utf8),
+           let payload = try? JSONDecoder().decode(
+               UnifiedPayload.self, from: json),
+           let presets = payload.presets {
+            let onIndices = Set(presets.compactMap { id in
+                Presets.all.firstIndex { $0.id == id }
+            })
+            return ParticleCode.displayParticles(
+                onIndices: onIndices,
+                count: Presets.all.count,
+                listHash: ParticleCode.listHash(
+                    Presets.all.map(\.id)))
+        }
+        return ParticleCode.displayParticles(
+            onIndices: particleOnIndices,
+            count: Presets.all.count,
+            listHash: ParticleCode.listHash(Presets.all.map(\.id)))
     }
 
     /// Camera-read celebration: the grains gather, stream
@@ -2235,23 +2283,26 @@ struct FeedbackReviewSheet: View {
 /// that the centre is not hollow, and a sparse halo makes the
 /// edge dissolve, as in the original pattern.
 ///
-/// The unified string is also written into the picture itself
-/// in the manner described by Apple's invisible-optical-label
-/// patent (US 9,022,291): a fine 120 by 120 grid of
-/// background-colour pixels alternates at 60 fps between two
-/// opposing chrominance colours of equal luminance. One
-/// frame carries a chunk of the code in the sign of each
-/// background pixel and the next frame carries the opposite
-/// sign, so the temporal average a person sees is the ordinary
-/// blue cloud, while a sensor that separates the frames can
-/// recover the chunk.
+/// The unified string is also written into the background
+/// itself in the manner described by Apple's
+/// invisible-optical-label patent (US 9,022,291): a fine
+/// 128 by 214 grid of background pixels carries two bits
+/// per pixel in two opposing chrominance axes of matched
+/// luminance, at a strength a person can barely pick out.
+/// The sign of each axis is steady, with only a gentle
+/// frame-to-frame breathing of its strength, so a camera
+/// still recovers the chunk however its exposure falls
+/// across frames. Every bit is repeated three times in
+/// places spread over the background, clearest where the
+/// sphere and panels do not cover it, so the grains
+/// turning in front cannot take the code with them.
 ///
 /// Pudd1eShare drives the same cloud through a transfer
-/// effect. While the sending screen waits, it shows the
-/// round blue-particle pattern itself, still and crisp,
-/// so the other iPhone's camera can read it; once settings
-/// start moving, that round sphere spirals into the
-/// centre with fine trails, as if sucked in. On the
+/// effect. While the sending screen waits, the sphere
+/// keeps its characteristic three-dimensional turn
+/// unchanged; once settings start moving, that round
+/// sphere spirals into the centre with fine trails, as
+/// if sucked in. On the
 /// receiving iPhone the grains stream in from the centre
 /// and settle back into the round sphere. On completion
 /// the cloud bursts back into the sphere around a
@@ -2332,22 +2383,19 @@ enum ParticleTransferDirection {
 }
 
 /// How the cloud is presented. The Pudd1eShare entry on
-/// the profiles screen keeps the small framed sphere. The
-/// sending screen shows the round pattern a camera can
-/// read, then the round sphere being sucked in; the
-/// receiving screen shows the round sphere streaming in.
-/// Only the camera-read celebration warps the whole
-/// pictured display.
+/// the profiles screen keeps the small framed sphere.
+/// The sending and receiving screens show the same round
+/// sphere turning in three dimensions over the whole
+/// display, sucked in on one side and streaming in on
+/// the other. Only the camera-read celebration warps
+/// the whole pictured display.
 enum ParticleSpherePresentation {
     case framed
-    case cameraReadableEffect
     case roundEffect
     case fullScreenWarpEffect
 
     var fillsDisplay: Bool { self != .framed }
-    var isRoundEffect: Bool {
-        self == .cameraReadableEffect || self == .roundEffect
-    }
+    var isRoundEffect: Bool { self == .roundEffect }
 }
 
 struct ParticleSphereView: View, Animatable {
@@ -2361,6 +2409,9 @@ struct ParticleSphereView: View, Animatable {
     let transferPhase: ParticleTransferPhase
     let transferDirection: ParticleTransferDirection
     let presentation: ParticleSpherePresentation
+    /// Whether a code rides in the background pixels.
+    /// Screens with nothing to share draw no layer.
+    let hasBackgroundCode: Bool
     /// Displayed intensity and progress. Parents animate
     /// changes to the phase with an ease-in-out curve, and
     /// SwiftUI interpolates these two values, so chunky
@@ -2387,6 +2438,7 @@ struct ParticleSphereView: View, Animatable {
         self.transferPhase = transferPhase
         self.transferDirection = transferDirection
         self.presentation = presentation
+        self.hasBackgroundCode = !code.isEmpty
         self.displayedIntensity = transferPhase.intensity
         self.displayedProgress = transferPhase.progress
         let chunks = TemporalPixelCode.chunks(for: code)
@@ -2485,7 +2537,7 @@ struct ParticleSphereView: View, Animatable {
         switch presentation {
         case .framed:
             return side * 0.425
-        case .cameraReadableEffect, .roundEffect:
+        case .roundEffect:
             return side * 0.465
         case .fullScreenWarpEffect:
             return side * 0.54
@@ -2501,42 +2553,42 @@ struct ParticleSphereView: View, Animatable {
                 ? 0.42 : 0.5))
     }
 
-    /// While the sending screen waits or gathers, the flat
-    /// round pattern is fully present and the turning
-    /// sphere is not drawn at all, so nothing crosses the
-    /// cells a camera measures. The two cross over with
-    /// the phase blend once settings start moving.
-    static func cameraPatternOpacity(
-        presentation: ParticleSpherePresentation,
-        phase: ParticleTransferPhase,
-        previousPhase: ParticleTransferPhase,
-        transitionWeight: Double) -> Double {
-        guard presentation == .cameraReadableEffect else {
-            return 0
-        }
-        func value(_ phase: ParticleTransferPhase) -> Double {
-            switch phase {
-            case .idle, .gathering: return 1
-            case .transferring, .complete: return 0
-            }
-        }
-        return ParticleEffectMotion.mix(
-            value(previousPhase), value(phase),
-            transitionWeight)
+    /// The characteristic turn of the sphere, kept
+    /// exactly as it has always been: one slow turn in
+    /// about forty seconds around the vertical axis, with
+    /// a gentle nod. The background code was added behind
+    /// this motion; the motion itself does not change
+    /// for it, on any screen.
+    static func rotationAngleY(time: Double) -> Double {
+        -0.42 + time * 0.16
     }
 
-    static func sphereOpacity(
-        presentation: ParticleSpherePresentation,
-        phase: ParticleTransferPhase,
-        previousPhase: ParticleTransferPhase,
-        transitionWeight: Double) -> Double {
-        guard presentation == .cameraReadableEffect else {
-            return 1
-        }
-        return 1 - cameraPatternOpacity(
-            presentation: presentation, phase: phase,
-            previousPhase: previousPhase,
-            transitionWeight: transitionWeight)
+    static func rotationAngleX(time: Double,
+                               reduceMotion: Bool) -> Double {
+        0.20 + (reduceMotion ? 0 : sin(time * 0.11) * 0.05)
+    }
+
+    /// Where the fine background pixels sit: a rectangle
+    /// fixed to the sphere, wider than the sphere and
+    /// reaching above and below it, so most of the code
+    /// lies in background the turning grains do not
+    /// cover. The camera reader maps the same rectangle
+    /// from the sphere it finds in the capture.
+    static func backgroundCodeRect(
+        for size: CGSize,
+        presentation: ParticleSpherePresentation) -> CGRect {
+        let center = sceneCenter(
+            for: size, presentation: presentation)
+        let radius = sphereRadius(
+            for: size, presentation: presentation)
+        let width = TemporalPixelCode.codeWidthInRadii * radius
+        let height = TemporalPixelCode.codeHeightInRadii * radius
+        return CGRect(
+            x: Double(center.x) - width / 2,
+            y: Double(center.y)
+                + TemporalPixelCode.codeCenterYOffsetInRadii
+                    * radius - height / 2,
+            width: width, height: height)
     }
 
     /// The whole round sphere's size through a transfer:
@@ -2614,19 +2666,17 @@ struct ParticleSphereView: View, Animatable {
 
     private var scene: some View {
         ZStack {
-            // The information lives in the fine pixels of the
-            // background colour, underneath the grains. Only
-            // this layer needs 60 fps; the cloud itself turns
-            // at 30 fps, so the expensive grain drawing is not
-            // doubled. It stays in the framed entry only: on
-            // the sending screen the round pattern itself is
-            // what a camera reads, and an alternating layer
-            // over it would only muddy that capture.
-            if presentation == .framed {
+            // The information lives in the fine pixels of
+            // the background, underneath the grains, in
+            // the framed entry and on the sending screen
+            // alike. Only this layer needs 60 fps for its
+            // gentle breathing; the cloud itself turns at
+            // 30 fps, so the expensive grain drawing is
+            // not doubled. The sphere in front of it keeps
+            // turning exactly as before.
+            if hasBackgroundCode {
                 TimelineView(.animation(minimumInterval: 1.0 / 60.0,
-                                        paused: ParticleCode.sphereAnimationPaused(
-                                            reduceMotion: reduceMotion,
-                                            isVisible: isVisible))) { timeline in
+                                        paused: !isVisible || reduceMotion)) { timeline in
                     Canvas { context, size in
                         drawInvisibleCode(in: &context, size: size,
                                           date: timeline.date)
@@ -2645,14 +2695,8 @@ struct ParticleSphereView: View, Animatable {
                     draw(in: &context, size: size, date: timeline.date)
                 }
             }
-            // No spirals or core over the waiting pattern:
-            // the round pattern stays clean for a camera
-            // until settings actually start moving.
-            if (transferPhase != .idle
-                || previousTransferPhase != .idle)
-                && (presentation != .cameraReadableEffect
-                    || transferPhase.kind >= 2
-                    || previousTransferPhase.kind >= 2) {
+            if transferPhase != .idle
+                || previousTransferPhase != .idle {
                 transferOverlay
             }
         }
@@ -2701,9 +2745,9 @@ struct ParticleSphereView: View, Animatable {
     private var fullScreenBackdrop: some View {
         // The round Pudd1eShare sphere sits on a neutral
         // backdrop, near-black or near-white, so the blue
-        // grains read cleanly to a camera as well as to the
-        // eye. The camera-read celebration keeps its deep
-        // blue field.
+        // grains and the fine background pixels behind
+        // them read cleanly to a camera. The camera-read
+        // celebration keeps its deep blue field.
         LinearGradient(
             colors: presentation.isRoundEffect
                 ? (colorScheme == .dark
@@ -3269,94 +3313,32 @@ struct ParticleSphereView: View, Animatable {
             style: StrokeStyle(lineWidth: 1))
     }
 
-    /// The alternating chrominance layer. Each pair of frames
-    /// carries one chunk: in the first frame a set bit takes
-    /// the warm colour and a clear bit the cool colour, and in
-    /// the second frame the two swap. The colours have the
-    /// same luminance, so brightness does not flicker, and
-    /// their average over the pair is identical for every
-    /// block, whichever bit it carries.
+    /// The fine background layer. Each chunk is drawn
+    /// as one bitmap of exactly columns by rows pixels,
+    /// scaled up without smoothing into the rectangle
+    /// fixed to the sphere. Two phases breathe gently
+    /// around the same steady sign, so the layer is hard
+    /// for a person to pick out, does not flicker, and a
+    /// camera still reads the same sign however its
+    /// exposure falls across frames. Reduce Motion holds
+    /// the mean strength still.
     private func drawInvisibleCode(in context: inout GraphicsContext,
                                    size: CGSize, date: Date) {
-        guard !reduceMotion, !chunks.isEmpty,
+        guard hasBackgroundCode, !chunks.isEmpty,
               invisibleImages.count == chunks.count * 2 else { return }
         let frame = Int(date.timeIntervalSinceReferenceDate * 60)
         let pair = frame / 2
-        let phase = frame % 2
+        let phase = reduceMotion ? 0 : frame % 2
         let image = invisibleImages[(pair % chunks.count) * 2 + phase]
+        var context = context
+        if reduceMotion {
+            context.opacity = TemporalPixelCode.meanAlpha
+                / TemporalPixelCode.phaseAlpha(0)
+        }
         context.draw(
             Image(decorative: image, scale: 1).interpolation(.none),
-            in: CGRect(origin: .zero, size: size))
-    }
-
-    /// The round pattern the sending screen waits with.
-    /// Data and sync grains sit exactly where the flat
-    /// pattern puts them, at one uniform diameter, over
-    /// decorative grains that keep clear of every cell
-    /// centre, on a neutral backdrop with no alternating
-    /// layer over it. A camera capture of this disc
-    /// measures the same cells as a rendered pattern.
-    /// The disc does not breathe, scale or glow while it
-    /// waits or gathers: every information pixel stays
-    /// exactly where the reader expects it, at full
-    /// strength, until settings start moving.
-    private func drawCameraPattern(
-        in context: inout GraphicsContext,
-        size: CGSize, date: Date, opacity: Double) {
-        guard opacity > 0.001 else { return }
-        let center = Self.sceneCenter(
-            for: size, presentation: presentation)
-        let sphereRadius = Self.sphereRadius(
-            for: size, presentation: presentation)
-        let patternScale = sphereRadius / 1.04
-        let dotDiameter = 2 * ParticleCode.uniformRadius
-            * patternScale
-        let scale = patternScale
-        let dark = colorScheme == .dark
-
-        func dotPath(x: Double, y: Double) -> Path {
-            var path = Path()
-            path.addEllipse(in: CGRect(
-                x: Double(center.x) + x * scale
-                    - dotDiameter / 2,
-                y: Double(center.y) + y * scale
-                    - dotDiameter / 2,
-                width: dotDiameter, height: dotDiameter))
-            return path
-        }
-
-        var buckets = [Path](repeating: Path(), count: 24)
-        for grain in ParticleCode.cameraPatternDecorativeGrains {
-            let alphaBucket = min(
-                5, max(0, Int(grain.alpha * 24)))
-            let shadeBucket = min(
-                3, max(0, Int(grain.shade * 4)))
-            buckets[alphaBucket * 4 + shadeBucket]
-                .addPath(dotPath(x: grain.x, y: grain.y))
-        }
-        for (index, path) in buckets.enumerated()
-        where !path.isEmpty {
-            let shade = (Double(index % 4) + 0.5) / 4
-            let alpha = (Double(index / 4) + 0.5) / 24
-            context.fill(
-                path,
-                with: .color(Color(
-                    red: 0.04 + 0.20 * shade,
-                    green: 0.42 + 0.30 * shade,
-                    blue: 1.0).opacity(
-                        alpha * opacity * (dark ? 1 : 1.15))))
-        }
-
-        var dataPath = Path()
-        for particle in particles {
-            dataPath.addPath(
-                dotPath(x: particle.x, y: particle.y))
-        }
-        context.fill(
-            dataPath,
-            with: .color(Color(
-                red: 0.02, green: 0.34, blue: 1.0)
-                .opacity(opacity)))
+            in: Self.backgroundCodeRect(
+                for: size, presentation: presentation))
     }
 
     private func draw(in context: inout GraphicsContext,
@@ -3376,21 +3358,17 @@ struct ParticleSphereView: View, Animatable {
                    : presentation == .fullScreenWarpEffect
                    ? 0.0052 : 0.0046))
         let blendWeight = transitionWeight(date: date)
-        let patternOpacity = Self.cameraPatternOpacity(
-            presentation: presentation, phase: transferPhase,
-            previousPhase: previousTransferPhase,
-            transitionWeight: blendWeight)
-        let sphereOpacity = Self.sphereOpacity(
-            presentation: presentation, phase: transferPhase,
-            previousPhase: previousTransferPhase,
-            transitionWeight: blendWeight)
         let time = reduceMotion
             ? 0 : date.timeIntervalSinceReferenceDate
-        // One slow turn in about forty seconds, with a gentle
-        // nod, so the cloud always reads as a sphere and never
-        // settles into a flat disc.
-        let angleY = -0.42 + time * 0.16
-        let angleX = 0.20 + (reduceMotion ? 0 : sin(time * 0.11) * 0.05)
+        // The characteristic three-dimensional turn,
+        // unchanged: one slow turn in about forty
+        // seconds, with a gentle nod, so the cloud always
+        // reads as a sphere and never settles into a
+        // flat disc. It turns while waiting, gathering,
+        // transferring and complete alike.
+        let angleY = Self.rotationAngleY(time: time)
+        let angleX = Self.rotationAngleX(
+            time: time, reduceMotion: reduceMotion)
         let dark = colorScheme == .dark
 
         func project(x: Double, y: Double, z: Double,
@@ -3636,9 +3614,6 @@ struct ParticleSphereView: View, Animatable {
         var projected: [Projected] = []
         projected.reserveCapacity(Self.decorativeGrains.count
                                   + particles.count)
-        // While the camera pattern is fully present, the
-        // turning sphere is not drawn at all.
-        if sphereOpacity > 0.001 {
         for (index, grain) in Self.decorativeGrains.enumerated() {
             // Slightly different speeds, faster at the equator,
             // so the cloud swirls instead of turning rigidly.
@@ -3667,12 +3642,6 @@ struct ParticleSphereView: View, Animatable {
                     alpha: 0.88, shade: 0.35, turn: angleY),
                 grainPhase: particle.phase, speed: 1,
                 index: 13000 + offset))
-        }
-        }
-        if sphereOpacity < 1 {
-            for index in projected.indices {
-                projected[index].alpha *= sphereOpacity
-            }
         }
 
         if presentation == .fullScreenWarpEffect {
@@ -3731,12 +3700,6 @@ struct ParticleSphereView: View, Animatable {
                 with: .color(Color(red: red, green: green, blue: 1.0)
                     .opacity(alpha)))
         }
-        // The waiting pattern fades out over the emerging
-        // sphere as the transfer begins, with the same
-        // ease-in-out blend as every grain.
-        drawCameraPattern(
-            in: &context, size: size, date: date,
-            opacity: patternOpacity)
     }
 }
 
@@ -3921,72 +3884,6 @@ enum ParticleCode {
         return particles
     }
 
-    /// Every data and sync cell centre, in the same disc
-    /// coordinates as the display particles. The camera
-    /// pattern shown on the Pudd1eShare sending screen keeps
-    /// its decorative grains clear of these centres, so a
-    /// camera capture measures the same present-or-absent
-    /// cells as a rendered pattern.
-    static var cameraPatternCellPositions: [(Double, Double)] {
-        dataCells + syncCells.map { $0.0 }
-    }
-
-    struct CameraPatternGrain {
-        var x: Double
-        var y: Double
-        var alpha: Double
-        var shade: Double
-    }
-
-    /// Fine decorative grains for the round pattern the
-    /// sending screen shows while it waits. They fill the
-    /// disc so it reads as one gathered cloud, at the same
-    /// uniform diameter as the data and sync grains, but
-    /// none sits near a cell centre: the pattern stays
-    /// readable by the other iPhone's camera exactly as
-    /// drawn, with no moving grain crossing a cell.
-    static let cameraPatternDecorativeGrains:
-        [CameraPatternGrain] = {
-        var seed: UInt64 = 0x6A09E667F3BCC909
-        func rand() -> Double {
-            seed = seed &* 6364136223846793005
-                &+ 1442695040888963407
-            return Double((seed >> 33) % 100000) / 100000
-        }
-        let cells = cameraPatternCellPositions
-        var grains: [CameraPatternGrain] = []
-        grains.reserveCapacity(3200)
-        var attempts = 0
-        while grains.count < 3200, attempts < 40000 {
-            attempts += 1
-            let angle = rand() * 2 * Double.pi
-            // Denser toward the shell, filled through the
-            // middle, dissolving just past the rim.
-            let radius = pow(rand(), 0.5) * 1.04
-            let x = radius * cos(angle)
-            let y = radius * sin(angle)
-            let clearOfCells = cells.allSatisfy { cell in
-                let dx = x - cell.0
-                let dy = y - cell.1
-                return dx * dx + dy * dy >= 0.054 * 0.054
-            }
-            guard clearOfCells else { continue }
-            // No cells sit inside the innermost sync ring,
-            // so thin the middle out; otherwise it gathers
-            // into a dense blob instead of a sphere.
-            if radius < 0.28, rand() > 0.35 { continue }
-            let shell = min(1, radius)
-            let rimFade = radius > 0.96
-                ? max(0.35, 1 - (radius - 0.96) * 6) : 1
-            grains.append(CameraPatternGrain(
-                x: x, y: y,
-                alpha: (0.055 + 0.055 * shell + 0.033 * rand())
-                    * rimFade,
-                shade: rand()))
-        }
-        return grains
-    }()
-
     // MARK: Rendering
 
     /// Last rendered pattern. The profile screen re-renders on
@@ -4119,7 +4016,7 @@ enum ParticleCode {
         var listHash: UInt8
     }
 
-    private struct Geometry {
+    struct Geometry {
         var cx: Double
         var cy: Double
         var radius: Double
@@ -4131,7 +4028,7 @@ enum ParticleCode {
         var gy: Double = 0
     }
 
-    private struct Sampler {
+    struct Sampler {
         var width: Int
         var height: Int
         var bytes: [UInt8]
@@ -4144,6 +4041,17 @@ enum ParticleCode {
             let g = Double(bytes[offset + 1])
             let b = Double(bytes[offset + 2])
             return max(0, (b - max(r, g)) / 255)
+        }
+
+        func rgb(_ x: Double, _ y: Double)
+            -> (Double, Double, Double) {
+            let ix = Int(x), iy = Int(y)
+            guard ix >= 0, iy >= 0, ix < width, iy < height
+            else { return (0, 0, 0) }
+            let offset = (iy * width + ix) * 4
+            return (Double(bytes[offset]),
+                    Double(bytes[offset + 1]),
+                    Double(bytes[offset + 2]))
         }
 
         func sample(_ x: Double, _ y: Double, _ d: Double) -> Double {
@@ -4179,14 +4087,14 @@ enum ParticleCode {
     /// Linear part of the geometry transform, computed
     /// once per score so searching thousands of geometries
     /// does not repeat the same trigonometry per sample.
-    private struct TransformCoefficients {
+    struct TransformCoefficients {
         var m11: Double
         var m12: Double
         var m21: Double
         var m22: Double
     }
 
-    private static func coefficients(
+    static func coefficients(
         for geometry: Geometry) -> TransformCoefficients {
         let mirror = geometry.mirror ? -1.0 : 1.0
         let ct = cos(geometry.theta), st = sin(geometry.theta)
@@ -4205,7 +4113,7 @@ enum ParticleCode {
             m22: sp * b12 + cp * b22)
     }
 
-    private static func transform(
+    static func transform(
         _ point: (Double, Double), _ geometry: Geometry,
         _ coefficients: TransformCoefficients) -> (Double, Double) {
         let x = coefficients.m11 * point.0
@@ -4629,7 +4537,7 @@ enum ParticleCode {
     /// enough for the sync search. The threshold sits above
     /// decorative grains and glow, so mostly the
     /// information pixels themselves vote.
-    private static func momentsInitial(_ sampler: Sampler)
+    static func momentsInitial(_ sampler: Sampler)
         -> (Double, Double, Double, Double, Double)? {
         var weight = 0.0
         var sumX = 0.0, sumY = 0.0
@@ -4670,7 +4578,7 @@ enum ParticleCode {
                 sqrt(lambdaMin / lambdaMax), phi)
     }
 
-    private static func makeSampler(_ image: UIImage) -> Sampler? {
+    static func makeSampler(_ image: UIImage) -> Sampler? {
         // Redraw upright (camera photos carry an orientation) and
         // downscale so the search stays fast, keeping enough
         // pixels across each information pixel to measure it.
@@ -4793,32 +4701,152 @@ enum ParticleCode {
     }
 }
 
-/// Framing for the invisible temporal code in the
-/// on-screen sphere.
+/// The code carried in the fine background pixels behind
+/// the turning sphere.
 ///
-/// The background colour is divided into a fine 120 by 120
-/// grid of pixels. Each pair of alternating frames carries
-/// one chunk: the first frame puts opposing chrominance
-/// colours on the background pixels according to the chunk
-/// bits, and the second frame swaps the colours. A person
-/// sees the temporal average, which is the same for every
-/// pixel; subtracting one frame from the other recovers the
-/// sign of each pixel and so the chunk. At 120 by 120, one
-/// chunk holds 1,789 bytes of the code. Chunks cycle and
-/// repeat, each with its index, the chunk count and a CRC,
-/// so a reader can collect them in any order and only
-/// restore when every chunk checks out. This follows the
+/// The background rectangle fixed to the sphere is divided
+/// into 128 by 214 pixels. Each pixel carries two bits in
+/// two chrominance axes of matched luminance — red against
+/// blue, and green against magenta — at a strength a person
+/// can barely pick out against the backdrop. The sign of
+/// each axis is steady and only its strength breathes
+/// gently between frames, so the layer does not flicker
+/// and a camera still recovers the same sign however its
+/// exposure falls across frames. This follows the
 /// mechanism of Apple's invisible optical label patent
 /// (US 9,022,291): opposing colours, constant luminance,
-/// alternating at about sixty frames per second, embedded
-/// in a moving image.
+/// embedded in the background of a moving image.
+///
+/// Known pilot pixels are spread over the whole rectangle.
+/// A camera reader finds the sphere, maps the rectangle
+/// from it, aligns itself on the pilots, and calibrates
+/// each axis against them, so exposure and white balance
+/// cancel. The header is repeated seven times and every
+/// data bit three times, in places ordered from the
+/// clearest background — outside the sphere and the
+/// panels — to the most covered, and spread out within
+/// each band. The grains turning in front can therefore
+/// cover any one copy without taking the code: the other
+/// copies outvote it, soft evidence is clipped so one
+/// covered pixel cannot shout, and a CRC must match
+/// before anything is restored. One chunk holds 2,171
+/// bytes of the code, against 1,789 in the earlier
+/// 120 by 120 single-axis layer. Longer codes cycle
+/// through chunks for a reader that collects frames; one
+/// camera still carries one whole chunk.
 enum TemporalPixelCode {
-    static let grid = 120
-    static var capacityBytes: Int { grid * grid / 8 }
-    /// Magic, version, index, count and a two-byte length,
-    /// then the data and a two-byte CRC.
+    static let columns = 128
+    static let rows = 214
+    static let repetitions = 3
+    static let headerRepetitions = 7
+    /// The background rectangle in sphere radii, shared by
+    /// the drawing and the camera reader.
+    static let codeWidthInRadii = 2.15
+    static let codeHeightInRadii = 3.6
+    static let codeCenterYOffsetInRadii = 0.3
+    /// Mean strength of the layer, and the two breathing
+    /// phases around it. The sign never changes.
+    static let meanAlpha = 24.0
+    static func phaseAlpha(_ phase: Int) -> Double {
+        phase == 0 ? 28 : 20
+    }
+
+    static var cellCount: Int { columns * rows }
+    static var slotCount: Int { cellCount * 2 }
+    /// Magic, version, index, count and a two-byte length.
     private static let headerBytes = 9
-    static var dataCapacity: Int { capacityBytes - headerBytes - 2 }
+    private static var headerSlotCount: Int {
+        headerBytes * 8 * headerRepetitions
+    }
+    static var dataCapacity: Int {
+        dataSlots.count / repetitions / 8 - 2
+    }
+
+    private static func hash64(_ value: UInt64) -> UInt64 {
+        var z = value &+ 0x9E37_79B9_7F4A_7C15
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+
+    /// Centre of a cell in sphere radii.
+    static func cellCenter(_ cell: Int) -> (Double, Double) {
+        let column = cell % columns
+        let row = cell / columns
+        return (
+            -codeWidthInRadii / 2
+                + (Double(column) + 0.5) * codeWidthInRadii
+                    / Double(columns),
+            codeCenterYOffsetInRadii - codeHeightInRadii / 2
+                + (Double(row) + 0.5) * codeHeightInRadii
+                    / Double(rows))
+    }
+
+    /// How clear a cell's background is expected to be on
+    /// the sending screen: outside the sphere and the
+    /// panels is clearest, under the turning grains is
+    /// covered, and under the status panel is worst.
+    static func quality(cell: Int) -> Double {
+        let (x, y) = cellCenter(cell)
+        if abs(x) < 0.92, y > 1.5, y < 2.4 { return 0.05 }
+        if abs(x) < 0.75, y < -1.32 { return 0.35 }
+        let distance = sqrt(x * x + y * y)
+        if distance < 1 { return 0.30 }
+        if distance < 1.12 { return 0.65 }
+        return 1
+    }
+
+    private static func qualityTier(cell: Int) -> Int {
+        let quality = quality(cell: cell)
+        if quality >= 0.99 { return 0 }
+        if quality >= 0.6 { return 1 }
+        if quality >= 0.25 { return 2 }
+        return 3
+    }
+
+    /// Known pixels spread over the rectangle, one axis
+    /// at a time, for alignment and calibration.
+    static let pilotSlots: [Int] = {
+        var slots: [Int] = []
+        var cell = 0
+        var turn = 0
+        while cell < cellCount {
+            slots.append(cell * 2 + turn % 2)
+            cell += 13
+            turn += 1
+        }
+        return slots
+    }()
+
+    static func pilotBit(slot: Int) -> Bool {
+        hash64(UInt64(slot) &+ 0x51AB_3C9D_27E4_F608) >> 63 == 1
+    }
+
+    /// Every non-pilot slot, clearest background first and
+    /// spread out within each band, so the copies of one
+    /// bit land far apart and the first copy sits in the
+    /// clearest background available.
+    private static let orderedSlots: [Int] = {
+        let pilots = Set(pilotSlots)
+        return (0..<slotCount)
+            .filter { !pilots.contains($0) }
+            .map { slot in
+                (tier: qualityTier(cell: slot / 2),
+                 hash: hash64(UInt64(slot)
+                              &+ 0x6A09_E667_F3BC_C909),
+                 slot: slot)
+            }
+            .sorted {
+                $0.tier != $1.tier
+                    ? $0.tier < $1.tier : $0.hash < $1.hash
+            }
+            .map { $0.slot }
+    }()
+
+    static let headerSlots: [Int] =
+        Array(orderedSlots.prefix(headerSlotCount))
+    static let dataSlots: [Int] =
+        Array(orderedSlots.dropFirst(headerSlotCount))
 
     static func chunks(for text: String) -> [[UInt8]] {
         let payload = [UInt8](text.utf8)
@@ -4830,7 +4858,7 @@ enum TemporalPixelCode {
             let end = min(payload.count, start + dataCapacity)
             let data = Array(payload[start..<end])
             var chunk: [UInt8] = [
-                0x50, 0x57, 2,
+                0x50, 0x57, 3,
                 UInt8(index >> 8), UInt8(index & 0xFF),
                 UInt8(count >> 8), UInt8(count & 0xFF),
                 UInt8(data.count >> 8), UInt8(data.count & 0xFF),
@@ -4838,82 +4866,287 @@ enum TemporalPixelCode {
             chunk += data
             let crc = ParticleCode.crc16(chunk)
             chunk += [UInt8(crc >> 8), UInt8(crc & 0xFF)]
-            if chunk.count < capacityBytes {
-                chunk += [UInt8](repeating: 0,
-                                  count: capacityBytes - chunk.count)
-            }
             return chunk
         }
     }
 
-    static func bits(for chunk: [UInt8]) -> [Bool] {
+    private static func bits(of bytes: [UInt8]) -> [Bool] {
         var bits: [Bool] = []
-        bits.reserveCapacity(grid * grid)
-        for byte in chunk {
+        bits.reserveCapacity(bytes.count * 8)
+        for byte in bytes {
             for shift in stride(from: 7, through: 0, by: -1) {
                 bits.append(byte >> UInt8(shift) & 1 == 1)
             }
         }
-        while bits.count < grid * grid { bits.append(false) }
-        return Array(bits.prefix(grid * grid))
+        return bits
     }
 
-    /// One phase of the fine background layer as a bitmap of
-    /// exactly grid by grid pixels, to be scaled up without
-    /// smoothing. The warm and cool colours are premultiplied
-    /// at the same low alpha and matched luminance, so the
-    /// pair averages to the plain background colour whichever
-    /// bit a pixel carries.
+    /// The bit in every slot for one chunk. Unused slots
+    /// carry balanced pseudo-random bits, so the layer
+    /// looks the same whatever the code is.
+    static func slotBits(for chunk: [UInt8]) -> [Bool] {
+        var slots = (0..<slotCount).map {
+            hash64(UInt64($0) &+ 0x1234_5678_9ABC_DEF0) >> 63 == 1
+        }
+        for slot in pilotSlots {
+            slots[slot] = pilotBit(slot: slot)
+        }
+        guard chunk.count >= headerBytes + 2 else { return slots }
+        let headerBits = bits(of: Array(chunk[0..<headerBytes]))
+        for copy in 0..<headerRepetitions {
+            for (offset, bit) in headerBits.enumerated() {
+                let position = copy * headerBits.count + offset
+                if position < headerSlots.count {
+                    slots[headerSlots[position]] = bit
+                }
+            }
+        }
+        let dataBits = bits(of: Array(chunk[headerBytes...]))
+        for copy in 0..<repetitions {
+            for (offset, bit) in dataBits.enumerated() {
+                let position = copy * dataBits.count + offset
+                if position < dataSlots.count {
+                    slots[dataSlots[position]] = bit
+                }
+            }
+        }
+        return slots
+    }
+
+    /// The two axis values of every cell for one chunk, as
+    /// a perfect camera would measure them: one or minus
+    /// one. The automatic tests corrupt copies of this to
+    /// stand in for grains covering the background.
+    static func softValues(for chunk: [UInt8])
+        -> (a: [Double], b: [Double]) {
+        let slots = slotBits(for: chunk)
+        var a: [Double] = []
+        var b: [Double] = []
+        a.reserveCapacity(cellCount)
+        b.reserveCapacity(cellCount)
+        for cell in 0..<cellCount {
+            a.append(slots[cell * 2] ? 1 : -1)
+            b.append(slots[cell * 2 + 1] ? 1 : -1)
+        }
+        return (a, b)
+    }
+
+    /// One breathing phase of the background layer as a
+    /// bitmap of exactly columns by rows pixels, to be
+    /// scaled up without smoothing. The four colours are
+    /// premultiplied at the phase strength and matched in
+    /// luminance, so no pixel is brighter or darker than
+    /// another; only its faint tint differs.
     static func overlayImage(for chunk: [UInt8],
                              phase: Int) -> CGImage? {
-        let bits = bits(for: chunk)
-        var pixels = [UInt8](repeating: 0, count: grid * grid * 4)
-        for (index, bit) in bits.enumerated() {
-            let offset = index * 4
-            if bit != (phase == 1) {
-                // Warm: red 255, green 41, blue 46 at alpha 8.
-                pixels[offset] = 8
-                pixels[offset + 1] = 1
-                pixels[offset + 2] = 1
-            } else {
-                // Cool: red 46, green 82, blue 255 at alpha 8.
-                pixels[offset] = 1
-                pixels[offset + 1] = 3
-                pixels[offset + 2] = 8
-            }
-            pixels[offset + 3] = 8
+        let slots = slotBits(for: chunk)
+        let alpha = phaseAlpha(phase)
+        var pixels = [UInt8](repeating: 0,
+                              count: columns * rows * 4)
+        for cell in 0..<cellCount {
+            let a = slots[cell * 2] ? 1.0 : -1.0
+            let b = slots[cell * 2 + 1] ? 1.0 : -1.0
+            let red = 128 + 60 * a - 60 * b
+            let green = 128 - 19 * a + 42 * b
+            let blue = 128 - 60 * a - 60 * b
+            let offset = cell * 4
+            pixels[offset] = UInt8(
+                (red * alpha / 255).rounded())
+            pixels[offset + 1] = UInt8(
+                (green * alpha / 255).rounded())
+            pixels[offset + 2] = UInt8(
+                (blue * alpha / 255).rounded())
+            pixels[offset + 3] = UInt8(alpha)
         }
         guard let context = CGContext(
-            data: &pixels, width: grid, height: grid,
-            bitsPerComponent: 8, bytesPerRow: grid * 4,
+            data: &pixels, width: columns, height: rows,
+            bitsPerComponent: 8, bytesPerRow: columns * 4,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
         return context.makeImage()
     }
 
-    static func chunk(fromBits bits: [Bool], grid: Int)
+    /// Decodes one chunk from measured axis values, one
+    /// per cell. The pilots calibrate each axis, so the
+    /// values may arrive at any exposure or white balance
+    /// as long as the signs survive. Covered copies are
+    /// clipped and outvoted by the clear ones, and the
+    /// weakest bits are flipped in turn if the CRC is a
+    /// few bits short.
+    static func chunk(fromSoftA softA: [Double],
+                      softB: [Double])
         -> (index: Int, count: Int, data: [UInt8])? {
-        guard grid == Self.grid,
-              bits.count >= capacityBytes * 8 else { return nil }
-        var bytes = [UInt8](repeating: 0, count: capacityBytes)
-        for i in 0..<(capacityBytes * 8) where bits[i] {
-            bytes[i / 8] |= UInt8(1 << (7 - i % 8))
+        guard softA.count >= cellCount,
+              softB.count >= cellCount else { return nil }
+        var soft = [Double](repeating: 0, count: slotCount)
+        for cell in 0..<cellCount {
+            soft[cell * 2] = softA[cell]
+            soft[cell * 2 + 1] = softB[cell]
         }
-        guard bytes[0] == 0x50, bytes[1] == 0x57,
-              bytes[2] == 2 else { return nil }
-        let index = Int(bytes[3]) << 8 | Int(bytes[4])
-        let count = Int(bytes[5]) << 8 | Int(bytes[6])
-        let length = Int(bytes[7]) << 8 | Int(bytes[8])
-        guard count > 0, index < count, length <= dataCapacity,
-              headerBytes + length + 2 <= capacityBytes else { return nil }
-        let crc = ParticleCode.crc16(
-            Array(bytes[0..<(headerBytes + length)]))
-        guard crc == UInt16(bytes[headerBytes + length]) << 8
-                | UInt16(bytes[headerBytes + length + 1])
-        else { return nil }
-        return (index, count,
-                Array(bytes[headerBytes..<(headerBytes + length)]))
+        // Calibrate each axis against its clear-background
+        // pilots: midpoint and scale from the known plus
+        // and minus pixels, away from the grains' bias.
+        for axis in 0..<2 {
+            var plus: [Double] = []
+            var minus: [Double] = []
+            for slot in pilotSlots
+            where slot % 2 == axis
+                && quality(cell: slot / 2) >= 0.65 {
+                if pilotBit(slot: slot) {
+                    plus.append(soft[slot])
+                } else {
+                    minus.append(soft[slot])
+                }
+            }
+            guard plus.count > 40, minus.count > 40 else {
+                return nil
+            }
+            func median(_ values: [Double]) -> Double {
+                let sorted = values.sorted()
+                return sorted[sorted.count / 2]
+            }
+            let plusMedian = median(plus)
+            let minusMedian = median(minus)
+            let scale = (plusMedian - minusMedian) / 2
+            guard scale > 0.12 else { return nil }
+            let midpoint = (plusMedian + minusMedian) / 2
+            for cell in 0..<cellCount {
+                let slot = cell * 2 + axis
+                soft[slot] = (soft[slot] - midpoint) / scale
+            }
+        }
+        func votes(slots: [Int], copies: Int,
+                   bitCount: Int) -> [Double] {
+            var result = [Double](repeating: 0, count: bitCount)
+            for copy in 0..<copies {
+                for offset in 0..<bitCount {
+                    let position = copy * bitCount + offset
+                    guard position < slots.count else { break }
+                    let slot = slots[position]
+                    let cellQuality = quality(cell: slot / 2)
+                    result[offset] += cellQuality * cellQuality
+                        * min(1, max(-1, soft[slot]))
+                }
+            }
+            return result
+        }
+        func bytes(from votes: [Double]) -> [UInt8] {
+            var bytes = [UInt8](repeating: 0,
+                                 count: votes.count / 8)
+            for index in votes.indices where votes[index] > 0 {
+                bytes[index / 8] |= UInt8(1 << (7 - index % 8))
+            }
+            return bytes
+        }
+        func headerIsValid(_ header: [UInt8]) -> Bool {
+            guard header.count == headerBytes,
+                  header[0] == 0x50, header[1] == 0x57,
+                  header[2] == 3 else { return false }
+            let index = Int(header[3]) << 8 | Int(header[4])
+            let count = Int(header[5]) << 8 | Int(header[6])
+            let length = Int(header[7]) << 8 | Int(header[8])
+            return count > 0 && index < count
+                && length <= dataCapacity
+        }
+        let headerVotes = votes(
+            slots: headerSlots, copies: headerRepetitions,
+            bitCount: headerBytes * 8)
+        var header = bytes(from: headerVotes)
+        if !headerIsValid(header) {
+            // Flip the weakest header bits, singly and in
+            // pairs, and keep only a header that reads
+            // exactly; the data CRC still has to match.
+            let weakest = headerVotes.indices
+                .sorted { abs(headerVotes[$0])
+                    < abs(headerVotes[$1]) }
+            var candidates: [[Int]] =
+                weakest.prefix(14).map { [$0] }
+            let pool = Array(weakest.prefix(14))
+            for i in pool.indices {
+                for j in (i + 1)..<pool.count {
+                    candidates.append([pool[i], pool[j]])
+                }
+            }
+            var recovered: [UInt8]?
+            for flips in candidates {
+                var candidate = header
+                for flip in flips {
+                    candidate[flip / 8] ^=
+                        UInt8(1 << (7 - flip % 8))
+                }
+                if headerIsValid(candidate) {
+                    recovered = candidate
+                    break
+                }
+            }
+            guard let recovered else { return nil }
+            header = recovered
+        }
+        let index = Int(header[3]) << 8 | Int(header[4])
+        let count = Int(header[5]) << 8 | Int(header[6])
+        let length = Int(header[7]) << 8 | Int(header[8])
+        let dataVotes = votes(
+            slots: dataSlots, copies: repetitions,
+            bitCount: (length + 2) * 8)
+        func dataIsValid(_ data: [UInt8]) -> Bool {
+            guard data.count == length + 2 else { return false }
+            let crc = ParticleCode.crc16(
+                header + Array(data[0..<length]))
+            return crc == UInt16(data[length]) << 8
+                | UInt16(data[length + 1])
+        }
+        var data = bytes(from: dataVotes)
+        if !dataIsValid(data) {
+            let weakest = dataVotes.indices
+                .sorted { abs(dataVotes[$0])
+                    < abs(dataVotes[$1]) }
+            var candidates: [[Int]] =
+                weakest.prefix(16).map { [$0] }
+            let pool = Array(weakest.prefix(16))
+            for i in pool.indices {
+                for j in (i + 1)..<pool.count {
+                    candidates.append([pool[i], pool[j]])
+                }
+            }
+            let triplePool = Array(weakest.prefix(12))
+            for i in triplePool.indices {
+                for j in (i + 1)..<triplePool.count {
+                    for k in (j + 1)..<triplePool.count {
+                        candidates.append(
+                            [triplePool[i], triplePool[j],
+                             triplePool[k]])
+                    }
+                }
+            }
+            let quadPool = Array(weakest.prefix(10))
+            for i in quadPool.indices {
+                for j in (i + 1)..<quadPool.count {
+                    for k in (j + 1)..<quadPool.count {
+                        for l in (k + 1)..<quadPool.count {
+                            candidates.append(
+                                [quadPool[i], quadPool[j],
+                                 quadPool[k], quadPool[l]])
+                        }
+                    }
+                }
+            }
+            var recovered: [UInt8]?
+            for flips in candidates {
+                var candidate = data
+                for flip in flips {
+                    candidate[flip / 8] ^=
+                        UInt8(1 << (7 - flip % 8))
+                }
+                if dataIsValid(candidate) {
+                    recovered = candidate
+                    break
+                }
+            }
+            guard let recovered else { return nil }
+            data = recovered
+        }
+        return (index, count, Array(data[0..<length]))
     }
 
     static func assemble(_ chunks: [Int: [UInt8]],
@@ -4925,6 +5158,280 @@ enum TemporalPixelCode {
             data += part
         }
         return String(bytes: data, encoding: .utf8)
+    }
+
+    // MARK: Reading a camera capture
+
+    /// Measured axis values at one cell centre. The
+    /// neighbourhood average stays inside the pixel, so
+    /// blur and chroma subsampling in the capture do not
+    /// pull neighbouring pixels in.
+    private static func softAt(
+        _ sampler: ParticleCode.Sampler,
+        _ geometry: ParticleCode.Geometry,
+        _ coefficients: ParticleCode.TransformCoefficients,
+        cell: Int, smoothing: Double) -> (Double, Double) {
+        let (x, y) = cellCenter(cell)
+        let offsets: [(Double, Double)] = smoothing > 0
+            ? [(0, 0), (smoothing, 0), (-smoothing, 0),
+               (0, smoothing), (0, -smoothing)]
+            : [(0, 0)]
+        var red = 0.0, green = 0.0, blue = 0.0
+        for offset in offsets {
+            let (px, py) = ParticleCode.transform(
+                (x + offset.0, y + offset.1),
+                geometry, coefficients)
+            let rgb = sampler.rgb(px, py)
+            red += rgb.0
+            green += rgb.1
+            blue += rgb.2
+        }
+        let count = Double(offsets.count)
+        red /= count
+        green /= count
+        blue /= count
+        // Undo the colour mixing at mean strength. The
+        // pilot calibration in the decoder absorbs
+        // whatever exposure and white balance did to the
+        // overall scale.
+        let a = (red - blue) / (120 * meanAlpha / 255)
+        let b = ((green - (red + blue) / 2)
+                 + 19 * meanAlpha / 255 * a)
+            / (102 * meanAlpha / 255)
+        return (a, b)
+    }
+
+    /// How well the pilots agree with a geometry, weighted
+    /// toward the clear background. The right alignment
+    /// stands out by a wide margin; a few percent off and
+    /// the fine pixels no longer line up.
+    private static func pilotScore(
+        _ sampler: ParticleCode.Sampler,
+        _ geometry: ParticleCode.Geometry,
+        stride: Int, smoothing: Double) -> Double {
+        let coefficients = ParticleCode.coefficients(
+            for: geometry)
+        var total = 0.0
+        var weight = 0.0
+        var position = 0
+        while position < pilotSlots.count {
+            let slot = pilotSlots[position]
+            let soft = softAt(
+                sampler, geometry, coefficients,
+                cell: slot / 2, smoothing: smoothing)
+            let value = slot % 2 == 0 ? soft.0 : soft.1
+            let cellWeight = 0.35
+                + 0.65 * quality(cell: slot / 2)
+            total += cellWeight
+                * min(1.4, max(-1.4, value))
+                * (pilotBit(slot: slot) ? 1 : -1)
+            weight += cellWeight
+            position += stride
+        }
+        return weight > 0 ? total / weight : 0
+    }
+
+    /// Hill-climbs the geometry on the pilots, first
+    /// with a wide neighbourhood average so the peak has
+    /// a basin a starting geometry a few pixels off can
+    /// fall into, then with the centre alone so the
+    /// optimum sits exactly on the fine pixels.
+    private static func refine(
+        _ sampler: ParticleCode.Sampler,
+        _ start: ParticleCode.Geometry)
+        -> (ParticleCode.Geometry, Double) {
+        var geometry = start
+        var best = pilotScore(
+            sampler, geometry, stride: 2, smoothing: 0)
+        for (smoothing, stride) in
+            [(0.009, 4), (0.0037, 3), (0.0, 2)] {
+            var steps = [0.012, 0.012, 0.012, 0.012,
+                         0.02, 0.08, 0.03, 0.03]
+            var stageBest = pilotScore(
+                sampler, geometry, stride: stride,
+                smoothing: smoothing)
+            for _ in 0..<60 {
+                var improved = false
+                for parameter in 0..<8 {
+                    for sign in [1.0, -1.0] {
+                        var candidate = geometry
+                        switch parameter {
+                        case 0:
+                            candidate.cx += sign * steps[parameter]
+                                * geometry.radius
+                        case 1:
+                            candidate.cy += sign * steps[parameter]
+                                * geometry.radius
+                        case 2:
+                            candidate.radius *= 1
+                                + sign * steps[parameter]
+                        case 3:
+                            candidate.theta += sign
+                                * steps[parameter]
+                        case 4:
+                            candidate.squash = min(
+                                1, max(0.55, candidate.squash
+                                       + sign * steps[parameter]))
+                        case 5:
+                            candidate.phi += sign
+                                * steps[parameter]
+                        case 6:
+                            candidate.gx = min(
+                                0.45, max(-0.45, candidate.gx
+                                          + sign * steps[parameter]))
+                        default:
+                            candidate.gy = min(
+                                0.45, max(-0.45, candidate.gy
+                                          + sign * steps[parameter]))
+                        }
+                        let score = pilotScore(
+                            sampler, candidate, stride: stride,
+                            smoothing: smoothing)
+                        if score > stageBest + 1e-6 {
+                            geometry = candidate
+                            stageBest = score
+                            improved = true
+                        }
+                    }
+                }
+                if !improved {
+                    steps = steps.map { $0 * 0.55 }
+                    if steps[3] < 0.0005 { break }
+                }
+            }
+            best = pilotScore(
+                sampler, geometry, stride: 2, smoothing: 0)
+        }
+        return (geometry, best)
+    }
+
+    private static func decodeAt(
+        _ sampler: ParticleCode.Sampler,
+        _ geometry: ParticleCode.Geometry) -> String? {
+        let coefficients = ParticleCode.coefficients(
+            for: geometry)
+        var softA = [Double](repeating: 0, count: cellCount)
+        var softB = [Double](repeating: 0, count: cellCount)
+        for cell in 0..<cellCount {
+            let soft = softAt(
+                sampler, geometry, coefficients,
+                cell: cell, smoothing: 0.0037)
+            softA[cell] = soft.0
+            softB[cell] = soft.1
+        }
+        guard let decoded = chunk(fromSoftA: softA,
+                                  softB: softB),
+              decoded.count == 1, decoded.index == 0 else {
+            return nil
+        }
+        return String(bytes: decoded.data, encoding: .utf8)
+    }
+
+    /// Reads the background code from a camera capture of
+    /// the sending screen. The sphere is found from its
+    /// blue grains, the background rectangle is mapped
+    /// from it, and the pilots align and calibrate the
+    /// reading. Only a capture whose header and CRC check
+    /// out exactly returns a code.
+    static func decodePhoto(_ image: UIImage) -> String? {
+        guard let sampler = ParticleCode.makeSampler(image)
+        else { return nil }
+        var initials: [(Double, Double, Double, Double, Double)] = []
+        if let moments = ParticleCode.momentsInitial(sampler) {
+            // The blue moments overstate the sphere radius,
+            // because the shell grains vote hardest; the
+            // true radius sits near four fifths of it. The
+            // squash and tilt from the moments carry over
+            // to every scaled start, since a tilted capture
+            // moves the far background pixels by far more
+            // than one pixel.
+            for scale in [0.78, 0.86, 0.94] {
+                initials.append((moments.0, moments.1,
+                                 moments.2 * scale,
+                                 moments.3, moments.4))
+            }
+        }
+        initials.append((Double(sampler.width) / 2,
+                         Double(sampler.height) * 0.47,
+                         Double(sampler.width) * 0.28, 1, 0))
+        initials.append((Double(sampler.width) / 2,
+                         Double(sampler.height) * 0.36,
+                         Double(sampler.width) * 0.28, 1, 0))
+        initials.append((Double(sampler.width) / 2,
+                         Double(sampler.height) / 2,
+                         Double(min(sampler.width,
+                                    sampler.height)) * 0.28,
+                         1, 0))
+        initials.append((Double(sampler.width) / 2,
+                         Double(sampler.height) / 2,
+                         Double(min(sampler.width,
+                                    sampler.height)) * 0.38,
+                         1, 0))
+        for mirror in [false, true] {
+            var candidates: [(Double, ParticleCode.Geometry)] = []
+            for (cx, cy, radius, squash, phi) in initials {
+                let variants = [(squash, phi), (1.0, 0.0)]
+                var seen = Set<String>()
+                for (variantSquash, variantPhi) in variants {
+                    let key = "\(Int(variantSquash * 100))"
+                        + "-\(Int(variantPhi * 100))"
+                    guard seen.insert(key).inserted else { continue }
+                    var scored: [(Double, Int)] = []
+                    for degree in stride(from: 0, to: 360, by: 3) {
+                        let geometry = ParticleCode.Geometry(
+                            cx: cx, cy: cy, radius: radius,
+                            theta: Double(degree) * Double.pi / 180,
+                            squash: variantSquash, phi: variantPhi,
+                            mirror: mirror)
+                        scored.append(
+                            (pilotScore(sampler, geometry,
+                                        stride: 4,
+                                        smoothing: 0.009),
+                             degree))
+                    }
+                    scored.sort { $0.0 > $1.0 }
+                    var peaks: [Int] = []
+                    for (score, degree) in scored {
+                        if peaks.allSatisfy({
+                            min(abs(degree - $0),
+                                360 - abs(degree - $0)) > 10
+                        }) {
+                            peaks.append(degree)
+                            candidates.append(
+                                (score, ParticleCode.Geometry(
+                                    cx: cx, cy: cy, radius: radius,
+                                    theta: Double(degree)
+                                        * Double.pi / 180,
+                                    squash: variantSquash,
+                                    phi: variantPhi,
+                                    mirror: mirror)))
+                        }
+                        if peaks.count >= 3 { break }
+                    }
+                }
+            }
+            candidates.sort { $0.0 > $1.0 }
+            var seen = Set<String>()
+            var refined = 0
+            for (_, start) in candidates {
+                let key = "\(Int(start.cx / 20))"
+                    + "-\(Int(start.cy / 20))"
+                    + "-\(Int(start.radius / 20))"
+                    + "-\(Int(start.theta * 180 / Double.pi / 10))"
+                    + "-\(Int(start.squash * 100))"
+                    + "-\(Int(start.phi * 100))"
+                guard seen.insert(key).inserted else { continue }
+                refined += 1
+                if refined > 10 { break }
+                let (geometry, score) = refine(sampler, start)
+                guard score > 0.10 else { continue }
+                if let code = decodeAt(sampler, geometry),
+                   !code.isEmpty {
+                    return code
+                }
+            }
+        }
+        return nil
     }
 }
 

@@ -438,8 +438,8 @@ struct BetaEffectPlaybackView: View {
     /// Playback itself is not confined to the preview in
     /// the list. Every effect takes over the whole display
     /// exactly as on the real screens: the sending side
-    /// shows the round pattern a camera can read, then the
-    /// round sphere being sucked in; the receiving side
+    /// keeps the sphere turning in three dimensions, then
+    /// the round sphere is sucked in; the receiving side
     /// streams back into the round sphere; the camera-read
     /// celebration keeps its full-display warp. Only the
     /// title, status, progress and stop control float
@@ -463,8 +463,7 @@ struct BetaEffectPlaybackView: View {
                     particles: Self.particles, code: "",
                     transferPhase: phase,
                     transferDirection: direction,
-                    presentation: activeEffect == .pudd1eShareSender
-                        ? .cameraReadableEffect : .roundEffect)
+                    presentation: .roundEffect)
                     .accessibilityLabel(CL(
                         "青い粒子の球",
                         "Sphere of blue particles",

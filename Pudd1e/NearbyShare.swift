@@ -976,29 +976,32 @@ final class Pudd1eShareSoundPlayer {
 
 struct Pudd1eShareSenderView: View {
     let code: String
-    /// Whether the round pattern shown while waiting
-    /// carries everything being shared. The pattern holds
-    /// the preset state; staged profile values move in
-    /// full only by bringing the iPhones close, so the
-    /// camera wording appears only when this is true.
-    let cameraPatternCarriesAllSettings: Bool
+    /// Whether the fine background pixels behind the
+    /// turning sphere carry everything being shared in
+    /// one camera capture. They hold the whole unified
+    /// code when it fits in one chunk; a longer code
+    /// still moves in full by bringing the iPhones
+    /// close, so the camera wording appears only when
+    /// this is true.
+    let cameraCodeCarriesAllSettings: Bool
     let particles: [ParticleCode.DisplayParticle]
     let onReceive: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var engine: NearbyShareEngine
     /// Screen brightness before this screen raised it, so
-    /// the round pattern is as readable to the other
-    /// iPhone's camera as it can be while it waits.
+    /// the fine background pixels are as readable to the
+    /// other iPhone's camera as they can be while it
+    /// waits.
     @State private var previousBrightness: CGFloat?
 
     init(code: String,
-         cameraPatternCarriesAllSettings: Bool = true,
+         cameraCodeCarriesAllSettings: Bool = true,
          particles: [ParticleCode.DisplayParticle],
          onReceive: @escaping (String) -> Void) {
         self.code = code
-        self.cameraPatternCarriesAllSettings =
-            cameraPatternCarriesAllSettings
+        self.cameraCodeCarriesAllSettings =
+            cameraCodeCarriesAllSettings
         self.particles = particles
         self.onReceive = onReceive
         _engine = StateObject(wrappedValue: NearbyShareEngine(
@@ -1062,14 +1065,14 @@ struct Pudd1eShareSenderView: View {
             "The receiving side does nothing. Bring the other iPhone, with Pudd1e open, close and the settings are shared automatically.",
             "接收方无需操作。只要将打开 Pudd1e 的对方 iPhone 靠近，设置就会自动共享。",
             "Quien recibe no hace nada. Acerca el otro iPhone, con Pudd1e abierto, y los ajustes se comparten automáticamente.")
-        guard cameraPatternCarriesAllSettings else {
+        guard cameraCodeCarriesAllSettings else {
             return proximity
         }
         return proximity + " " + CL(
-            "丸い模様は相手のカメラでも読み取れます。",
-            "The round pattern can also be read with the other iPhone's camera.",
-            "圆形图案也可以用对方 iPhone 的相机读取。",
-            "El patrón redondo también se puede leer con la cámara del otro iPhone.")
+            "背景の細かい画素は相手のカメラでも読み取れます。",
+            "The fine background pixels can also be read with the other iPhone's camera.",
+            "背景中的细小像素也可以用对方 iPhone 的相机读取。",
+            "Los píxeles finos del fondo también se pueden leer con la cámara del otro iPhone.")
     }
 
     private var transferPhase: ParticleTransferPhase {
@@ -1100,20 +1103,24 @@ struct Pudd1eShareSenderView: View {
         NavigationStack {
             ZStack {
                 // No frame or card. While waiting, the
-                // round pattern itself is shown still and
-                // crisp for the other iPhone's camera; once
-                // settings move, that round sphere spirals
-                // and is sucked into the centre.
+                // blue grains keep turning in three
+                // dimensions exactly as in the frame, and
+                // the settings ride in the fine background
+                // pixels behind them, too subtle for a
+                // person to pick out and clear enough for
+                // the other iPhone's camera. Once settings
+                // move, that round sphere spirals and is
+                // sucked into the centre.
                 ParticleSphereView(
                     particles: particles, code: code,
                     transferPhase: transferPhase,
                     transferDirection: transferDirection,
-                    presentation: .cameraReadableEffect)
+                    presentation: .roundEffect)
                     .accessibilityLabel(CL(
-                        "カメラで読み取れる青い粒子の丸い模様",
-                        "Round blue-particle pattern readable with a camera",
-                        "可用相机读取的蓝色粒子圆形图案",
-                        "Patrón redondo de partículas azules legible con la cámara"))
+                        "青い粒子の球",
+                        "Sphere of blue particles",
+                        "蓝色粒子球",
+                        "Esfera de partículas azules"))
                     .animation(
                         .easeInOut(duration: 0.38),
                         value: transferPhase)

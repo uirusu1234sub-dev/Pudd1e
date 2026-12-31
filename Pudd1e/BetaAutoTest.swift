@@ -773,14 +773,40 @@ enum BetaAutoTestCatalogue {
         let chunks = TemporalPixelCode.chunks(for: long)
         var collected: [Int: [UInt8]] = [:]
         for chunk in chunks {
+            var soft = TemporalPixelCode.softValues(for: chunk)
+            // Stand in for the turning grains and panels
+            // covering the background: the first copy of
+            // every seventh header bit and every seventh
+            // data bit is wiped out, and the remaining
+            // copies have to outvote the loss.
+            let dataBitCount = (chunk.count - 9) * 8
+            for position in stride(
+                from: 0, to: 72, by: 7) {
+                let slot = TemporalPixelCode.headerSlots[position]
+                if slot % 2 == 0 {
+                    soft.a[slot / 2] = 0
+                } else {
+                    soft.b[slot / 2] = 0
+                }
+            }
+            for position in stride(
+                from: 0, to: dataBitCount, by: 7) {
+                let slot = TemporalPixelCode.dataSlots[position]
+                if slot % 2 == 0 {
+                    soft.a[slot / 2] = 0
+                } else {
+                    soft.b[slot / 2] = 0
+                }
+            }
             guard let decoded = TemporalPixelCode.chunk(
-                    fromBits: TemporalPixelCode.bits(for: chunk),
-                    grid: TemporalPixelCode.grid)
+                    fromSoftA: soft.a, softB: soft.b)
             else { return false }
             collected[decoded.index] = decoded.data
         }
-        guard TemporalPixelCode.grid == 120,
-              TemporalPixelCode.dataCapacity == 1789,
+        guard TemporalPixelCode.columns == 128,
+              TemporalPixelCode.rows == 214,
+              TemporalPixelCode.dataCapacity == 2171,
+              TemporalPixelCode.dataCapacity > 1789,
               TemporalPixelCode.assemble(
                 collected, count: chunks.count) == long
         else { return false }
@@ -1257,7 +1283,7 @@ enum BetaAutoTestCatalogue {
         },
         "particle-invisible-pixels": { _ in
             temporalRoundTrip()
-                ? pass("120x120 / 1789")
+                ? pass("128x214 / 2171")
                 : fail("temporal pixels: mismatch")
         },
         "profile-code-unified": { _ in
@@ -1278,10 +1304,10 @@ enum BetaAutoTestCatalogue {
                 "profile JSON: changed values only")
         },
         "code-import-detect": { context in
-            let cameraPattern = await photoRoundTrip(context)
+            let oldPattern = await photoRoundTrip(context)
             let pixels = temporalRoundTrip()
-            return verdict(cameraPattern && pixels,
-                           "camera pattern: \(cameraPattern), pixels: \(pixels)")
+            return verdict(oldPattern && pixels,
+                           "old pattern: \(oldPattern), pixels: \(pixels)")
         },
         "offline-normal": { _ in
             // Normal features are judged on the device-side
@@ -1735,10 +1761,10 @@ enum BetaAutoTestCatalogue {
             "Grain and pixel data formats",
             "粒子与像素数据格式",
             "Formatos de granos y píxeles",
-            "均一な粒、120×120の背景画素、カメラで読める旧形式の模様が往復することを確認します。",
-            "Confirm uniform grains, 120 by 120 background pixels and the older camera-readable pattern round-trip.",
-            "确认均匀粒子、120×120 背景像素和相机可读的旧格式图案可往返。",
-            "Confirma granos uniformes, píxeles de fondo 120×120 y el patrón antiguo legible con la cámara."
+            "均一な粒、128×214の背景画素（1画素に2ビット、3回繰り返し）が粒に隠れても往復し、カメラで読める旧形式の模様も往復することを確認します。",
+            "Confirm uniform grains, that the 128 by 214 background pixels — two bits per pixel, repeated three times — round-trip even with copies covered, and that the older camera-readable pattern round-trips.",
+            "确认均匀粒子、128×214 背景像素（每像素 2 比特、重复 3 次）在部分副本被遮挡时仍可往返，且相机可读的旧格式图案也可往返。",
+            "Confirma granos uniformes, que los píxeles de fondo 128×214 —dos bits por píxel, repetidos tres veces— van y vuelven aunque se cubran copias, y que el patrón antiguo legible con la cámara también."
         ) { context in
             let photo = await photoRoundTrip(context)
             return verdict(photo && temporalRoundTrip()
@@ -1996,53 +2022,41 @@ enum BetaAutoTestCatalogue {
             "Pudd1eShare automatic receiving",
             "Pudd1eShare 自动接收",
             "Recepción automática de Pudd1eShare",
-            "送る側だけが押し、受け取る側は近づけるだけで自動で受け取れること、近接判定、設定コードの往復、バックグラウンド受信の宣言、送る側で待つ間にカメラで読み取れる丸い模様が出て転送で丸い球が吸い込まれることを確認します。自動テストでは共有を開始しません。",
-            "Confirm only the sending side presses, the receiving side receives automatically when brought close, proximity detection, settings-code round trip, the background receiving declaration, and that the sending screen waits with the round pattern a camera can read before the round sphere is sucked in. Automatic tests do not start sharing.",
-            "确认只有发送方需要按下，接收方靠近即可自动接收，并确认接近判定、设置代码往返、后台接收声明，以及发送画面等待时显示可用相机读取的圆形图案、传输时圆球被吸入。自动测试不会启动共享。",
-            "Confirma que solo quien envía pulsa, quien recibe lo hace automáticamente al acercarse, la detección de proximidad, la ida y vuelta del código, la declaración de recepción en segundo plano y que la pantalla de envío espera con el patrón redondo legible con la cámara antes de que la esfera redonda sea absorbida. Las pruebas no inician el uso compartido."
+            "送る側だけが押し、受け取る側は近づけるだけで自動で受け取れること、近接判定、設定コードの往復、バックグラウンド受信の宣言、送る側で待つ間も球が3次元で回り続け、その背景の細かい画素に設定コードが入っていて、転送で丸い球が吸い込まれることを確認します。自動テストでは共有を開始しません。",
+            "Confirm only the sending side presses, the receiving side receives automatically when brought close, proximity detection, settings-code round trip, the background receiving declaration, and that the sphere keeps turning in three dimensions while the sending screen waits, with the code in the fine background pixels behind it, before the round sphere is sucked in. Automatic tests do not start sharing.",
+            "确认只有发送方需要按下，接收方靠近即可自动接收，并确认接近判定、设置代码往返、后台接收声明，以及发送画面等待时球体仍在三维旋转、设置代码位于其后的细小背景像素中，传输时圆球被吸入。自动测试不会启动共享。",
+            "Confirma que solo quien envía pulsa, quien recibe lo hace automáticamente al acercarse, la detección de proximidad, la ida y vuelta del código, la declaración de recepción en segundo plano y que la esfera sigue girando en tres dimensiones mientras la pantalla de envío espera, con el código en los píxeles finos del fondo, antes de que la esfera redonda sea absorbida. Las pruebas no inician el uso compartido."
         ) { _ in
             let code = "pudd1e2:{\"presets\":[\"example\"]}"
             let stream = NearbySharePacket.stream(for: code)
             let backgroundModes = Bundle.main.infoDictionary?[
                 "UIBackgroundModes"] as? [String] ?? []
-            // The waiting pattern is a round disc a camera
-            // can read: one radius for both axes, decorative
-            // grains clear of every cell centre, the pattern
-            // fully present while waiting and gone once the
-            // round sphere is being sucked in.
+            // The waiting sphere is the same round sphere,
+            // turning in three dimensions at its
+            // characteristic pace, with the code in the
+            // fine background pixels behind it.
             let displaySize = CGSize(width: 393, height: 852)
             let sphereRadius = ParticleSphereView.sphereRadius(
                 for: displaySize,
-                presentation: .cameraReadableEffect)
+                presentation: .roundEffect)
             let sphereCentre = ParticleSphereView.sceneCenter(
                 for: displaySize,
-                presentation: .cameraReadableEffect)
-            let decorativeClear =
-                ParticleCode.cameraPatternDecorativeGrains
-                    .allSatisfy { grain in
-                        ParticleCode
-                            .cameraPatternCellPositions
-                            .allSatisfy { cell in
-                                let dx = grain.x - cell.0
-                                let dy = grain.y - cell.1
-                                return dx * dx + dy * dy
-                                    >= 0.054 * 0.054
-                            }
-                    }
-            let patternWaits = ParticleSphereView
-                .cameraPatternOpacity(
-                    presentation: .cameraReadableEffect,
-                    phase: .idle, previousPhase: .idle,
-                    transitionWeight: 1) == 1
-                && ParticleSphereView.sphereOpacity(
-                    presentation: .cameraReadableEffect,
-                    phase: .idle, previousPhase: .idle,
-                    transitionWeight: 1) == 0
-                && ParticleSphereView.cameraPatternOpacity(
-                    presentation: .cameraReadableEffect,
-                    phase: .transferring(0.5),
-                    previousPhase: .gathering(0.85),
-                    transitionWeight: 1) == 0
+                presentation: .roundEffect)
+            let codeRect = ParticleSphereView
+                .backgroundCodeRect(
+                    for: displaySize,
+                    presentation: .roundEffect)
+            let sphereKeepsTurning =
+                abs(ParticleSphereView.rotationAngleY(time: 10)
+                    - ParticleSphereView.rotationAngleY(time: 0)
+                    - 1.6) < 0.0001
+                && ParticleSphereView.rotationAngleX(
+                    time: 0, reduceMotion: false)
+                    != ParticleSphereView.rotationAngleX(
+                        time: 10, reduceMotion: false)
+                && codeRect.width > sphereRadius * 2
+                && codeRect.height > sphereRadius * 2
+                && TemporalPixelCode.dataCapacity > 1789
             let sphereSucksIn = ParticleSphereView
                 .transferRadialScale(
                     phase: .transferring(0), direction: .inward,
@@ -2065,14 +2079,11 @@ enum BetaAutoTestCatalogue {
                     && sphereCentre.x == 393 / 2
                     && sphereCentre.y < 852 / 2
                     && ParticleCode.uniformRadius >= 0.02
-                    && ParticleCode
-                        .cameraPatternDecorativeGrains.count > 2000
-                    && decorativeClear
-                    && patternWaits
+                    && sphereKeepsTurning
                     && sphereSucksIn,
                 "Pudd1eShare: \(backgroundModes), "
                     + "radius: \(sphereRadius), "
-                    + "decorative clear: \(decorativeClear)")
+                    + "turning: \(sphereKeepsTurning)")
         },
         definition(
             "auto-beta-effect-playback",
@@ -2080,10 +2091,10 @@ enum BetaAutoTestCatalogue {
             "Beta-only effect playback",
             "仅限测试版的效果播放",
             "Reproducción de efectos solo en beta",
-            "Pudd1eShareのする側とされる側、カメラで読み込んだ後の3つのエフェクトを画面全体で再生でき、する側はカメラで読み取れる丸い模様から丸い球が吸い込まれ、される側は丸い球へ入ってきて、カメラで読み込んだ後は画面そのものが外へ開く向きが正しく、最初と最後はゆっくり、途中は速い滑らかな動きで段階同士が継ぎ目なくつながり、接続・吸い込み・流入・完了・失敗の5つの自然な効果音ファイルが入っていて意図して再生でき、正式版では出ず、する側の説明文がアプリ内に表示されないことを確認します。自動テストでは音を鳴らしません。",
-            "Confirm the three effects — Pudd1eShare sending, Pudd1eShare receiving and after reading with the camera — can be played over the whole display, that sending goes from the round pattern a camera can read to the round sphere being sucked in, receiving streams back into the round sphere, and after a camera read the pictured screen opens back outward, that motion is smooth and ease-in-out with seamless joins between phases, and that the five natural sound-effect files — connection, sucked-in, streaming-in, completion and failure — are bundled and can be played on purpose, without the mode appearing in release versions, and that no explanatory caption for the sending effect appears in the app. Automatic tests do not play sound.",
-            "确认可以在整个画面上主动播放 Pudd1eShare 发送方、接收方和相机读取后的 3 种效果，发送方从可用相机读取的圆形图案变为圆球被吸入，接收方流入形成圆球，相机读取后画面向外展开，动作平滑且先慢后快再慢、阶段之间无缝衔接，连接、吸入、流入、完成、失败 5 种自然音效文件已包含并可主动播放，且正式版不显示此模式，发送方效果的说明文字也不会显示在应用内。自动测试不会播放声音。",
-            "Confirma que los tres efectos —envío de Pudd1eShare, recepción de Pudd1eShare y después de leer con la cámara— se pueden reproducir en toda la pantalla, que el envío pasa del patrón redondo legible con la cámara a la esfera redonda absorbida, la recepción entra formando la esfera redonda y tras leer con la cámara la pantalla se abre hacia fuera, que el movimiento es suave, despacio al principio y al final y más rápido en el medio, con uniones sin costuras entre fases, y que los cinco archivos de efectos naturales —conexión, absorción, entrada, finalización y fallo— están incluidos y se pueden reproducir a propósito, sin que el modo aparezca en versiones finales y sin que aparezca en la app un texto explicativo del efecto de envío. Las pruebas automáticas no reproducen sonido."
+            "Pudd1eShareのする側とされる側、カメラで読み込んだ後の3つのエフェクトを画面全体で再生でき、する側は3次元で回る球から丸い球が吸い込まれ、される側は丸い球へ入ってきて、カメラで読み込んだ後は画面そのものが外へ開く向きが正しく、最初と最後はゆっくり、途中は速い滑らかな動きで段階同士が継ぎ目なくつながり、接続・吸い込み・流入・完了・失敗の5つの自然な効果音ファイルが入っていて意図して再生でき、正式版では出ず、する側の説明文がアプリ内に表示されないことを確認します。自動テストでは音を鳴らしません。",
+            "Confirm the three effects — Pudd1eShare sending, Pudd1eShare receiving and after reading with the camera — can be played over the whole display, that sending goes from the sphere turning in three dimensions to the round sphere being sucked in, receiving streams back into the round sphere, and after a camera read the pictured screen opens back outward, that motion is smooth and ease-in-out with seamless joins between phases, and that the five natural sound-effect files — connection, sucked-in, streaming-in, completion and failure — are bundled and can be played on purpose, without the mode appearing in release versions, and that no explanatory caption for the sending effect appears in the app. Automatic tests do not play sound.",
+            "确认可以在整个画面上主动播放 Pudd1eShare 发送方、接收方和相机读取后的 3 种效果，发送方从三维旋转的球体变为圆球被吸入，接收方流入形成圆球，相机读取后画面向外展开，动作平滑且先慢后快再慢、阶段之间无缝衔接，连接、吸入、流入、完成、失败 5 种自然音效文件已包含并可主动播放，且正式版不显示此模式，发送方效果的说明文字也不会显示在应用内。自动测试不会播放声音。",
+            "Confirma que los tres efectos —envío de Pudd1eShare, recepción de Pudd1eShare y después de leer con la cámara— se pueden reproducir en toda la pantalla, que el envío pasa de la esfera girando en tres dimensiones a la esfera redonda absorbida, la recepción entra formando la esfera redonda y tras leer con la cámara la pantalla se abre hacia fuera, que el movimiento es suave, despacio al principio y al final y más rápido en el medio, con uniones sin costuras entre fases, y que los cinco archivos de efectos naturales —conexión, absorción, entrada, finalización y fallo— están incluidos y se pueden reproducir a propósito, sin que el modo aparezca en versiones finales y sin que aparezca en la app un texto explicativo del efecto de envío. Las pruebas automáticas no reproducen sonido."
         ) { _ in
             let soundNames = [
                 "Pudd1eShareConnect", "Pudd1eShareInward",
