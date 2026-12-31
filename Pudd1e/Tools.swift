@@ -2486,7 +2486,7 @@ struct ParticleSphereView: View, Animatable {
         case .framed:
             return side * 0.425
         case .cameraReadableEffect, .roundEffect:
-            return side * 0.45
+            return side * 0.465
         case .fullScreenWarpEffect:
             return side * 0.54
         }
@@ -2669,10 +2669,10 @@ struct ParticleSphereView: View, Animatable {
     private var fullScreenScene: some View {
         GeometryReader { geometry in
             TimelineView(.animation(
-                minimumInterval: 1.0 / 60.0,
-                paused: reduceMotion || !isVisible
-                    || (transferPhase == .idle
-                        && previousTransferPhase == .idle))) { timeline in
+                minimumInterval: transferPhase == .idle
+                    && previousTransferPhase == .idle
+                    ? 1.0 / 30.0 : 1.0 / 60.0,
+                paused: reduceMotion || !isVisible)) { timeline in
                 scene
                     .frame(width: geometry.size.width,
                            height: geometry.size.height)
@@ -3296,10 +3296,10 @@ struct ParticleSphereView: View, Animatable {
     /// centre, on a neutral backdrop with no alternating
     /// layer over it. A camera capture of this disc
     /// measures the same cells as a rendered pattern.
-    /// Gathering only scales the whole disc a little and
-    /// brightens its glow as the other iPhone approaches;
-    /// no grain moves relative to another, so it stays
-    /// readable until settings start moving.
+    /// The disc does not breathe, scale or glow while it
+    /// waits or gathers: every information pixel stays
+    /// exactly where the reader expects it, at full
+    /// strength, until settings start moving.
     private func drawCameraPattern(
         in context: inout GraphicsContext,
         size: CGSize, date: Date, opacity: Double) {
@@ -3311,34 +3311,8 @@ struct ParticleSphereView: View, Animatable {
         let patternScale = sphereRadius / 1.04
         let dotDiameter = 2 * ParticleCode.uniformRadius
             * patternScale
-        let emphasis = transferPhase.kind == 1
-            ? ParticleEffectMotion.easeInOut(displayedIntensity)
-            : 0
-        let breathe = reduceMotion ? 1
-            : 1 + 0.006 * sin(
-                date.timeIntervalSinceReferenceDate * 0.7)
         let scale = patternScale
-            * (1 + 0.018 * emphasis) * breathe
         let dark = colorScheme == .dark
-
-        var glow = Path()
-        glow.addEllipse(in: CGRect(
-            x: Double(center.x) - sphereRadius * 1.04,
-            y: Double(center.y) - sphereRadius * 1.04,
-            width: sphereRadius * 2.08,
-            height: sphereRadius * 2.08))
-        context.fill(
-            glow,
-            with: .radialGradient(
-                Gradient(colors: [
-                    Color.blue.opacity(
-                        (0.10 + 0.12 * emphasis) * opacity),
-                    Color.cyan.opacity(
-                        (0.05 + 0.06 * emphasis) * opacity),
-                    Color.blue.opacity(0),
-                ]),
-                center: center, startRadius: 0,
-                endRadius: sphereRadius * 1.04))
 
         func dotPath(x: Double, y: Double) -> Path {
             var path = Path()
@@ -3354,7 +3328,7 @@ struct ParticleSphereView: View, Animatable {
         var buckets = [Path](repeating: Path(), count: 24)
         for grain in ParticleCode.cameraPatternDecorativeGrains {
             let alphaBucket = min(
-                5, max(0, Int(grain.alpha * 12)))
+                5, max(0, Int(grain.alpha * 24)))
             let shadeBucket = min(
                 3, max(0, Int(grain.shade * 4)))
             buckets[alphaBucket * 4 + shadeBucket]
@@ -3363,7 +3337,7 @@ struct ParticleSphereView: View, Animatable {
         for (index, path) in buckets.enumerated()
         where !path.isEmpty {
             let shade = (Double(index % 4) + 0.5) / 4
-            let alpha = (Double(index / 4) + 0.5) / 12
+            let alpha = (Double(index / 4) + 0.5) / 24
             context.fill(
                 path,
                 with: .color(Color(
@@ -3381,7 +3355,7 @@ struct ParticleSphereView: View, Animatable {
         context.fill(
             dataPath,
             with: .color(Color(
-                red: 0.04, green: 0.47, blue: 1.0)
+                red: 0.02, green: 0.34, blue: 1.0)
                 .opacity(opacity)))
     }
 
@@ -3398,7 +3372,7 @@ struct ParticleSphereView: View, Animatable {
         // data and sync grains alike, near or far.
         let grainDiameter = max(
             1.35, Double(min(size.width, size.height))
-                * (presentation.isRoundEffect ? 0.0068
+                * (presentation.isRoundEffect ? 0.0085
                    : presentation == .fullScreenWarpEffect
                    ? 0.0052 : 0.0046))
         let blendWeight = transitionWeight(date: date)
@@ -3794,8 +3768,13 @@ enum ParticleCode {
     }
     static let dataRadii: [Double] = [0.36, 0.44, 0.52, 0.60, 0.68, 0.76, 0.84]
     /// The one radius of every visible particle in the flat
-    /// pattern: decorative, data and sync alike.
-    static let uniformRadius: Double = 0.0105
+    /// pattern: decorative, data and sync alike. It is
+    /// deliberately large — twice the earlier radius — so
+    /// the pixels that carry the information survive a
+    /// camera capture at guide-circle distance, with blur,
+    /// moiré and compression, instead of vanishing between
+    /// sensor pixels.
+    static let uniformRadius: Double = 0.021
     /// Radii at which a cell is sampled to measure its particle
     /// in patterns from the earlier size-coded format:
     /// inside the small particle, between small and medium, and
@@ -3978,7 +3957,7 @@ enum ParticleCode {
         var grains: [CameraPatternGrain] = []
         grains.reserveCapacity(3200)
         var attempts = 0
-        while grains.count < 3200, attempts < 24000 {
+        while grains.count < 3200, attempts < 40000 {
             attempts += 1
             let angle = rand() * 2 * Double.pi
             // Denser toward the shell, filled through the
@@ -3989,7 +3968,7 @@ enum ParticleCode {
             let clearOfCells = cells.allSatisfy { cell in
                 let dx = x - cell.0
                 let dy = y - cell.1
-                return dx * dx + dy * dy >= 0.042 * 0.042
+                return dx * dx + dy * dy >= 0.054 * 0.054
             }
             guard clearOfCells else { continue }
             // No cells sit inside the innermost sync ring,
@@ -4001,7 +3980,7 @@ enum ParticleCode {
                 ? max(0.35, 1 - (radius - 0.96) * 6) : 1
             grains.append(CameraPatternGrain(
                 x: x, y: y,
-                alpha: (0.10 + 0.10 * shell + 0.06 * rand())
+                alpha: (0.055 + 0.055 * shell + 0.033 * rand())
                     * rimFade,
                 shade: rand()))
         }
@@ -4031,7 +4010,7 @@ enum ParticleCode {
         // One blue and one size for every particle: colour
         // and size carry no information. Only arrangement
         // does.
-        let particleBlue = UIColor(red: 0.04, green: 0.47,
+        let particleBlue = UIColor(red: 0.02, green: 0.34,
                                    blue: 1.00, alpha: 1)
         // The background follows the system appearance in both
         // light and dark mode. The decoder measures how
@@ -4077,13 +4056,13 @@ enum ParticleCode {
                     let rr = ringRadius - 0.04
                     dot(x: rr * cos(angle), y: rr * sin(angle),
                         color: particleBlue,
-                        alpha: 0.43)
+                        alpha: 0.10)
                     let outerAngle = angle + Double.pi / Double(sectors)
                     let outerRR = ringRadius + 0.04
                     dot(x: outerRR * cos(outerAngle),
                         y: outerRR * sin(outerAngle),
                         color: particleBlue,
-                           alpha: 0.38)
+                           alpha: 0.08)
                 }
             }
             for _ in 0..<260 {
@@ -4091,14 +4070,14 @@ enum ParticleCode {
                 let rr = 0.22 * sqrt(rand())
                 dot(x: rr * cos(angle), y: rr * sin(angle),
                     color: particleBlue,
-                    alpha: 0.25 + rand() * 0.35)
+                    alpha: 0.08 + rand() * 0.12)
             }
             for _ in 0..<220 {
                 let angle = rand() * 2 * Double.pi
                 let rr = 0.985 + rand() * 0.045
                 dot(x: rr * cos(angle), y: rr * sin(angle),
                     color: particleBlue,
-                    alpha: 0.27 + rand() * 0.35)
+                    alpha: 0.08 + rand() * 0.12)
             }
             // Data particles: present or absent, all one size.
             let cells = presenceCells(onIndices: onIndices, count: count,
@@ -4197,41 +4176,157 @@ enum ParticleCode {
         return cells
     }
 
-    private static func transform(_ point: (Double, Double),
-                                  _ geometry: Geometry) -> (Double, Double) {
-        var (x, y) = point
-        if geometry.mirror { x = -x }
+    /// Linear part of the geometry transform, computed
+    /// once per score so searching thousands of geometries
+    /// does not repeat the same trigonometry per sample.
+    private struct TransformCoefficients {
+        var m11: Double
+        var m12: Double
+        var m21: Double
+        var m22: Double
+    }
+
+    private static func coefficients(
+        for geometry: Geometry) -> TransformCoefficients {
+        let mirror = geometry.mirror ? -1.0 : 1.0
         let ct = cos(geometry.theta), st = sin(geometry.theta)
-        (x, y) = (x * ct - y * st, x * st + y * ct)
         let cp = cos(geometry.phi), sp = sin(geometry.phi)
-        let u = x * cp + y * sp
-        let v = (-x * sp + y * cp) * geometry.squash
-        (x, y) = (u * cp - v * sp, u * sp + v * cp)
+        // R(-phi) * squash * R(phi) * R(theta) * mirror.
+        let a11 = ct * mirror, a12 = -st
+        let a21 = st * mirror, a22 = ct
+        let b11 = cp * a11 + sp * a21
+        let b12 = cp * a12 + sp * a22
+        let b21 = geometry.squash * (-sp * a11 + cp * a21)
+        let b22 = geometry.squash * (-sp * a12 + cp * a22)
+        return TransformCoefficients(
+            m11: cp * b11 - sp * b21,
+            m12: cp * b12 - sp * b22,
+            m21: sp * b11 + cp * b21,
+            m22: sp * b12 + cp * b22)
+    }
+
+    private static func transform(
+        _ point: (Double, Double), _ geometry: Geometry,
+        _ coefficients: TransformCoefficients) -> (Double, Double) {
+        let x = coefficients.m11 * point.0
+            + coefficients.m12 * point.1
+        let y = coefficients.m21 * point.0
+            + coefficients.m22 * point.1
         let denominator = 1 + geometry.gx * x + geometry.gy * y
         return (geometry.cx + x * geometry.radius / denominator,
                 geometry.cy + y * geometry.radius / denominator)
     }
 
-    private static func syncScore(_ sampler: Sampler,
-                                  _ geometry: Geometry,
-                                  _ cells: [((Double, Double), Bool)]) -> Double {
-        let d = max(1.5, geometry.radius * 0.012)
+    private static func transform(_ point: (Double, Double),
+                                  _ geometry: Geometry) -> (Double, Double) {
+        transform(point, geometry, coefficients(for: geometry))
+    }
+
+    /// How blue a cell centre is, measured inside the
+    /// information pixel itself. The earlier reader averaged
+    /// points 0.012 disc radii away in a cross, which sat
+    /// outside the then-small pixels and diluted every
+    /// reading toward the background; with the centre
+    /// measured properly, present and absent cells separate
+    /// cleanly. A median ring around the cell is subtracted
+    /// at reduced weight, so glow, decorative grains and a
+    /// colour cast in the photo cancel instead of counting
+    /// as information.
+    private static func centreScore(
+        _ sampler: Sampler, _ geometry: Geometry,
+        _ point: (Double, Double),
+        coefficients: TransformCoefficients? = nil,
+        subtractBackground: Bool = true) -> Double {
+        let coefficients = coefficients
+            ?? self.coefficients(for: geometry)
+        let offsets: [(Double, Double)] = [
+            (0, 0), (0.0045, 0), (-0.0045, 0),
+            (0, 0.0045), (0, -0.0045),
+            (0.0032, 0.0032), (0.0032, -0.0032),
+            (-0.0032, 0.0032), (-0.0032, -0.0032),
+        ]
+        var centre = 0.0
+        for offset in offsets {
+            let (x, y) = transform(
+                (point.0 + offset.0, point.1 + offset.1),
+                geometry, coefficients)
+            centre += sampler.raw(x, y)
+        }
+        centre /= Double(offsets.count)
+        guard subtractBackground else { return centre }
+        var ring: [Double] = []
+        for step in 0..<8 {
+            let angle = Double(step) * Double.pi / 4
+            let (x, y) = transform(
+                (point.0 + 0.032 * cos(angle),
+                 point.1 + 0.032 * sin(angle)),
+                geometry, coefficients)
+            ring.append(sampler.raw(x, y))
+        }
+        ring.sort()
+        let background = (ring[3] + ring[4]) / 2
+        return centre - 0.35 * background
+    }
+
+    /// Coarse sync score for searching: the centre plus a
+    /// ring just inside the information pixel. It stays
+    /// informative while the geometry is still a few
+    /// percent off, where a centre-only score has already
+    /// fallen off the pixel.
+    private static func syncScoreCoarse(
+        _ sampler: Sampler, _ geometry: Geometry,
+        _ cells: [((Double, Double), Bool)]) -> Double {
+        let coefficients = coefficients(for: geometry)
         var total = 0.0
         for (point, bit) in cells {
-            let (x, y) = transform(point, geometry)
-            let value = sampler.sample(x, y, d)
+            var value = 0.0
+            let (cx, cy) = transform(point, geometry, coefficients)
+            value += sampler.raw(cx, cy)
+            for step in 0..<8 {
+                let angle = Double(step) * Double.pi / 4
+                let (x, y) = transform(
+                    (point.0 + 0.01 * cos(angle),
+                     point.1 + 0.01 * sin(angle)),
+                    geometry, coefficients)
+                value += sampler.raw(x, y)
+            }
+            value /= 9
             total += bit ? value : -value
         }
         return total / Double(cells.count)
+    }
+
+    /// Fine sync score for refining: centre measurements
+    /// only, so the optimum sits exactly on the pixels.
+    private static func syncScoreFine(
+        _ sampler: Sampler, _ geometry: Geometry,
+        _ cells: [((Double, Double), Bool)]) -> Double {
+        let coefficients = coefficients(for: geometry)
+        var total = 0.0
+        for (point, bit) in cells {
+            let value = centreScore(
+                sampler, geometry, point,
+                coefficients: coefficients,
+                subtractBackground: false)
+            total += bit ? value : -value
+        }
+        return total / Double(cells.count)
+    }
+
+    private static func syncScore(_ sampler: Sampler,
+                                  _ geometry: Geometry,
+                                  _ cells: [((Double, Double), Bool)]) -> Double {
+        syncScoreCoarse(sampler, geometry, cells)
+            + syncScoreFine(sampler, geometry, cells)
     }
 
     private static func refine(_ sampler: Sampler, _ start: Geometry,
                                _ cells: [((Double, Double), Bool)])
         -> (Geometry, Double) {
         var geometry = start
-        var steps = [0.03, 0.03, 0.03, 0.03, 0.04, 0.15, 0.06, 0.06]
+        var steps = [0.025, 0.025, 0.025, 0.025, 0.03, 0.12, 0.04, 0.04]
         var best = syncScore(sampler, geometry, cells)
-        for _ in 0..<80 {
+        for _ in 0..<60 {
             var improved = false
             for parameter in 0..<8 {
                 for sign in [1.0, -1.0] {
@@ -4262,7 +4357,7 @@ enum ParticleCode {
             }
             if !improved {
                 steps = steps.map { $0 * 0.55 }
-                if steps[3] < 0.0008 { break }
+                if steps[3] < 0.0007 { break }
             }
         }
         return (geometry, best)
@@ -4298,7 +4393,9 @@ enum ParticleCode {
     /// or JPEG compression left one or two bits short.
     private static func frameFromVotes(_ votes: [Double],
                                        version: UInt8,
-                                       count: Int) -> Decoded? {
+                                       count: Int,
+                                       recoverHeader: Bool = false)
+        -> Decoded? {
         let frameBytes = votes.count / 8
         func valid(_ bytes: [UInt8]) -> Bool {
             bytes[0] == 0x50 && bytes[1] == 0x44
@@ -4312,19 +4409,39 @@ enum ParticleCode {
             bytes[i / 8] |= UInt8(1 << (7 - i % 8))
         }
         if !valid(bytes) {
-            // Only search flips when the header already reads
-            // correctly, so a frame of a different length or
-            // version is never flipped into a false match.
-            guard bytes[0] == 0x50, bytes[1] == 0x44,
-                  bytes[2] == version,
-                  Int(bytes[3]) == count else { return nil }
+            // Normally only search flips when the header
+            // already reads correctly, so a frame of a
+            // different length or version is never flipped
+            // into a false match. The recovery pass, run
+            // after every plain reading has failed, also
+            // flips the weakest header bits: the magic,
+            // version, count and CRC together still have to
+            // match exactly, so a wrong frame cannot be
+            // flipped into a false one.
+            if !recoverHeader {
+                guard bytes[0] == 0x50, bytes[1] == 0x44,
+                      bytes[2] == version,
+                      Int(bytes[3]) == count else { return nil }
+            }
             let weakest = votes.indices
                 .sorted { abs(votes[$0]) < abs(votes[$1]) }
             var candidates: [[Int]] = weakest.prefix(16).map { [$0] }
-            let pairPool = Array(weakest.prefix(10))
+            let pairPool = Array(weakest.prefix(16))
             for i in 0..<pairPool.count {
                 for j in (i + 1)..<pairPool.count {
                     candidates.append([pairPool[i], pairPool[j]])
+                }
+            }
+            if recoverHeader {
+                let triplePool = Array(weakest.prefix(12))
+                for i in 0..<triplePool.count {
+                    for j in (i + 1)..<triplePool.count {
+                        for k in (j + 1)..<triplePool.count {
+                            candidates.append(
+                                [triplePool[i], triplePool[j],
+                                 triplePool[k]])
+                        }
+                    }
                 }
             }
             var recovered: [UInt8]?
@@ -4350,7 +4467,6 @@ enum ParticleCode {
 
     private static func tryDecode(_ sampler: Sampler,
                                   _ geometry: Geometry) -> Decoded? {
-        let d = max(1.5, geometry.radius * 0.012)
         // Sync statistics per sampling band, from the known
         // large particles and the known empty sync cells. These
         // calibrate each band against the particle colour and
@@ -4366,8 +4482,7 @@ enum ParticleCode {
                 if bit { bandOnes[band].append(value) }
                 else { bandZeros[band].append(value) }
             }
-            let (x, y) = transform(point, geometry)
-            let centre = sampler.sample(x, y, d)
+            let centre = centreScore(sampler, geometry, point)
             if bit { centreOnes.append(centre) }
             else { centreZeros.append(centre) }
         }
@@ -4375,12 +4490,22 @@ enum ParticleCode {
         func mean(_ values: [Double]) -> Double {
             values.reduce(0, +) / Double(values.count)
         }
+        func median(_ values: [Double]) -> Double {
+            let sorted = values.sorted()
+            let middle = sorted.count / 2
+            return sorted.count % 2 == 1
+                ? sorted[middle]
+                : (sorted[middle - 1] + sorted[middle]) / 2
+        }
         let bandMean1 = bandOnes.map(mean)
         let bandMean0 = bandZeros.map(mean)
-        let centreMean1 = mean(centreOnes)
-        let centreMean0 = mean(centreZeros)
+        // Medians, not means: a few sync cells under a
+        // decorative grain or a reflection must not move
+        // the threshold for every data cell.
+        let centreMean1 = median(centreOnes)
+        let centreMean0 = median(centreZeros)
         guard bandMean1[0] - bandMean0[0] >= 0.08
-                || centreMean1 - centreMean0 >= 0.08 else { return nil }
+                || centreMean1 - centreMean0 >= 0.06 else { return nil }
 
         // Measured size of the particle in each data cell, as the
         // summed calibrated band scores.
@@ -4394,10 +4519,9 @@ enum ParticleCode {
             }
             return total
         }
-        // Centre scores, for photos in the earlier flat format.
+        // Centre scores, for the flat presence format.
         let centreScores: [Double] = dataCells.map { point in
-            let (x, y) = transform(point, geometry)
-            return sampler.sample(x, y, d)
+            centreScore(sampler, geometry, point)
         }
         let order = (0..<capacity).sorted {
             ($0 * 137) % capacity < ($1 * 137) % capacity
@@ -4436,87 +4560,123 @@ enum ParticleCode {
                 }
             }
 
-            // Version 1 fallback: flat particles, presence only.
-            let repetitions1 = capacity / frameBitCount
-            if repetitions1 >= 1, centreMean1 - centreMean0 >= 0.08 {
-                let threshold = (centreMean1 + centreMean0) / 2
-                var votes = [Double](repeating: 0, count: frameBitCount)
-                for position in 0..<(repetitions1 * frameBitCount) {
-                    votes[position % frameBitCount]
-                        += (centreScores[order[position]] - threshold)
-                            / (centreMean1 - centreMean0)
-                }
-                if let decoded = frameFromVotes(votes, version: 1,
-                                                count: count) {
-                    return decoded
-                }
-                // Current photos also carry the start of the
-                // frame again in the cells past the last full
-                // repetition. Count those as extra votes only
-                // after the plain reading above has failed, so
-                // photos saved by the first flat format, whose
-                // remaining cells held something else, are read
-                // exactly as before.
-                var extendedVotes = votes
-                for position in (repetitions1 * frameBitCount)..<capacity {
-                    extendedVotes[position % frameBitCount]
-                        += (centreScores[order[position]] - threshold)
-                            / (centreMean1 - centreMean0)
-                }
-                if let decoded = frameFromVotes(extendedVotes,
-                                                version: 1,
-                                                count: count) {
-                    return decoded
-                }
+            // Version 1: flat particles, presence only.
+            if let decoded = presenceDecode(
+                centreScores: centreScores, order: order,
+                centreMean1: centreMean1, centreMean0: centreMean0,
+                count: count, recoverHeader: false) {
+                return decoded
+            }
+        }
+        // Recovery pass: every plain reading failed, so
+        // allow the weakest header bits to flip as well,
+        // most plausible preset counts first. The magic,
+        // version, count and CRC must still all match.
+        for count in (1...96).sorted(
+            by: { abs($0 - 64) < abs($1 - 64) }) {
+            if let decoded = presenceDecode(
+                centreScores: centreScores, order: order,
+                centreMean1: centreMean1, centreMean0: centreMean0,
+                count: count, recoverHeader: true) {
+                return decoded
             }
         }
         return nil
     }
 
-    /// Centre, size, squash and tilt estimated from the spread of
-    /// the strongly blue pixels, so a camera photo taken at an
-    /// angle still starts close enough for the sync search.
+    /// Presence-format decoding for one preset count.
+    /// Evidence from each cell is clipped, so one cell
+    /// under a reflection or a decorative grain cannot
+    /// outvote the repetitions. Cells past the last full
+    /// repetition carry the start of the frame again and
+    /// count as extra votes, after the plain reading.
+    private static func presenceDecode(
+        centreScores: [Double], order: [Int],
+        centreMean1: Double, centreMean0: Double,
+        count: Int, recoverHeader: Bool) -> Decoded? {
+        let frameBytes = 5 + (count + 7) / 8 + 2
+        let frameBitCount = frameBytes * 8
+        let repetitions = capacity / frameBitCount
+        guard repetitions >= 1,
+              centreMean1 - centreMean0 >= 0.06 else { return nil }
+        let threshold = (centreMean1 + centreMean0) / 2
+        let span = centreMean1 - centreMean0
+        func votes(through end: Int) -> [Double] {
+            var result = [Double](
+                repeating: 0, count: frameBitCount)
+            for position in 0..<end {
+                let evidence = (centreScores[order[position]]
+                    - threshold) / span
+                result[position % frameBitCount]
+                    += min(1.5, max(-1.5, evidence))
+            }
+            return result
+        }
+        if !recoverHeader,
+           let decoded = frameFromVotes(
+            votes(through: repetitions * frameBitCount),
+            version: 1, count: count) {
+            return decoded
+        }
+        return frameFromVotes(
+            votes(through: capacity), version: 1, count: count,
+            recoverHeader: recoverHeader)
+    }
+
+    /// Centre, size, squash and tilt estimated from the
+    /// strongly blue pixels, weighted by blueness, so a
+    /// camera photo taken at an angle still starts close
+    /// enough for the sync search. The threshold sits above
+    /// decorative grains and glow, so mostly the
+    /// information pixels themselves vote.
     private static func momentsInitial(_ sampler: Sampler)
         -> (Double, Double, Double, Double, Double)? {
-        var points: [(Double, Double)] = []
+        var weight = 0.0
+        var sumX = 0.0, sumY = 0.0
+        var points: [(Double, Double, Double)] = []
         var y = 0
         while y < sampler.height {
             var x = 0
             while x < sampler.width {
-                if sampler.raw(Double(x), Double(y)) > 0.15 {
-                    points.append((Double(x), Double(y)))
+                let value = sampler.raw(Double(x), Double(y))
+                if value > 0.25 {
+                    let w = value * value
+                    points.append((Double(x), Double(y), w))
+                    weight += w
+                    sumX += Double(x) * w
+                    sumY += Double(y) * w
                 }
-                x += 3
+                x += 2
             }
-            y += 3
+            y += 2
         }
-        guard points.count >= 200 else { return nil }
-        let cx = points.reduce(0) { $0 + $1.0 } / Double(points.count)
-        let cy = points.reduce(0) { $0 + $1.1 } / Double(points.count)
+        guard points.count >= 80, weight > 0 else { return nil }
+        let cx = sumX / weight
+        let cy = sumY / weight
         var sxx = 0.0, syy = 0.0, sxy = 0.0
         for point in points {
             let dx = point.0 - cx, dy = point.1 - cy
-            sxx += dx * dx
-            syy += dy * dy
-            sxy += dx * dy
+            sxx += point.2 * dx * dx
+            syy += point.2 * dy * dy
+            sxy += point.2 * dx * dy
         }
-        let n = Double(points.count)
-        sxx /= n; syy /= n; sxy /= n
+        sxx /= weight; syy /= weight; sxy /= weight
         let trace = sxx + syy
         let disc = sqrt(max(0, (sxx - syy) * (sxx - syy) / 4 + sxy * sxy))
         let lambdaMax = trace / 2 + disc
         let lambdaMin = max(1, trace / 2 - disc)
         let phi = 0.5 * atan2(2 * sxy, sxx - syy)
-        return (cx, cy, 2 * sqrt(lambdaMax) * 1.02,
+        return (cx, cy, 2 * sqrt(lambdaMax),
                 sqrt(lambdaMin / lambdaMax), phi)
     }
 
     private static func makeSampler(_ image: UIImage) -> Sampler? {
         // Redraw upright (camera photos carry an orientation) and
-        // downscale so the search stays fast.
+        // downscale so the search stays fast, keeping enough
+        // pixels across each information pixel to measure it.
         let longest = max(image.size.width, image.size.height)
         guard longest > 0 else { return nil }
-        let scale = min(1, 1200 / longest)
+        let scale = min(1, 1600 / longest)
         let size = CGSize(width: max(1, image.size.width * scale),
                           height: max(1, image.size.height * scale))
         let format = UIGraphicsImageRendererFormat()
@@ -4543,18 +4703,42 @@ enum ParticleCode {
     static func decode(_ image: UIImage) -> Decoded? {
         guard let sampler = makeSampler(image) else { return nil }
         let cells = syncCells
+        // Starting geometries: the weighted blue moments at
+        // three radii, where the camera guide circle puts
+        // the pattern in a capture, and the image centre at
+        // two sizes. The earlier reader tried one moments
+        // estimate and the image centre only; when the
+        // estimate was a few percent off in centre or
+        // radius, every rotation scored near zero and the
+        // refinement never found the pattern.
         var initials: [(Double, Double, Double, Double, Double)] = []
         if let moments = momentsInitial(sampler) {
             initials.append(moments)
+            initials.append((moments.0, moments.1,
+                             moments.2 * 0.92, 1, 0))
+            initials.append((moments.0, moments.1,
+                             moments.2 * 1.06, 1, 0))
         }
+        initials.append((Double(sampler.width) / 2,
+                         Double(sampler.height) * 0.36,
+                         Double(sampler.width) * 0.25, 1, 0))
+        initials.append((Double(sampler.width) / 2,
+                         Double(sampler.height) / 2,
+                         Double(min(sampler.width, sampler.height)) * 0.34,
+                         1, 0))
         initials.append((Double(sampler.width) / 2,
                          Double(sampler.height) / 2,
                          Double(min(sampler.width, sampler.height)) * 0.44,
                          1, 0))
         for mirror in [false, true] {
+            // Score every starting geometry over all
+            // rotations with the coarse score, keep the
+            // strongest peaks across all of them, and refine
+            // those. A peak from the right neighbourhood
+            // outscores every wrong one by a wide margin.
+            var candidates: [(Double, Geometry)] = []
             for (cx, cy, radius, squash, phi) in initials {
-                let variants = [(squash, phi), (1.0, 0.0),
-                                (squash, phi + Double.pi / 2)]
+                let variants = [(squash, phi), (1.0, 0.0)]
                 var seen = Set<String>()
                 for (variantSquash, variantPhi) in variants {
                     let key = "\(Int(variantSquash * 100))-\(Int(variantPhi * 100))"
@@ -4566,30 +4750,42 @@ enum ParticleCode {
                             theta: Double(degree) * Double.pi / 180,
                             squash: variantSquash, phi: variantPhi,
                             mirror: mirror)
-                        scored.append((syncScore(sampler, geometry, cells),
-                                       degree))
+                        scored.append(
+                            (syncScoreCoarse(sampler, geometry, cells),
+                             degree))
                     }
                     scored.sort { $0.0 > $1.0 }
                     var peaks: [Int] = []
-                    for (_, degree) in scored {
+                    for (score, degree) in scored {
                         if peaks.allSatisfy({
-                            min(abs(degree - $0), 360 - abs(degree - $0)) > 12
+                            min(abs(degree - $0), 360 - abs(degree - $0)) > 10
                         }) {
                             peaks.append(degree)
+                            candidates.append((score, Geometry(
+                                cx: cx, cy: cy, radius: radius,
+                                theta: Double(degree) * Double.pi / 180,
+                                squash: variantSquash, phi: variantPhi,
+                                mirror: mirror)))
                         }
                         if peaks.count >= 3 { break }
                     }
-                    for degree in peaks {
-                        let start = Geometry(
-                            cx: cx, cy: cy, radius: radius,
-                            theta: Double(degree) * Double.pi / 180,
-                            squash: variantSquash, phi: variantPhi,
-                            mirror: mirror)
-                        let (geometry, _) = refine(sampler, start, cells)
-                        if let decoded = tryDecode(sampler, geometry) {
-                            return decoded
-                        }
-                    }
+                }
+            }
+            candidates.sort { $0.0 > $1.0 }
+            var seen = Set<String>()
+            var refined = 0
+            for (_, start) in candidates {
+                let key = "\(Int(start.cx / 20))-\(Int(start.cy / 20))"
+                    + "-\(Int(start.radius / 20))"
+                    + "-\(Int(start.theta * 180 / Double.pi / 10))"
+                    + "-\(Int(start.squash * 100))"
+                    + "-\(Int(start.phi * 100))"
+                guard seen.insert(key).inserted else { continue }
+                refined += 1
+                if refined > 14 { break }
+                let (geometry, _) = refine(sampler, start, cells)
+                if let decoded = tryDecode(sampler, geometry) {
+                    return decoded
                 }
             }
         }
@@ -4739,6 +4935,7 @@ struct CameraPicker: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.sourceType = .camera
+        picker.cameraFlashMode = .off
         picker.allowsEditing = false
         picker.delegate = context.coordinator
         picker.showsCameraControls = false
@@ -4915,7 +5112,7 @@ final class CameraOverlayView: UIView {
         let topReserved = safeAreaInsets.top + 72
         let availableHeight = max(
             0, shutterButton.frame.minY - 24 - topReserved)
-        let diameter = min(bounds.width * 0.80, availableHeight)
+        let diameter = min(bounds.width * 0.92, availableHeight)
         let centerY = topReserved + availableHeight / 2
         circle.frame = CGRect(x: (bounds.width - diameter) / 2,
                               y: centerY - diameter / 2,

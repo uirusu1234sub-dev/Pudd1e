@@ -987,6 +987,10 @@ struct Pudd1eShareSenderView: View {
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var engine: NearbyShareEngine
+    /// Screen brightness before this screen raised it, so
+    /// the round pattern is as readable to the other
+    /// iPhone's camera as it can be while it waits.
+    @State private var previousBrightness: CGFloat?
 
     init(code: String,
          cameraPatternCarriesAllSettings: Bool = true,
@@ -1167,12 +1171,22 @@ struct Pudd1eShareSenderView: View {
             }
             .onAppear {
                 Pudd1eShareReceiver.shared.pauseForSending()
+                if previousBrightness == nil {
+                    previousBrightness = UIScreen.main.brightness
+                }
+                UIScreen.main.brightness = 1
+                UIApplication.shared.isIdleTimerDisabled = true
                 engine.start()
             }
             .onDisappear {
                 engine.stop()
                 Pudd1eShareSoundPlayer.shared.stopTransfer()
                 Pudd1eShareReceiver.shared.resumeAfterSending()
+                if let previousBrightness {
+                    UIScreen.main.brightness = previousBrightness
+                    self.previousBrightness = nil
+                }
+                UIApplication.shared.isIdleTimerDisabled = false
             }
             .onChange(of: engine.state) { oldState, newState in
                 handleSound(from: oldState, to: newState)

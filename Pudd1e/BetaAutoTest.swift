@@ -720,16 +720,49 @@ enum BetaAutoTestCatalogue {
         let hash = ParticleCode.listHash(ids)
         let result = await Task.detached(priority: .userInitiated) {
             () -> Bool in
-            // The flat pattern an older version produced,
-            // as the camera would capture it.
+            // The flat pattern, as the camera would capture
+            // it: first as rendered, then small and off
+            // centre in a capture frame, then rotated. The
+            // reader has to find the disc by itself in each.
             guard let image = ParticleCode.render(
                     onIndices: on, count: ids.count,
-                    listHash: hash, dark: false),
-                  let decoded = ParticleCode.decode(image)
+                    listHash: hash, dark: true)
             else { return false }
-            return Set(decoded.indices) == on
-                && decoded.count == ids.count
-                && decoded.listHash == hash
+            func reads(_ candidate: UIImage) -> Bool {
+                guard let decoded = ParticleCode.decode(candidate)
+                else { return false }
+                return Set(decoded.indices) == on
+                    && decoded.count == ids.count
+                    && decoded.listHash == hash
+            }
+            func captured(rotation: CGFloat) -> UIImage {
+                let size = CGSize(width: 900, height: 1200)
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                format.opaque = true
+                let renderer = UIGraphicsImageRenderer(
+                    size: size, format: format)
+                return renderer.image { context in
+                    UIColor.black.setFill()
+                    context.fill(CGRect(origin: .zero, size: size))
+                    let side: CGFloat = 470
+                    let rect = CGRect(
+                        x: (size.width - side) / 2,
+                        y: size.height * 0.36 - side / 2,
+                        width: side, height: side)
+                    context.cgContext.saveGState()
+                    context.cgContext.translateBy(
+                        x: rect.midX, y: rect.midY)
+                    context.cgContext.rotate(by: rotation)
+                    context.cgContext.translateBy(
+                        x: -rect.midX, y: -rect.midY)
+                    image.draw(in: rect)
+                    context.cgContext.restoreGState()
+                }
+            }
+            return reads(image)
+                && reads(captured(rotation: 0))
+                && reads(captured(rotation: 0.14))
         }.value
         context.photoRoundTrip = result
         return result
@@ -1193,7 +1226,7 @@ enum BetaAutoTestCatalogue {
                 "data grains: \(particles.count), inside: \(inside)")
         },
         "particle-uniform": { _ in
-            verdict(ParticleCode.uniformRadius > 0,
+            verdict(ParticleCode.uniformRadius >= 0.02,
                     "radius: \(ParticleCode.uniformRadius)")
         },
         "particle-photo": { _ in
@@ -1993,7 +2026,7 @@ enum BetaAutoTestCatalogue {
                                 let dx = grain.x - cell.0
                                 let dy = grain.y - cell.1
                                 return dx * dx + dy * dy
-                                    >= 0.042 * 0.042
+                                    >= 0.054 * 0.054
                             }
                     }
             let patternWaits = ParticleSphereView
@@ -2028,9 +2061,10 @@ enum BetaAutoTestCatalogue {
                         NearbySharePacket.decode) == code
                     && backgroundModes.contains(
                         "bluetooth-central")
-                    && abs(sphereRadius - 393 * 0.45) < 0.001
+                    && abs(sphereRadius - 393 * 0.465) < 0.001
                     && sphereCentre.x == 393 / 2
                     && sphereCentre.y < 852 / 2
+                    && ParticleCode.uniformRadius >= 0.02
                     && ParticleCode
                         .cameraPatternDecorativeGrains.count > 2000
                     && decorativeClear
