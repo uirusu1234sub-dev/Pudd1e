@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Pudd1e — Apple Watch face tools: Hermès faces through the
-// iPhone-side NanoTimeKit sync store, and .watchface file
-// import. The store layout, message types and face bundles
+// Pudd1e — Apple Watch face tools: Hermès faces, Apple
+// Watch Ultra faces and (RED) faces through the iPhone-side
+// NanoTimeKit sync store, and .watchface file import. The store layout, message types and face bundles
 // were cross-checked against HermesEnabler's HermesFaceSync
 // (pookjw). No source code from that project is copied here;
 // the implementation below is original and uses Pudd1e's
@@ -61,6 +61,14 @@ private struct WatchFaceSyncState {
         guard let selectedUUID else { return false }
         return WatchFaceSyncEngine.isHermesUUID(selectedUUID)
     }
+    /// Hermès and Apple Watch Ultra faces are restricted to
+    /// their own hardware. Selecting one on other hardware
+    /// has been reported to crash the clock face display, so
+    /// the selected face is always kept off restricted faces.
+    var selectedIsRestricted: Bool {
+        guard let selectedUUID else { return false }
+        return WatchFaceSyncEngine.isRestrictedUUID(selectedUUID)
+    }
 }
 
 private enum WatchFaceSyncEngine {
@@ -79,6 +87,181 @@ private enum WatchFaceSyncEngine {
     static func isHermesUUID(_ uuid: String) -> Bool {
         uuid == hermes2025UUID || uuid == hermes2026UUID
             || uuid == hermes2025WatchOS26UUID
+    }
+
+    // MARK: Preset faces (Apple Watch Ultra and (RED))
+
+    /// One preset face shown on the Ultra / (RED) screens.
+    /// The UUIDs are assigned by Pudd1e so a preset added
+    /// here can be recognised and removed again; they are
+    /// not Apple identifiers. `slug` is the file name of
+    /// Apple's official (RED) download, when one exists.
+    struct Preset {
+        var uuid: String
+        var slug: String?
+    }
+
+    /// Apple Watch Ultra faces: Wayfinder, Modular Ultra
+    /// and Waypoint (watchOS 26). Apple documents all three
+    /// as available on Apple Watch Ultra models only, so on
+    /// Apple Watch SE 2 / watchOS 26 they may not display
+    /// even when they reach the library. No verified bundle
+    /// identifier, analytics identifier or style number for
+    /// these faces was found in public sources, and none is
+    /// guessed here: a guessed identifier could sync a face
+    /// that renders black or breaks syncing. Until a
+    /// verified identifier is known, these faces can only
+    /// be added from a .watchface file through the import
+    /// screen, where the style is read from the file itself
+    /// or inferred from the library. The toggles here still
+    /// remove a preset entry and move the selection off a
+    /// restricted face.
+    static let ultraPresets: [Preset] = [
+        Preset(uuid: "F3F4F5F6-3333-4444-8555-666666666661",
+               slug: nil), // Wayfinder
+        Preset(uuid: "F3F4F5F6-3333-4444-8555-666666666662",
+               slug: nil), // Modular Ultra
+        Preset(uuid: "F3F4F5F6-3333-4444-8555-666666666663",
+               slug: nil), // Waypoint
+    ]
+
+    /// (RED) faces from Apple's (RED) collection. Each one
+    /// is a preset of a face already in watchOS, published
+    /// by Apple as a .watchface download. Apple states the
+    /// requirement as iOS 26 or later and watchOS 11 or
+    /// later on Apple Watch SE (2nd generation) or later,
+    /// Apple Watch Series 6 or later, or Apple Watch Ultra
+    /// or later, so Apple Watch SE 2 / watchOS 26 is
+    /// officially supported. Meridian is shown in Apple's
+    /// gallery but has no download, so it is not listed.
+    /// The Stripes address below was confirmed from Apple's
+    /// page; the others follow the same published pattern
+    /// and are checked at download time — a failed download
+    /// changes nothing and is reported by name.
+    static let redPresets: [Preset] = [
+        Preset(uuid: "F4F5F6F7-4444-4555-8666-777777777771",
+               slug: "exactograph"), // Exactograph
+        Preset(uuid: "F4F5F6F7-4444-4555-8666-777777777772",
+               slug: "flux"), // Flux
+        Preset(uuid: "F4F5F6F7-4444-4555-8666-777777777773",
+               slug: "reflections"), // Reflections
+        Preset(uuid: "F4F5F6F7-4444-4555-8666-777777777774",
+               slug: "world-time"), // World Time
+        Preset(uuid: "F4F5F6F7-4444-4555-8666-777777777775",
+               slug: "stripes"), // Stripes
+        Preset(uuid: "F4F5F6F7-4444-4555-8666-777777777776",
+               slug: "metropolitan"), // Metropolitan
+        Preset(uuid: "F4F5F6F7-4444-4555-8666-777777777777",
+               slug: "typograph"), // Typograph
+        Preset(uuid: "F4F5F6F7-4444-4555-8666-777777777778",
+               slug: "solar-analog"), // Solar Analog
+    ]
+
+    static func isRestrictedUUID(_ uuid: String) -> Bool {
+        isHermesUUID(uuid)
+            || ultraPresets.contains { $0.uuid == uuid }
+    }
+
+    /// Builds the sync addition for one preset face.
+    ///
+    /// (RED) faces are downloaded from Apple at apply time
+    /// and the official face.json is sent unchanged. The
+    /// manifest style is never guessed: it is read from the
+    /// file when declared there, or inferred from a face of
+    /// the same kind (same bundle identifier or analytics
+    /// identifier) already in the library. When neither is
+    /// possible nothing is changed and the error explains
+    /// how to make it possible. Apple Watch Ultra faces
+    /// have no verified identifier to build an addition
+    /// from, so they report that instead of guessing.
+    static func presetAddition(store: Store, preset: Preset,
+                               name: String) throws
+        -> WatchFaceAddition {
+        guard let slug = preset.slug else {
+            throw syncError("「\(name)」は、Apple Watch Ultra専用文字盤のため、同期で追加するための識別子が確認できていません。推測した識別子で書き込むと、表示が崩れたり同期が壊れたりする場合があるため、ここでは追加しません。.watchfaceファイルがある場合は「文字盤ファイルの取り込み」から同期キューへ追加できます。Apple Watch SE 2 / watchOS 26では、追加できても表示されない可能性があります。何も変更していません。",
+                        "“\(name)” is an Apple Watch Ultra face, and no verified identifier for adding it by sync has been confirmed. Writing a guessed identifier could break the display or syncing, so it is not added here. If you have a .watchface file, it can be added to the sync queue from “Import a Watch Face File”. On Apple Watch SE 2 / watchOS 26 it may not display even when added. Nothing was changed.",
+                        "“\(name)”是 Apple Watch Ultra 专用表盘，尚未确认可通过同步添加的标识符。写入推测的标识符可能使显示异常或破坏同步，因此不在此处添加。如果有 .watchface 文件，可从“导入表盘文件”加入同步队列。在 Apple Watch SE 2 / watchOS 26 上，即使添加成功也可能无法显示。未做任何更改。",
+                        "«\(name)» es una esfera exclusiva del Apple Watch Ultra y no se ha confirmado ningún identificador verificado para añadirla por sincronización. Escribir un identificador supuesto podría romper la pantalla o la sincronización, así que no se añade aquí. Si tienes un archivo .watchface, puede añadirse a la cola de sincronización desde «Importar un archivo de esfera». En el Apple Watch SE 2 / watchOS 26 puede no mostrarse aunque se añada. No se cambió nada.")
+        }
+        let data = try downloadRedFace(slug: slug, name: name)
+        let temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "pudd1e-red-face-\(UUID().uuidString).watchface")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        do {
+            try data.write(to: temporary, options: .atomic)
+        } catch {
+            throw redDownloadError(name: name)
+        }
+        let inspection = WatchFaceInspector.inspect(url: temporary)
+        guard inspection.kind == .faceJSON,
+              let faceJSON = inspection.faceJSON else {
+            throw redDownloadError(name: name)
+        }
+        let style: Int?
+        if let declared = inspection.declaredStyle {
+            style = declared
+        } else {
+            let state = try loadState(store: store)
+            if let bundleID = inspection.bundleID,
+               let match = state.existingFaces.first(where: {
+                   $0.bundleID == bundleID
+               }) {
+                style = match.style
+            } else if let analyticsID = inspection.analyticsID,
+                      let match = state.existingFaces.first(where: {
+                          $0.analyticsID == analyticsID
+                      }) {
+                style = match.style
+            } else {
+                style = nil
+            }
+        }
+        guard let style else {
+            throw syncError("「\(name)」のスタイルを判定できませんでした。文字盤ライブラリに同じ種類の文字盤があると判定できます。先にWatchアプリの文字盤ギャラリーで同じ文字盤を1つ追加してから、もう一度試してください。何も変更していません。",
+                        "The style of “\(name)” could not be determined. It can be determined when a face of the same kind is in the library. Add the same face once from the Face Gallery in the Watch app, then try again. Nothing was changed.",
+                        "无法判定“\(name)”的样式。图库中有同类表盘时即可判定。请先在 Watch 应用的表盘图库中添加一次相同表盘，然后重试。未做任何更改。",
+                        "No se pudo determinar el estilo de «\(name)». Puede determinarse cuando hay una esfera del mismo tipo en la galería. Añade la misma esfera una vez desde la galería de esferas de la app Watch y vuelve a intentarlo. No se cambió nada.")
+        }
+        return WatchFaceAddition(uuid: preset.uuid, style: style,
+                                 faceJSON: faceJSON)
+    }
+
+    private static func redDownloadError(name: String) -> NSError {
+        syncError("「\(name)」の公式ファイルをAppleから取得できませんでした。通信状態を確認して、もう一度試してください。何も変更していません。",
+                  "The official file for “\(name)” could not be downloaded from Apple. Check your connection and try again. Nothing was changed.",
+                  "无法从 Apple 获取“\(name)”的官方文件。请检查网络连接后重试。未做任何更改。",
+                  "No se pudo descargar de Apple el archivo oficial de «\(name)». Comprueba tu conexión y vuelve a intentarlo. No se cambió nada.")
+    }
+
+    /// Downloads Apple's official (RED) .watchface file.
+    /// Runs on the runner's background task, so waiting on a
+    /// semaphore here never blocks the interface.
+    private static func downloadRedFace(slug: String,
+                                        name: String) throws -> Data {
+        guard let url = URL(string:
+            "https://www.apple.com/v/red/a/watchfaces/"
+            + slug + "-red.watchface") else {
+            throw redDownloadError(name: name)
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
+        let semaphore = DispatchSemaphore(value: 0)
+        var downloaded: Data?
+        var statusCode = 0
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            downloaded = data
+            statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            semaphore.signal()
+        }.resume()
+        _ = semaphore.wait(timeout: .now() + 35)
+        guard statusCode == 200, let downloaded,
+              downloaded.count > 4,
+              downloaded.count <= 32 * 1024 * 1024,
+              downloaded.prefix(2) == Data([0x50, 0x4B]) else {
+            throw redDownloadError(name: name)
+        }
+        return downloaded
     }
 
     static func hermesAddition(uuid: String) -> WatchFaceAddition {
@@ -522,7 +705,8 @@ private enum WatchFaceSyncEngine {
     // MARK: Applying a change
 
     /// Whether a queued message would install a removed face
-    /// or select an Hermès face. RemoveFace messages are
+    /// or select a restricted (Hermès / Apple Watch Ultra)
+    /// face. RemoveFace messages are
     /// kept: they are what removes a face from the watch.
     /// SelectFace payloads are the UTF-8 UUID of the target.
     private static func messageMustDrop(
@@ -540,20 +724,21 @@ private enum WatchFaceSyncEngine {
                   let uuid = String(data: data, encoding: .utf8)?
                     .trimmingCharacters(in: .whitespacesAndNewlines)
             else { return false }
-            return isHermesUUID(uuid) || removedUUIDs.contains(uuid)
+            return isRestrictedUUID(uuid) || removedUUIDs.contains(uuid)
         }
         return false
     }
 
     /// Adds and removes faces in one verified change.
     ///
-    /// Selecting an Hermès face has been reported to crash
+    /// Selecting a restricted face (Hermès / Apple Watch
+    /// Ultra) on other hardware has been reported to crash
     /// ClockFace, so faces are only added to the library and
-    /// the selected face is always kept on a non-Hermès face:
-    /// when an Hermès face (or a face being removed) is
-    /// currently selected, a SelectFace for the first
-    /// non-Hermès, non-style-44 face in the manifest is
-    /// queued instead. Nothing is written before the backup
+    /// the selected face is always kept on a face that is
+    /// not restricted: when a restricted face (or a face
+    /// being removed) is currently selected, a SelectFace
+    /// for the first unrestricted, non-style-44 face in the
+    /// manifest is queued instead. Nothing is written before the backup
     /// is verified, and a failed verification restores the
     /// backup automatically.
     static func apply(store: Store, additions: [WatchFaceAddition],
@@ -581,7 +766,7 @@ private enum WatchFaceSyncEngine {
         let selectedStyle = currentEntries
             .first { $0.uuid == selected }?.style
         let selectionMustMove = selected.map {
-            isHermesUUID($0) || removedSet.contains($0)
+            isRestrictedUUID($0) || removedSet.contains($0)
                 || selectedStyle == hermesStyle
         } ?? false
 
@@ -604,18 +789,18 @@ private enum WatchFaceSyncEngine {
         let newEntries = entries(of: newManifest)
 
         // The face that stays (or becomes) selected is never
-        // an Hermès face and never a style-44 face.
+        // a restricted face and never a style-44 face.
         var safeUUID: String?
         if selectionMustMove {
             safeUUID = newEntries.first {
-                !isHermesUUID($0.uuid) && $0.style != hermesStyle
+                !isRestrictedUUID($0.uuid) && $0.style != hermesStyle
                     && UUID(uuidString: $0.uuid) != nil
             }?.uuid
             guard safeUUID != nil else {
-                throw syncError("安全に選択できる文字盤が見つからなかったため、何も変更していません。先にWatchアプリでエルメス以外の文字盤を選んでから、もう一度試してください。",
-                            "No face that is safe to select was found, so nothing was changed. Choose a non-Hermès face in the Watch app first, then try again.",
-                            "未找到可安全选择的表盘，因此未做任何更改。请先在 Watch 应用中选择非 Hermès 表盘，然后重试。",
-                            "No se encontró una esfera segura para seleccionar, así que no se cambió nada. Elige primero una esfera que no sea Hermès en la app Watch y vuelve a intentarlo.")
+                throw syncError("安全に選択できる文字盤が見つからなかったため、何も変更していません。先にWatchアプリで、エルメスやApple Watch Ultra専用ではない文字盤を選んでから、もう一度試してください。",
+                            "No face that is safe to select was found, so nothing was changed. Choose a face that is neither Hermès nor Apple Watch Ultra only in the Watch app first, then try again.",
+                            "未找到可安全选择的表盘，因此未做任何更改。请先在 Watch 应用中选择既非 Hermès 也非 Apple Watch Ultra 专用的表盘，然后重试。",
+                            "No se encontró una esfera segura para seleccionar, así que no se cambió nada. Elige primero en la app Watch una esfera que no sea Hermès ni exclusiva del Apple Watch Ultra y vuelve a intentarlo.")
             }
         }
 
@@ -879,7 +1064,7 @@ private final class WatchFaceRunner: ObservableObject {
             } catch {
                 await MainActor.run {
                     self.lastSucceeded = false
-                    self.message = error.localizedDescription
+                    self.message = localizedFailureText(error)
                     self.busy = false
                 }
             }
@@ -1012,10 +1197,10 @@ private struct WatchFaceRestoreSection: View {
                    role: .cancel) {}
         } message: {
             Text(latestText + "\n" + CL(
-                "現在の状態も、戻す前に自動で退避されます。危険な編集がロック中でも復元できます。",
-                "The current state is also kept automatically before restoring. Restoring works even while dangerous editing is locked.",
-                "恢复前也会自动保留当前状态。即使危险编辑被锁定，也可以恢复。",
-                "El estado actual también se conserva antes de restaurar. Restaurar funciona aunque la edición peligrosa esté bloqueada."))
+                "現在の状態も、戻す前に自動で退避されます。危険な項目がロック中でも復元できます。",
+                "The current state is also kept automatically before restoring. Restoring works even while dangerous items are locked.",
+                "恢复前也会自动保留当前状态。即使危险项目被锁定，也可以恢复。",
+                "El estado actual también se conserva antes de restaurar. Restaurar funciona aunque los elementos peligrosos estén bloqueados."))
         }
     }
 
@@ -1196,10 +1381,10 @@ struct WatchHermesFacesView: View {
                 Text(CL("エルメス文字盤", "Hermès Faces",
                         "Hermès 表盘", "Esferas Hermès"))
             } footer: {
-                Text(CL("watchOS 26では「エルメス Faubourg Party（watchOS 26）」が表示される可能性があります。エルメス文字盤を選択すると、文字盤の表示がクラッシュするという報告があります。そのため、この画面では文字盤ライブラリへ追加だけを行い、選択中の文字盤はエルメス以外に保ちます。Apple Watch Ultra専用文字盤はこの画面では扱いません。",
-                        "On watchOS 26, “Hermès Faubourg Party (watchOS 26)” may appear. Selecting an Hermès face has been reported to crash the clock face display. This screen therefore only adds faces to the library and keeps the selected face on a non-Hermès face. Apple Watch Ultra faces are not handled on this screen.",
-                        "在 watchOS 26 上，“Hermès Faubourg Party（watchOS 26）”可能显示。有报告称选择 Hermès 表盘会使表盘显示崩溃。因此，此画面只将表盘添加到图库，并使当前表盘保持为非 Hermès 表盘。Apple Watch Ultra 专用表盘不在此画面处理。",
-                        "En watchOS 26, puede aparecer «Hermès Faubourg Party (watchOS 26)». Se ha informado de que seleccionar una esfera Hermès hace que la pantalla de la esfera se cierre. Por eso, esta pantalla solo añade esferas a la galería y mantiene seleccionada una esfera que no sea Hermès. Las esferas exclusivas del Apple Watch Ultra no se tratan en esta pantalla."))
+                Text(CL("watchOS 26では「エルメス Faubourg Party（watchOS 26）」が表示される可能性があります。エルメス文字盤を選択すると、文字盤の表示がクラッシュするという報告があります。そのため、この画面では文字盤ライブラリへ追加だけを行い、選択中の文字盤はエルメス以外に保ちます。Apple Watch Ultra専用文字盤は「Apple Watch Ultra文字盤」の画面で扱います。",
+                        "On watchOS 26, “Hermès Faubourg Party (watchOS 26)” may appear. Selecting an Hermès face has been reported to crash the clock face display. This screen therefore only adds faces to the library and keeps the selected face on a non-Hermès face. Apple Watch Ultra faces are handled on the “Apple Watch Ultra Faces” screen.",
+                        "在 watchOS 26 上，“Hermès Faubourg Party（watchOS 26）”可能显示。有报告称选择 Hermès 表盘会使表盘显示崩溃。因此，此画面只将表盘添加到图库，并使当前表盘保持为非 Hermès 表盘。Apple Watch Ultra 专用表盘在“Apple Watch Ultra 表盘”画面处理。",
+                        "En watchOS 26, puede aparecer «Hermès Faubourg Party (watchOS 26)». Se ha informado de que seleccionar una esfera Hermès hace que la pantalla de la esfera se cierre. Por eso, esta pantalla solo añade esferas a la galería y mantiene seleccionada una esfera que no sea Hermès. Las esferas exclusivas del Apple Watch Ultra se tratan en la pantalla «Esferas del Apple Watch Ultra»."))
             }
             WatchFaceGuideSections()
             WatchFaceRestoreSection(runner: runner)
@@ -1265,7 +1450,7 @@ struct WatchHermesFacesView: View {
                 await MainActor.run {
                     guard generation == loadGeneration else { return }
                     watchFound = false
-                    loadError = error.localizedDescription
+                    loadError = localizedFailureText(error)
                     loading = false
                     reloading = false
                 }
@@ -1301,6 +1486,320 @@ struct WatchHermesFacesView: View {
             "The Hermès face change is in the sync queue. Restart your iPhone, then keep your Apple Watch nearby and unlocked and open the Watch app.",
             "Hermès 表盘更改已加入同步队列。请重启 iPhone，然后将 Apple Watch 放在附近并解锁，打开 Watch 应用。",
             "El cambio de esferas Hermès está en la cola de sincronización. Reinicia el iPhone, mantén el Apple Watch cerca y desbloqueado y abre la app Watch.")) {
+            try WatchFaceSyncEngine.apply(
+                store: store, additions: additions, removals: removals)
+        }
+    }
+}
+
+// MARK: - Apple Watch Ultra and (RED) preset faces
+
+/// Preset faces added through the same sync queue as the
+/// Hermès faces: Apple Watch Ultra faces (Wayfinder,
+/// Modular Ultra, Waypoint) and the (RED) collection.
+/// Toggles only stage a selection; the bottom Apply bar
+/// writes, with the same automatic Watch-only backup,
+/// read-back verification, rollback and restore as every
+/// other Watch face change. Faces are added to the library
+/// only and are never made the selected face.
+struct WatchPresetFacesView: View {
+    enum Kind { case ultra, red }
+    let kind: Kind
+
+    @EnvironmentObject var store: Store
+    @StateObject private var runner = WatchFaceRunner()
+    @State private var states: [String: Bool] = [:]
+    @State private var appliedStates: [String: Bool] = [:]
+    @State private var loading = true
+    @State private var reloading = false
+    @State private var watchFound = false
+    @State private var selectedIsRestricted = false
+    @State private var loadError: String?
+    @State private var loadGeneration = 0
+    @State private var awaitingApply = false
+
+    private var locked: Bool { !store.dangerousEditingEnabled }
+
+    private struct Face: Identifiable {
+        let preset: WatchFaceSyncEngine.Preset
+        let title: String
+        let detail: String
+        let explanation: String
+        var id: String { preset.uuid }
+    }
+
+    private var title: String {
+        switch kind {
+        case .ultra:
+            return CL("Apple Watch Ultra文字盤",
+                      "Apple Watch Ultra Faces",
+                      "Apple Watch Ultra 表盘",
+                      "Esferas del Apple Watch Ultra")
+        case .red:
+            return CL("(RED)文字盤", "(RED) Faces",
+                      "(RED) 表盘", "Esferas (RED)")
+        }
+    }
+
+    private var color: IconColor {
+        switch kind {
+        case .ultra: return .indigo
+        case .red: return .red
+        }
+    }
+
+    private var what: String {
+        switch kind {
+        case .ultra:
+            return CL("Apple Watch Ultra専用文字盤（Wayfinder、Modular Ultra、Waypoint）を、iPhone側の同期を使ってApple Watchの文字盤ライブラリへ追加したり、ライブラリから外したりします。トグルを選んで、下の「適用する」を押してください。",
+                      "Add Apple Watch Ultra faces (Wayfinder, Modular Ultra and Waypoint) to your Apple Watch face library, or remove them from it, through iPhone-side sync. Choose switches, then tap Apply below.",
+                      "通过 iPhone 侧同步将 Apple Watch Ultra 专用表盘（Wayfinder、Modular Ultra、Waypoint）添加到 Apple Watch 表盘图库，或从中移除。请选择开关，然后点按下方“应用”。",
+                      "Añade esferas exclusivas del Apple Watch Ultra (Wayfinder, Modular Ultra y Waypoint) a la galería del Apple Watch, o quítalas, mediante la sincronización del iPhone. Elige interruptores y toca Aplicar abajo.")
+        case .red:
+            return CL("(RED)コレクションの文字盤を、Appleの公式ファイルを取得してiPhone側の同期でApple Watchの文字盤ライブラリへ追加したり、ライブラリから外したりします。トグルを選んで、下の「適用する」を押してください。",
+                      "Add faces from the (RED) collection to your Apple Watch face library, or remove them from it, by downloading Apple's official files and sending them through iPhone-side sync. Choose switches, then tap Apply below.",
+                      "获取 Apple 官方文件，通过 iPhone 侧同步将 (RED) 系列的表盘添加到 Apple Watch 表盘图库，或从中移除。请选择开关，然后点按下方“应用”。",
+                      "Añade esferas de la colección (RED) a la galería del Apple Watch, o quítalas, descargando los archivos oficiales de Apple y enviándolos mediante la sincronización del iPhone. Elige interruptores y toca Aplicar abajo.")
+        }
+    }
+
+    private var footer: String {
+        switch kind {
+        case .ultra:
+            return CL("Wayfinder、Modular Ultra、WaypointはApple Watch Ultra専用文字盤です。Apple Watch SE 2 / watchOS 26では、文字盤ライブラリへ追加できても表示されない可能性があります。同期で追加するための識別子が確認できていない文字盤は、推測で書き込まず、理由を表示して何も変更しません。.watchfaceファイルがある場合は「文字盤ファイルの取り込み」から同期キューへ追加できます。選択中の文字盤は、エルメスやApple Watch Ultra専用ではない文字盤に保ちます。",
+                      "Wayfinder, Modular Ultra and Waypoint are Apple Watch Ultra faces. On Apple Watch SE 2 / watchOS 26 they may not display even when they reach the face library. A face whose identifier for syncing has not been verified is never written from a guess; the reason is shown and nothing is changed. If you have a .watchface file, it can be added to the sync queue from “Import a Watch Face File”. The selected face is kept on a face that is neither Hermès nor Apple Watch Ultra only.",
+                      "Wayfinder、Modular Ultra、Waypoint 是 Apple Watch Ultra 专用表盘。在 Apple Watch SE 2 / watchOS 26 上，即使进入表盘图库也可能无法显示。尚未确认同步标识符的表盘不会凭推测写入，而是显示原因且不做任何更改。如果有 .watchface 文件，可从“导入表盘文件”加入同步队列。当前表盘保持为既非 Hermès 也非 Apple Watch Ultra 专用的表盘。",
+                      "Wayfinder, Modular Ultra y Waypoint son esferas exclusivas del Apple Watch Ultra. En el Apple Watch SE 2 / watchOS 26 pueden no mostrarse aunque lleguen a la galería. Una esfera cuyo identificador de sincronización no se ha verificado nunca se escribe desde una suposición; se muestra el motivo y no se cambia nada. Si tienes un archivo .watchface, puede añadirse a la cola de sincronización desde «Importar un archivo de esfera». La esfera seleccionada se mantiene en una que no sea Hermès ni exclusiva del Apple Watch Ultra.")
+        case .red:
+            return CL("(RED)文字盤は、watchOSにある文字盤の色やスタイルを設定した公式プリセットです。Appleの案内では、iOS 26以降と、Apple Watch SE（第2世代）以降・Apple Watch Series 6以降・Apple Watch Ultra以降のwatchOS 11以降が対応しており、Apple Watch SE 2 / watchOS 26でも表示できます。ただし、この画面からの同期追加は実機確認がまだのため、表示されない場合があります。スタイルを判定できない場合は、Watchアプリの文字盤ギャラリーで同じ文字盤を先に1つ追加してください。文字盤ライブラリへ追加だけを行い、選択中の文字盤にはしません。",
+                      "(RED) faces are official presets that set the colors and style of faces already in watchOS. Apple states the requirement as iOS 26 or later and watchOS 11 or later on Apple Watch SE (2nd generation) or later, Apple Watch Series 6 or later, or Apple Watch Ultra or later, so they display on Apple Watch SE 2 / watchOS 26. Adding them by sync from this screen has not yet been confirmed on a real device, so they may not appear. If a face's style cannot be determined, add the same face once from the Face Gallery in the Watch app first. Faces are only added to the library and are not made the selected face.",
+                      "(RED) 表盘是设置了 watchOS 现有表盘颜色与样式的官方预设。Apple 说明的要求是 iOS 26 或更高版本，以及 Apple Watch SE（第 2 代）或更高、Apple Watch Series 6 或更高、Apple Watch Ultra 或更高机型上的 watchOS 11 或更高版本，因此可在 Apple Watch SE 2 / watchOS 26 上显示。不过，从此画面通过同步添加尚未在真机上确认，可能不会显示。如果无法判定样式，请先在 Watch 应用的表盘图库中添加一次相同表盘。只将表盘添加到图库，不会将其设为当前表盘。",
+                      "Las esferas (RED) son preajustes oficiales que fijan los colores y el estilo de esferas ya presentes en watchOS. Apple indica como requisito iOS 26 o posterior y watchOS 11 o posterior en el Apple Watch SE (2.ª generación) o posterior, el Apple Watch Series 6 o posterior o el Apple Watch Ultra o posterior, así que se muestran en el Apple Watch SE 2 / watchOS 26. Añadirlas por sincronización desde esta pantalla aún no se ha confirmado en un dispositivo real, por lo que pueden no aparecer. Si no se puede determinar el estilo de una esfera, añade primero la misma esfera una vez desde la galería de esferas de la app Watch. Las esferas solo se añaden a la galería y no se convierten en la seleccionada.")
+        }
+    }
+
+    private var faces: [Face] {
+        switch kind {
+        case .ultra:
+            let detail = CL("Apple Watch Ultra専用",
+                            "Apple Watch Ultra only",
+                            "Apple Watch Ultra 专用",
+                            "Solo Apple Watch Ultra")
+            let names = ["Wayfinder", "Modular Ultra", "Waypoint"]
+            return zip(WatchFaceSyncEngine.ultraPresets, names)
+                .map { preset, name in
+                    Face(preset: preset, title: name, detail: detail,
+                         explanation: CL("\(name)はApple Watch Ultra専用文字盤です。iPhone側の同期を使って文字盤ライブラリへ追加します。Apple Watch SE 2 / watchOS 26では表示されない可能性があります。選択中の文字盤にはしません。実機確認はまだです。",
+                                         "\(name) is an Apple Watch Ultra face. It is added to the face library through iPhone-side sync. On Apple Watch SE 2 / watchOS 26 it may not display. It is not made the selected face. This has not yet been confirmed on a real device.",
+                                         "\(name) 是 Apple Watch Ultra 专用表盘。通过 iPhone 侧同步添加到表盘图库。在 Apple Watch SE 2 / watchOS 26 上可能无法显示。不会将其设为当前表盘。尚未在真机上确认。",
+                                         "\(name) es una esfera exclusiva del Apple Watch Ultra. Se añade a la galería mediante la sincronización del iPhone. En el Apple Watch SE 2 / watchOS 26 puede no mostrarse. No se convierte en la esfera seleccionada. Aún no se ha confirmado en un dispositivo real."))
+                }
+        case .red:
+            let detail = CL("(RED)コレクション",
+                            "(RED) collection",
+                            "(RED) 系列",
+                            "Colección (RED)")
+            let names = ["Exactograph", "Flux", "Reflections",
+                         "World Time", "Stripes", "Metropolitan",
+                         "Typograph", "Solar Analog"]
+            return zip(WatchFaceSyncEngine.redPresets, names)
+                .map { preset, name in
+                    Face(preset: preset,
+                         title: "(RED) \(name)", detail: detail,
+                         explanation: CL("(RED) \(name)は、\(name)の色やスタイルを設定した公式プリセットです。Appleの公式ファイルを取得し、iPhone側の同期を使って文字盤ライブラリへ追加します。Apple Watch SE 2 / watchOS 26は公式に対応していますが、この画面からの同期追加は実機確認がまだです。選択中の文字盤にはしません。",
+                                         "(RED) \(name) is an official preset that sets the colors and style of \(name). Apple's official file is downloaded and added to the face library through iPhone-side sync. Apple Watch SE 2 / watchOS 26 is officially supported, but adding by sync from this screen has not yet been confirmed on a real device. It is not made the selected face.",
+                                         "(RED) \(name) 是设置了 \(name) 颜色与样式的官方预设。获取 Apple 官方文件，通过 iPhone 侧同步添加到表盘图库。Apple Watch SE 2 / watchOS 26 官方支持，但从此画面通过同步添加尚未在真机上确认。不会将其设为当前表盘。",
+                                         "(RED) \(name) es un preajuste oficial que fija los colores y el estilo de \(name). Se descarga el archivo oficial de Apple y se añade a la galería mediante la sincronización del iPhone. El Apple Watch SE 2 / watchOS 26 tiene soporte oficial, pero añadirlo por sincronización desde esta pantalla aún no se ha confirmado en un dispositivo real. No se convierte en la esfera seleccionada."))
+                }
+        }
+    }
+
+    private var toggleChanges: Int {
+        faces.filter {
+            (states[$0.preset.uuid] ?? false)
+                != (appliedStates[$0.preset.uuid] ?? false)
+        }.count
+    }
+
+    /// Moving the selection away from a restricted face is
+    /// a change of its own on the Ultra screen, so it can be
+    /// applied even when no switch was flipped.
+    private var changeCount: Int {
+        guard watchFound, !locked else { return 0 }
+        if toggleChanges > 0 { return toggleChanges }
+        return kind == .ultra && selectedIsRestricted ? 1 : 0
+    }
+
+    var body: some View {
+        List {
+            WatchFaceHeaderSection(
+                title: title,
+                detail: CL("同期でApple Watchへ追加します",
+                           "Add to Apple Watch by sync",
+                           "通过同步添加到 Apple Watch",
+                           "Añadir al Apple Watch por sincronización"),
+                symbol: "applewatch", color: color, what: what)
+            Section {
+                if loading || reloading {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("文字盤ライブラリを読み込んでいます…",
+                                "Loading the face library…",
+                                "正在读取表盘图库…",
+                                "Cargando la galería de esferas…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let loadError, !loading {
+                    Text(loadError)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(faces) { face in
+                    HStack(spacing: DS.rowSpacing) {
+                        RowLabel(title: face.title, detail: face.detail,
+                                 symbol: "applewatch", color: color)
+                        InfoButton(title: face.title,
+                                   message: face.explanation,
+                                   caution: true)
+                        Toggle(face.title, isOn: Binding(
+                            get: { states[face.preset.uuid] ?? false },
+                            set: { set(face, on: $0) }))
+                            .labelsHidden()
+                            .fixedSize()
+                            .disabled(locked || loading || reloading
+                                      || runner.busy || !watchFound)
+                    }
+                }
+                if kind == .ultra && selectedIsRestricted {
+                    HStack(spacing: DS.rowSpacing) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                        Text(CL("現在、エルメスまたはApple Watch Ultra専用の文字盤が選択されています。適用すると、選択中の文字盤はそれ以外の文字盤へ移されます。",
+                                "An Hermès or Apple Watch Ultra face is currently selected. Applying moves the selection to another face.",
+                                "当前选择的是 Hermès 或 Apple Watch Ultra 专用表盘。应用后，当前表盘会切换到其他表盘。",
+                                "Ahora está seleccionada una esfera Hermès o exclusiva del Apple Watch Ultra. Al aplicar, la selección pasará a otra esfera."))
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } header: {
+                Text(title)
+            } footer: {
+                Text(footer)
+            }
+            WatchFaceGuideSections()
+            WatchFaceRestoreSection(runner: runner)
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                CandidateBarMessage(message: runner.message)
+                ToggleApplyBar(changeCount: changeCount,
+                               busy: runner.busy,
+                               onClear: { states = appliedStates },
+                               onApply: apply)
+            }
+        }
+        .onAppear { if loading { load() } }
+        .onChange(of: runner.busy) { if !$0 { finished() } }
+    }
+
+    /// After a verified apply, the staged selection is the
+    /// applied state; a failed apply (or a restore) reloads
+    /// the real state instead.
+    private func finished() {
+        if awaitingApply && runner.lastSucceeded {
+            appliedStates = states
+            selectedIsRestricted = false
+        } else {
+            load()
+        }
+        awaitingApply = false
+    }
+
+    private func load() {
+        reloading = true
+        loadGeneration += 1
+        let generation = loadGeneration
+        let store = self.store
+        let uuids = faces.map(\.preset.uuid)
+        Task.detached(priority: .userInitiated) {
+            do {
+                let state = try WatchFaceSyncEngine.loadState(store: store)
+                var result: [String: Bool] = [:]
+                for uuid in uuids {
+                    result[uuid] = state.contains(uuid)
+                }
+                let selectedIsRestricted = state.selectedIsRestricted
+                await MainActor.run {
+                    guard generation == loadGeneration else { return }
+                    states = result
+                    appliedStates = result
+                    watchFound = true
+                    self.selectedIsRestricted = selectedIsRestricted
+                    loadError = nil
+                    loading = false
+                    reloading = false
+                }
+            } catch {
+                await MainActor.run {
+                    guard generation == loadGeneration else { return }
+                    watchFound = false
+                    loadError = localizedFailureText(error)
+                    loading = false
+                    reloading = false
+                }
+            }
+        }
+    }
+
+    /// Switches only stage a selection; nothing is written
+    /// until Apply in the bar below is tapped.
+    private func set(_ face: Face, on: Bool) {
+        guard !runner.busy, !loading, !reloading, !locked else { return }
+        states[face.preset.uuid] = on
+    }
+
+    private func apply() {
+        guard changeCount > 0 else { return }
+        var wanted: [(preset: WatchFaceSyncEngine.Preset,
+                      name: String)] = []
+        var removals: [String] = []
+        for face in faces {
+            let on = states[face.preset.uuid] ?? false
+            let applied = appliedStates[face.preset.uuid] ?? false
+            if on && !applied {
+                wanted.append((face.preset, face.title))
+            } else if !on && applied {
+                removals.append(face.preset.uuid)
+            }
+        }
+        awaitingApply = true
+        let store = self.store
+        let success: String
+        switch kind {
+        case .ultra:
+            success = CL("Apple Watch Ultra文字盤の変更を同期キューへ入れました。iPhoneを再起動してから、Apple Watchを近くに置いてロックを解除し、Watchアプリを開いてください。Apple Watch SE 2 / watchOS 26では表示されない可能性があります。",
+                         "The Apple Watch Ultra face change is in the sync queue. Restart your iPhone, then keep your Apple Watch nearby and unlocked and open the Watch app. On Apple Watch SE 2 / watchOS 26 it may not display.",
+                         "Apple Watch Ultra 表盘更改已加入同步队列。请重启 iPhone，然后将 Apple Watch 放在附近并解锁，打开 Watch 应用。在 Apple Watch SE 2 / watchOS 26 上可能无法显示。",
+                         "El cambio de esferas del Apple Watch Ultra está en la cola de sincronización. Reinicia el iPhone, mantén el Apple Watch cerca y desbloqueado y abre la app Watch. En el Apple Watch SE 2 / watchOS 26 puede no mostrarse.")
+        case .red:
+            success = CL("(RED)文字盤の変更を同期キューへ入れました。iPhoneを再起動してから、Apple Watchを近くに置いてロックを解除し、Watchアプリを開いてください。",
+                         "The (RED) face change is in the sync queue. Restart your iPhone, then keep your Apple Watch nearby and unlocked and open the Watch app.",
+                         "(RED) 表盘更改已加入同步队列。请重启 iPhone，然后将 Apple Watch 放在附近并解锁，打开 Watch 应用。",
+                         "El cambio de esferas (RED) está en la cola de sincronización. Reinicia el iPhone, mantén el Apple Watch cerca y desbloqueado y abre la app Watch.")
+        }
+        runner.run(success: success) {
+            // Additions are built first (for (RED) faces this
+            // downloads Apple's official file), so a failure
+            // here changes nothing at all.
+            let additions = try wanted.map {
+                try WatchFaceSyncEngine.presetAddition(
+                    store: store, preset: $0.preset, name: $0.name)
+            }
             try WatchFaceSyncEngine.apply(
                 store: store, additions: additions, removals: removals)
         }
@@ -2107,7 +2606,7 @@ struct WatchFaceFileView: View {
             } catch {
                 await MainActor.run {
                     watchState = nil
-                    watchLoadError = error.localizedDescription
+                    watchLoadError = localizedFailureText(error)
                     watchLoading = false
                 }
             }

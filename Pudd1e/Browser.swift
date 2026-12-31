@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Pudd1e — file browser, apps/cache, wallpaper & icon tools.
-// Read-only browsing through the hotd0g / worse_query access layer.
+// Pudd1e — file browser and editor, apps/cache, wallpaper &
+// icon tools. Browsing and editing through the hotd0g /
+// worse_query access layer; the editor itself (plist, SQLite,
+// text, Hex, ZIP) lives in MoreFeatures.swift and keeps its
+// backup-first writes and dangerous-editing lock.
 // Settings-style grouped lists; Liquid Glass from the system bars and
 // the .glass / .glassProminent button styles.
 import SwiftUI
@@ -11,6 +14,7 @@ import UniformTypeIdentifiers
 // MARK: - File browser
 
 struct FileBrowserView: View {
+    @EnvironmentObject var store: Store
     private let roots: [(String, String, String, IconColor)] = [
         ("Library", "/private/var/mobile/Library", "books.vertical.fill", .blue),
         ("Media", "/private/var/mobile/Media", "photo.stack.fill", .pink),
@@ -18,6 +22,9 @@ struct FileBrowserView: View {
     ]
     var body: some View {
         List {
+            if !store.dangerousEditingEnabled {
+                Section { CandidateLockBanner() }
+            }
             Section {
                 ForEach(roots, id: \.1) { root in
                     NavigationLink(destination: DirectoryView(path: root.1, title: root.0)) {
@@ -32,7 +39,10 @@ struct FileBrowserView: View {
                     }
                 }
             } footer: {
-                Text(L("読み取り専用です。"))
+                Text(CL("ファイルを開くと、その場で編集できます。plist、SQLite、テキスト、Hexを編集でき、ZIPの圧縮と展開もできます。変更する前に自動でバックアップを作成し、ファイルの画面から元に戻せます。",
+                        "Open a file to edit it in place. Edit plist, SQLite, text and Hex files, and compress or extract ZIP files. A backup is created automatically before each change and can be restored from the file screen.",
+                        "打开文件即可就地编辑。可编辑 plist、SQLite、文本与 Hex，也可压缩与解压 ZIP。每次更改前都会自动备份，并可在文件画面恢复。",
+                        "Abre un archivo para editarlo en el sitio. Edita plist, SQLite, texto y Hex, y comprime o extrae ZIP. Se crea una copia antes de cada cambio y se puede restaurar desde la pantalla del archivo."))
             }
         }
         .listStyle(.insetGrouped)
@@ -55,6 +65,9 @@ struct DirectoryView: View {
     }
 
     var body: some View {
+        // Filter once per pass instead of for both the list
+        // and the empty check while scrolling.
+        let shownEntries = shown
         List {
             Section {
                 if loading {
@@ -67,18 +80,18 @@ struct DirectoryView: View {
                         Label(L("再試行"), systemImage: "arrow.clockwise")
                     }
                 }
-                ForEach(shown) { entry in
+                ForEach(shownEntries) { entry in
                     if entry.isDirectory {
                         NavigationLink(destination: DirectoryView(path: entry.path, title: entry.name)) {
                             row(entry, symbol: "folder.fill", color: .blue)
                         }
                     } else {
-                        NavigationLink(destination: FilePreviewView(entry: entry)) {
+                        NavigationLink(destination: FileEditorView(entry: entry)) {
                             row(entry, symbol: "doc.fill", color: .gray)
                         }
                     }
                 }
-                if !loading && shown.isEmpty && errorText == nil {
+                if !loading && shownEntries.isEmpty && errorText == nil {
                     ContentUnavailableView(
                         query.isEmpty ? L("空のフォルダです") : L("見つかりません"),
                         systemImage: query.isEmpty ? "folder" : "magnifyingglass",
@@ -93,7 +106,7 @@ struct DirectoryView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(title)
         .searchable(text: $query, prompt: L("名前で検索"))
-        .refreshable { loading = true; errorText = nil; load() }
+        .refreshable { errorText = nil; load() }
         .onAppear(perform: load)
     }
 
@@ -116,56 +129,25 @@ struct DirectoryView: View {
         load()
     }
 
+    /// Reloads on every appearance, so returning from the
+    /// editor shows the file's new size and date. The spinner
+    /// row only shows for the first load; later reloads keep
+    /// the current list on screen.
     private func load() {
-        guard loading else { return }
         let store = self.store
         let path = self.path
         Task.detached(priority: .userInitiated) {
             do {
                 let result = try store.listDirectory(path)
-                await MainActor.run { entries = result; loading = false }
+                await MainActor.run {
+                    entries = result; errorText = nil; loading = false
+                }
             } catch {
                 await MainActor.run {
-                    errorText = L("開けませんでした。") + error.localizedDescription
+                    errorText = CL("開けませんでした。", "Couldn't open. ", "无法打开。", "No se pudo abrir. ")
+                        + localizedFailureText(error)
                     loading = false
                 }
-            }
-        }
-    }
-}
-
-struct FilePreviewView: View {
-    @EnvironmentObject var store: Store
-    let entry: FileEntry
-    @State private var text = L("読み込み中…")
-
-    var body: some View {
-        List {
-            Section {
-                LabeledContent(L("パス")) {
-                    Text(entry.path).font(.system(.caption, design: .monospaced))
-                        .multilineTextAlignment(.trailing)
-                }
-                LabeledContent(L("サイズ"),
-                               value: ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
-            }
-            Section(L("内容")) {
-                Text(text).font(.system(.caption, design: .monospaced))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(entry.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            let store = self.store
-            let path = entry.path
-            Task.detached(priority: .userInitiated) {
-                let result: String
-                do { result = try store.previewFile(path) }
-                catch { result = L("読めませんでした。") + error.localizedDescription }
-                await MainActor.run { text = result }
             }
         }
     }
@@ -190,6 +172,7 @@ struct AppsView: View {
     }
 
     var body: some View {
+        let shownApps = shown
         List {
             Section {
                 if loading {
@@ -205,7 +188,7 @@ struct AppsView: View {
                         .font(.footnote)
                         .foregroundStyle(messageOK ? .green : .orange)
                 }
-                if !loading && shown.isEmpty {
+                if !loading && shownApps.isEmpty {
                     ContentUnavailableView(
                         query.isEmpty ? L("アプリが見つかりません") : L("見つかりません"),
                         systemImage: "app.badge",
@@ -214,7 +197,7 @@ struct AppsView: View {
                             : L("検索条件を変更してください。")))
                         .listRowBackground(Color.clear)
                 }
-                ForEach(shown) { app in
+                ForEach(shownApps) { app in
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(app.name).lineLimit(1).truncationMode(.tail)

@@ -150,7 +150,7 @@ final class Store: ObservableObject {
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.show(L("読み込めませんでした"), error.localizedDescription)
+                    self.show(L("読み込めませんでした"), localizedFailureText(error))
                     self.appendLog(L("読み込み失敗：") + error.localizedDescription)
                 }
             }
@@ -298,14 +298,48 @@ final class Store: ObservableObject {
         }
     }
 
+    /// First non-pack preset using each key, built once per
+    /// language. Looking this up by scanning every preset for
+    /// every row (category, explanation and value kind each
+    /// scanned separately) made the individual-settings and
+    /// key-editor lists stutter while scrolling: hundreds of
+    /// rows times dozens of presets per row.
+    private var presetByKeyLanguage = ""
+    private var presetByKey: [String: Preset] = [:]
+    func preset(forKey key: String) -> Preset? {
+        let language = L10n.resolved
+        if language != presetByKeyLanguage {
+            presetByKeyLanguage = language
+            var map: [String: Preset] = [:]
+            var anyMap: [String: Preset] = [:]
+            for preset in Presets.all {
+                for key in preset.values.keys {
+                    if anyMap[key] == nil { anyMap[key] = preset }
+                    if preset.category != L("パック"), map[key] == nil {
+                        map[key] = preset
+                    }
+                }
+            }
+            presetByKey = map
+            anyPresetByKey = anyMap
+        }
+        return presetByKey[key]
+    }
+
+    /// Same lookup including packs, for the value-kind
+    /// fallback, which originally scanned every preset.
+    private var anyPresetByKey: [String: Preset] = [:]
+    func anyPreset(forKey key: String) -> Preset? {
+        _ = preset(forKey: key) // builds both maps when needed
+        return anyPresetByKey[key]
+    }
+
     /// Category for search and sectioning: the category of the
     /// single preset that uses the key, then identity / known /
     /// other. Packs combine other presets, so a pack must not
     /// claim the category of every key it touches.
     func gestaltCategory(for key: String) -> String {
-        if let preset = Presets.all.first(where: {
-            $0.category != L("パック") && $0.values[key] != nil
-        }) {
+        if let preset = preset(forKey: key) {
             return preset.category
         }
         if Self.identityKeys.contains(key) {
@@ -426,7 +460,7 @@ final class Store: ObservableObject {
 
     func valueKind(for key: String) -> ValueKind {
         let value = effectiveValue(for: key) ?? extra[key]
-            ?? Presets.all.first { $0.values[key] != nil }?.values[key]
+            ?? anyPreset(forKey: key)?.values[key]
         return Self.valueKind(of: value)
     }
 
@@ -518,7 +552,7 @@ final class Store: ObservableObject {
                 await MainActor.run {
                     self.busy = false
                     UINotificationFeedbackGenerator().notificationOccurred(.error)
-                    self.show(L("適用できませんでした"), error.localizedDescription)
+                    self.show(L("適用できませんでした"), localizedFailureText(error))
                     self.appendLog(L("適用失敗：") + error.localizedDescription)
                 }
             }
@@ -618,7 +652,7 @@ final class Store: ObservableObject {
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.show(L("戻せませんでした"), error.localizedDescription)
+                    self.show(L("戻せませんでした"), localizedFailureText(error))
                 }
             }
         }

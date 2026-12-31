@@ -243,6 +243,7 @@ struct ContentView: View {
 
     var body: some View {
         Group { contentWithApplyBar }
+        .keyboardDismissBar()
         .id(languageRaw) // rebuild the UI when the language changes
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
         .onAppear {
@@ -493,11 +494,11 @@ struct SettingsSheet: View {
                     LabeledContent(L("対応"), value: L("iOS 26以降"))
                 }
                 Section {
-                    Toggle(L("危険なGestaltキーの編集を有効化"), isOn: $allowDangerousKeys)
+                    Toggle(L("危険な項目の有効化"), isOn: $allowDangerousKeys)
                 } header: {
                     Text(L("安全"))
                 } footer: {
-                    Text(L("個別設定を編集できるようにします。端末識別子などの危険なキーも切り替えられるようになるため、通常はオフのままにしてください。"))
+                    Text(L("危険な項目を変更できるようにします。端末識別子などの危険なキーも切り替えられるようになるため、通常はオフのままにしてください。"))
                 }
                 Section {
                     NavigationLink(destination: AppearanceView()) {
@@ -850,10 +851,17 @@ struct IndividualSettingsView: View {
         return ordered
     }
 
-    private func keys(in category: String) -> [String] {
-        allKeys.filter {
-            store.gestaltCategory(for: $0) == category && matches($0)
+    /// Keys grouped by category in one pass. Filtering the
+    /// whole key list once per category (and again for the
+    /// empty check) rebuilt the full key set and re-sorted it
+    /// on every body pass, which stuttered while scrolling.
+    private var groupedKeys: [String: [String]] {
+        var grouped: [String: [String]] = [:]
+        for key in allKeys where matches(key) {
+            grouped[store.gestaltCategory(for: key), default: []]
+                .append(key)
         }
+        return grouped
     }
 
     private var rootKeys: [String] {
@@ -868,22 +876,25 @@ struct IndividualSettingsView: View {
     private func detail(for key: String) -> String {
         // A pack's explanation covers the whole combination, so
         // the single preset that owns this key explains it.
-        if let preset = Presets.all.first(where: {
-            $0.category != L("パック") && $0.values[key] != nil
-        }) {
+        if let preset = store.preset(forKey: key) {
             return preset.detail
         }
         return L("現在の値：") + Store.describe(store.effectiveValue(for: key))
     }
 
     var body: some View {
+        // Group and filter once per pass instead of once per
+        // category check while scrolling.
+        let grouped = groupedKeys
+        let root = rootKeys
+        let categoryList = categories
         List {
             if !allowDangerousKeys {
                 Section {
                     HStack(spacing: DS.rowSpacing) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.red)
-                        Text(L("危険なGestalt編集が有効化されていません。設定で「危険なGestaltキーの編集を有効化」をオンにするまで、個別設定は編集できません。"))
+                        Text(L("危険な項目が有効化されていません。設定で「危険な項目の有効化」をオンにするまで、個別設定は編集できません。"))
                             .foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -893,22 +904,22 @@ struct IndividualSettingsView: View {
                 Text(L("現在のGestaltを読み取って、各項目の値を表示しています。ブール値はトグル、文字列と数値はタップして入力できます。変更は予約として積まれ、適用するまでは変わりません。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            if categories.allSatisfy({ keys(in: $0).isEmpty })
-                && rootKeys.isEmpty {
+            if categoryList.allSatisfy({ (grouped[$0] ?? []).isEmpty })
+                && root.isEmpty {
                 ContentUnavailableView.search(text: query)
                     .listRowBackground(Color.clear)
             }
-            ForEach(categories, id: \.self) { category in
-                let categoryKeys = keys(in: category)
+            ForEach(categoryList, id: \.self) { category in
+                let categoryKeys = grouped[category] ?? []
                 if !categoryKeys.isEmpty {
                     Section(category) {
                         ForEach(categoryKeys, id: \.self) { row($0) }
                     }
                 }
             }
-            if !rootKeys.isEmpty {
+            if !root.isEmpty {
                 Section {
-                    ForEach(rootKeys, id: \.self) { key in
+                    ForEach(root, id: \.self) { key in
                         HStack(spacing: DS.rowSpacing) {
                             RowIcon(symbol: "lock.fill", color: .gray)
                             VStack(alignment: .leading, spacing: DS.textSpacing) {
@@ -1011,24 +1022,34 @@ struct IndividualSettingsView: View {
     }
 
     private func row(_ key: String) -> some View {
-        HStack(spacing: DS.rowSpacing) {
-            RowIcon(symbol: Store.identityKeys.contains(key)
+        // Resolve each value once: rows are built continuously
+        // while scrolling, and the name, value text, kind and
+        // identity check were each recomputed several times
+        // per row.
+        let name = KnownKeys.names[key] ?? key
+        let isIdentity = Store.identityKeys.contains(key)
+        let valueText = Store.describe(store.effectiveValue(for: key))
+        let kind = store.valueKind(for: key)
+        let disabled = editingDisabled(key)
+        let isOn = store.isKeyOn(key)
+        return HStack(spacing: DS.rowSpacing) {
+            RowIcon(symbol: isIdentity
                         ? "exclamationmark.triangle.fill" : "slider.horizontal.3",
                     color: categoryColor(store.gestaltCategory(for: key)))
             VStack(alignment: .leading, spacing: DS.textSpacing) {
-                Text(KnownKeys.names[key] ?? key)
+                Text(name)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                Text(L("現在の値：") + Store.describe(store.effectiveValue(for: key)))
+                Text(L("現在の値：") + valueText)
                     .font(.footnote).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.tail)
                 Text(key)
                     .font(.system(.caption2, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
-                if Store.identityKeys.contains(key) && allowDangerousKeys {
+                if isIdentity && allowDangerousKeys {
                     Text(L("端末識別子です。切り替えると端末の識別に影響することがあります。"))
                         .font(.footnote).foregroundStyle(.red)
-                } else if allowDangerousKeys && store.valueKind(for: key) == .other {
+                } else if allowDangerousKeys && kind == .other {
                     Text(CL("辞書・配列・データ・日付などの値は、タップすると「キー編集」で変更できます。",
                             "Dictionary, array, data and date values can be changed in Key Editor by tapping.",
                             "字典、数组、数据和日期等值可点按后在“键编辑”中更改。",
@@ -1038,22 +1059,22 @@ struct IndividualSettingsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
-            InfoButton(title: KnownKeys.names[key] ?? key,
+            InfoButton(title: name,
                        message: detail(for: key),
-                       caution: Store.identityKeys.contains(key))
-            switch store.valueKind(for: key) {
+                       caution: isIdentity)
+            switch kind {
             case .boolean:
-                Toggle(KnownKeys.names[key] ?? key,
+                Toggle(name,
                        isOn: Binding(get: { store.isKeyOn(key) },
                                      set: { _ in store.toggleKey(key) }))
                     .labelsHidden().fixedSize()
-                    .disabled(editingDisabled(key))
-                    .accessibilityLabel(KnownKeys.names[key] ?? key)
-                    .sensoryFeedback(.selection, trigger: store.isKeyOn(key))
+                    .disabled(disabled)
+                    .accessibilityLabel(name)
+                    .sensoryFeedback(.selection, trigger: isOn)
             case .string, .number:
                 Button { beginEditing(key) } label: {
                     HStack(spacing: 4) {
-                        Text(Store.describe(store.effectiveValue(for: key)))
+                        Text(valueText)
                             .lineLimit(1).truncationMode(.middle)
                         Image(systemName: "pencil")
                             .font(.footnote)
@@ -1062,13 +1083,13 @@ struct IndividualSettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: 150, alignment: .trailing)
-                .disabled(editingDisabled(key))
-                .opacity(editingDisabled(key) ? 0.45 : 1)
-                .accessibilityLabel((KnownKeys.names[key] ?? key) + " " + L("値を編集"))
+                .disabled(disabled)
+                .opacity(disabled ? 0.45 : 1)
+                .accessibilityLabel(name + " " + L("値を編集"))
             case .other:
                 Button { router.openKey(key) } label: {
                     HStack(spacing: 4) {
-                        Text(Store.describe(store.effectiveValue(for: key)))
+                        Text(valueText)
                             .lineLimit(1).truncationMode(.middle)
                         Image(systemName: "pencil").font(.footnote)
                     }
@@ -1076,9 +1097,9 @@ struct IndividualSettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: 150, alignment: .trailing)
-                .disabled(editingDisabled(key))
-                .opacity(editingDisabled(key) ? 0.45 : 1)
-                .accessibilityLabel((KnownKeys.names[key] ?? key) + " " + L("値を編集"))
+                .disabled(disabled)
+                .opacity(disabled ? 0.45 : 1)
+                .accessibilityLabel(name + " " + L("値を編集"))
             }
         }
     }
@@ -1153,6 +1174,11 @@ struct FieldsView: View {
     }
 
     var body: some View {
+        // Build the key list once per pass: it unions and
+        // sorts every Gestalt key, and computing it for both
+        // the empty check and the list stuttered while
+        // scrolling.
+        let shownKeys = keys
         List {
             if !allowDangerousKeys {
                 Section { CandidateLockBanner() }
@@ -1173,7 +1199,7 @@ struct FieldsView: View {
                 }
             }
 
-            if keys.isEmpty {
+            if shownKeys.isEmpty {
                 ContentUnavailableView(
                     favoritesOnly ? L("お気に入りはありません") : L("キーが見つかりません"),
                     systemImage: favoritesOnly ? "star" : "magnifyingglass",
@@ -1184,20 +1210,23 @@ struct FieldsView: View {
             }
 
             Section {
-                ForEach(keys, id: \.self) { key in
+                ForEach(shownKeys, id: \.self) { key in
+                    let known = KnownKeys.names[key]
+                    let description = stagedDescription(key)
+                    let isFavorite = store.favoriteKeys.contains(key)
                     HStack(spacing: 8) {
                         Button {
                             beginEditing(key)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                if let known = KnownKeys.names[key] {
+                                if let known {
                                     Text(known).foregroundStyle(.primary)
                                         .lineLimit(1).truncationMode(.tail)
                                 }
                                 Text(key).font(.system(.footnote, design: .monospaced))
                                     .foregroundStyle(.secondary).lineLimit(1)
                                     .truncationMode(.middle)
-                                Text(stagedDescription(key))
+                                Text(description)
                                     .font(.caption)
                                     .foregroundStyle(store.staged[key] == nil
                                                      ? Color.secondary : Color.accentColor)
@@ -1207,8 +1236,8 @@ struct FieldsView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(KnownKeys.names[key] ?? key)
-                        .accessibilityValue(stagedDescription(key))
+                        .accessibilityLabel(known ?? key)
+                        .accessibilityValue(description)
                         if Store.identityKeys.contains(key) {
                             Image(systemName: "exclamationmark.circle.fill")
                                 .foregroundStyle(.orange)
@@ -1217,14 +1246,14 @@ struct FieldsView: View {
                         Button {
                             store.toggleFavorite(key)
                         } label: {
-                            Image(systemName: store.favoriteKeys.contains(key) ? "star.fill" : "star")
-                                .foregroundStyle(store.favoriteKeys.contains(key) ? Color.yellow : Color.secondary)
+                            Image(systemName: isFavorite ? "star.fill" : "star")
+                                .foregroundStyle(isFavorite ? Color.yellow : Color.secondary)
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(store.favoriteKeys.contains(key) ? L("お気に入りから外す") : L("お気に入りに追加"))
-                        .sensoryFeedback(.selection, trigger: store.favoriteKeys.contains(key))
+                        .accessibilityLabel(isFavorite ? L("お気に入りから外す") : L("お気に入りに追加"))
+                        .sensoryFeedback(.selection, trigger: isFavorite)
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
@@ -1247,10 +1276,10 @@ struct FieldsView: View {
                 .disabled(!store.loaded || !allowDangerousKeys)
             }
         }
-        .sheet(isPresented: $adding) { addSheet }
+        .sheet(isPresented: $adding) { addSheet.keyboardDismissBar() }
         .sheet(item: Binding(get: { editingKey.map { KeyItem(id: $0) } },
                              set: { editingKey = $0?.id })) { item in
-            editSheet(item.id)
+            editSheet(item.id).keyboardDismissBar()
         }
     }
 

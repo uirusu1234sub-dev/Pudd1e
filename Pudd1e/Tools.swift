@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Pudd1e — tools hub: profiles, history, backups, device,
-// daemons catalog, diagnostics. Settings-style grouped lists on the
+// Pudd1e — tools hub: profiles, history, backups, device and
+// diagnostics. Settings-style grouped lists on the
 // system background; Liquid Glass comes from the system bars and the
 // in-list buttons use bordered styles.
 import SwiftUI
@@ -27,11 +27,31 @@ struct ToolsView: View {
         var keywords: String = ""
         var id: ToolRoute { route }
     }
-    private let items: [Item] = [
+    /// The catalogue is built once per language. Building it
+    /// in every view initializer re-localized every title,
+    /// detail and search keyword whenever the tab content was
+    /// rebuilt, which stuttered while scrolling.
+    private static var cachedLanguage = ""
+    private static var cachedItems: [Item] = []
+    private static var cachedSections: [String] = []
+    private var items: [Item] { Self.catalogue().items }
+    private var sections: [String] { Self.catalogue().sections }
+    private static func catalogue() -> (items: [Item], sections: [String]) {
+        let language = L10n.resolved
+        if language != cachedLanguage {
+            cachedLanguage = language
+            cachedItems = makeItems()
+            cachedSections = [L("管理"), L("閲覧"), L("作成"),
+                              CL("カスタマイズ", "Customization", "自定义", "Personalización"),
+                              L("その他")]
+        }
+        return (cachedItems, cachedSections)
+    }
+    private static func makeItems() -> [Item] { [
         // Management first; the three customization hubs sit
         // later, after browsing and creation.
         Item(route: .individualSettings, section: L("管理"), title: L("個別設定"), symbol: "list.bullet.rectangle.fill", color: .indigo, detail: L("Gestaltの全項目を1つずつ切り替えます"),
-             keywords: CL("Gestalt キー編集 危険な編集", "Gestalt key editing dangerous editing", "Gestalt 键编辑 危险编辑", "Gestalt edición de claves edición peligrosa")),
+             keywords: CL("Gestalt キー編集 危険な項目 危険な項目の有効化", "Gestalt key editing dangerous items enable dangerous items", "Gestalt 键编辑 危险项目 启用危险项目", "Gestalt edición de claves elementos peligrosos activar elementos peligrosos")),
         Item(route: .backups, section: L("管理"), title: L("バックアップ"),
              symbol: "clock.arrow.circlepath", color: .green,
              detail: CL("作成、復元、書き出し", "Create, restore and export", "创建、恢复与导出", "Crear, restaurar y exportar"),
@@ -39,7 +59,6 @@ struct ToolsView: View {
         Item(route: .profilesAndCode, section: L("管理"), title: L("プロファイルと設定コード"), symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: L("保存と共有"),
              keywords: CL("設定コード 青い粒子 JSON 共有 復元 プリセット", "settings code blue particles JSON share restore presets", "设置代码 蓝色粒子 JSON 分享 恢复 预设", "código de ajustes partículas azules JSON compartir restaurar preajustes")),
         Item(route: .history, section: L("管理"), title: L("変更履歴"), symbol: "list.bullet.clipboard.fill", color: .orange, detail: L("適用と復元の記録")),
-        Item(route: .daemonPlan, section: L("管理"), title: L("デーモン無効化"), symbol: "gearshape.2.fill", color: .gray, detail: CL("選んで下のボタンで適用", "Choose, then apply below", "选择后点按下方应用", "Elige y aplica abajo")),
         Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名"),
              keywords: CL("ProductType 機種名 サブタイプ ArtworkDeviceSubtype", "ProductType model name subtype ArtworkDeviceSubtype", "ProductType 机型名称 子类型 ArtworkDeviceSubtype", "ProductType nombre del modelo subtipo ArtworkDeviceSubtype")),
         Item(route: .splashAds, section: L("管理"),
@@ -54,8 +73,9 @@ struct ToolsView: View {
              color: MoreFeature.ringtones.color,
              detail: MoreFeature.ringtones.detail,
              keywords: CL("着信音 音声 登録", "ringtone audio register", "铃声 音频 注册", "tono audio registrar")),
-        Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue, detail: L("読み取り専用"),
-             keywords: CL("Library Media Containers フォルダ", "Library Media Containers folders", "Library Media Containers 文件夹", "Library Media Containers carpetas")),
+        Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue,
+             detail: CL("閲覧と編集（plist、SQLite、Hex、ZIP）", "Browse and edit (plist, SQLite, Hex, ZIP)", "浏览与编辑（plist、SQLite、Hex、ZIP）", "Explorar y editar (plist, SQLite, Hex, ZIP)"),
+             keywords: CL("Library Media Containers フォルダ ファイル編集 plist SQLite Hex ZIP 圧縮 展開 テキスト", "Library Media Containers folders File Editor plist SQLite Hex ZIP compress extract text", "Library Media Containers 文件夹 文件编辑 plist SQLite Hex ZIP 压缩 解压 文本", "Library Media Containers carpetas Editor de archivos plist SQLite Hex ZIP comprimir extraer texto")),
         Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
         Item(route: .wallpaper, section: L("作成"), title: L("壁紙"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認と壁紙の作成"),
              keywords: CL("壁紙 tendies batter 常時表示", "wallpaper tendies batter always-on display", "壁纸 tendies batter 全天候显示", "fondo tendies batter pantalla siempre activa")),
@@ -64,6 +84,16 @@ struct ToolsView: View {
              symbol: "applewatch", color: .orange,
              detail: CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
              keywords: CL("Apple Watch エルメス 文字盤 同期 Faubourg Party watchOS 26", "Apple Watch Hermès watch faces sync Faubourg Party watchOS 26", "Apple Watch Hermès 表盘 同步 Faubourg Party watchOS 26", "Apple Watch Hermès esferas sincronización Faubourg Party watchOS 26")),
+        Item(route: .ultraFaces, section: L("作成"),
+             title: CL("Apple Watch Ultra文字盤", "Apple Watch Ultra Watch Faces", "Apple Watch Ultra 表盘", "Esferas del Apple Watch Ultra"),
+             symbol: "applewatch", color: .indigo,
+             detail: CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
+             keywords: CL("Apple Watch Ultra 文字盤 同期 Wayfinder Modular Ultra Waypoint", "Apple Watch Ultra watch faces sync Wayfinder Modular Ultra Waypoint", "Apple Watch Ultra 表盘 同步 Wayfinder Modular Ultra Waypoint", "Apple Watch Ultra esferas sincronización Wayfinder Modular Ultra Waypoint")),
+        Item(route: .redFaces, section: L("作成"),
+             title: CL("(RED)文字盤", "(RED) Watch Faces", "(RED) 表盘", "Esferas (RED)"),
+             symbol: "applewatch", color: .red,
+             detail: CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
+             keywords: CL("Apple Watch RED 文字盤 同期 Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog", "Apple Watch RED watch faces sync Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog", "Apple Watch RED 表盘 同步 Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog", "Apple Watch RED esferas sincronización Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog")),
         Item(route: .watchFaceFile, section: L("作成"),
              title: CL("文字盤ファイルの取り込み", "Import a Watch Face File", "导入表盘文件", "Importar un archivo de esfera"),
              symbol: "square.and.arrow.down.fill", color: .cyan,
@@ -77,8 +107,8 @@ struct ToolsView: View {
         Item(route: .moreFeatures, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              title: CL("その他のツール", "More Tools", "更多工具", "Más herramientas"),
              symbol: "wrench.and.screwdriver.fill", color: .orange,
-             detail: CL("アプリデータ、ファイル編集、共有、診断など", "App data, file editing, sharing, diagnostics and more", "应用数据、文件编辑、共享、诊断等", "Datos de apps, edición, uso compartido, diagnóstico y más"),
-             keywords: CL("アプリデータのバックアップ・移行 証明書が切れる前のアプリデータ退避 ファイル編集 Wi-Fiファイル共有 ストレージ分析と重複ファイル探し クラッシュログの確認 ボイスメモとSafariブックマークの書き出し ネットワーク診断 ショートカット連携", "App Data Backup and Transfer Evacuate App Data Before Signing Expires File Editor Wi-Fi File Sharing Storage Analysis and Duplicates Crash Logs Export Voice Memos and Safari Bookmarks Network Diagnostics Shortcuts", "应用数据备份与迁移 签名到期前暂存应用数据 文件编辑 Wi-Fi 文件共享 存储分析与重复文件 崩溃日志 导出语音备忘录与 Safari 书签 网络诊断 快捷指令", "Copia y transferencia de datos de apps Resguardar datos antes de que caduque la firma Editor de archivos Compartir archivos por Wi-Fi Análisis de almacenamiento y duplicados Registros de fallos Exportar notas de voz y marcadores de Safari Diagnóstico de red Atajos")),
+             detail: CL("アプリデータ、共有、診断など", "App data, sharing, diagnostics and more", "应用数据、共享、诊断等", "Datos de apps, uso compartido, diagnóstico y más"),
+             keywords: CL("アプリデータのバックアップ・移行 証明書が切れる前のアプリデータ退避 Wi-Fiファイル共有 ストレージ分析と重複ファイル探し クラッシュログの確認 ボイスメモとSafariブックマークの書き出し ネットワーク診断 ショートカット連携", "App Data Backup and Transfer Evacuate App Data Before Signing Expires Wi-Fi File Sharing Storage Analysis and Duplicates Crash Logs Export Voice Memos and Safari Bookmarks Network Diagnostics Shortcuts", "应用数据备份与迁移 签名到期前暂存应用数据 Wi-Fi 文件共享 存储分析与重复文件 崩溃日志 导出语音备忘录与 Safari 书签 网络诊断 快捷指令", "Copia y transferencia de datos de apps Resguardar datos antes de que caduque la firma Compartir archivos por Wi-Fi Análisis de almacenamiento y duplicados Registros de fallos Exportar notas de voz y marcadores de Safari Diagnóstico de red Atajos")),
         Item(route: .workshops, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              title: CL("工房と監査", "Workshops and Audit", "工坊与审计", "Talleres y auditoría"),
              symbol: "hammer.fill", color: .indigo,
@@ -87,15 +117,24 @@ struct ToolsView: View {
         Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue,
              detail: CL("匿名で送信、ログと解析結果、機能テスト", "Send anonymously with logs and analysis, feature tests", "匿名发送，附日志与分析结果、功能测试", "Envío anónimo con registros y análisis, prueba de funciones"),
              keywords: CL("機能テスト 結果 送信 ログ 解析 Gmail メール", "feature tests results send logs analysis email", "功能测试 结果 发送 日志 分析 邮件", "prueba de funciones resultados enviar registros análisis correo")),
+        Item(route: .languageFeedback, section: L("その他"),
+             title: CL("言語のフィードバック", "Language Feedback",
+                       "语言反馈", "Comentarios sobre el idioma"),
+             symbol: "text.bubble.fill", color: .teal,
+             detail: CL("翻訳や言葉の直しを匿名で送信",
+                        "Send translation and wording fixes anonymously",
+                        "匿名发送翻译与措辞修正",
+                        "Envía correcciones de traducción y redacción de forma anónima"),
+             keywords: CL("言語 翻訳 言葉 文言 表記 修正 フィードバック",
+                          "language translation wording text correction feedback",
+                          "语言 翻译 措辞 文字 修正 反馈",
+                          "idioma traducción redacción texto corrección comentarios")),
         Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断"),
              keywords: CL("アクセス経路 hotd0g 接続診断 デバイス情報", "access route hotd0g connection diagnostics device information", "访问路径 hotd0g 连接诊断 设备信息", "ruta de acceso hotd0g diagnóstico de conexión información del dispositivo")),
         Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー"),
              keywords: CL("アクセントカラー 言語 テーマ", "accent color language theme", "强调色 语言 主题", "color de acento idioma tema")),
         Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
-    ]
-    private let sections = [L("管理"), L("閲覧"), L("作成"),
-                            CL("カスタマイズ", "Customization", "自定义", "Personalización"),
-                            L("その他")]
+    ] }
     private func shown(_ section: String) -> [Item] {
         items.filter {
             $0.section == section &&
@@ -181,6 +220,7 @@ struct ToolsView: View {
                 switch route {
                 case .profilesAndCode: ProfilesAndCodeView()
                 case .feedback: FeedbackView()
+                case .languageFeedback: LanguageFeedbackView()
                 case .individualSettings: IndividualSettingsView()
                 case .files: FileBrowserView()
                 case .apps: AppsView()
@@ -190,7 +230,6 @@ struct ToolsView: View {
                 case .diagnostics: DiagnosticsView()
                 case .appearance: AppearanceView()
                 case .log: LogView()
-                case .daemonPlan: DaemonPlanView()
                 case .spoof: SpoofView()
                 case .candidates: CandidatesView()
                 case .moreFeatures: MoreFeaturesView()
@@ -198,6 +237,8 @@ struct ToolsView: View {
                 case .splashAds: MoreDetailView(feature: .splashAds)
                 case .ringtones: MoreDetailView(feature: .ringtones)
                 case .hermesFaces: WatchHermesFacesView()
+                case .ultraFaces: WatchPresetFacesView(kind: .ultra)
+                case .redFaces: WatchPresetFacesView(kind: .red)
                 case .watchFaceFile: WatchFaceFileView()
                 }
             }
@@ -232,6 +273,45 @@ struct ProfilesAndCodeView: View {
     @State private var importingFile = false
     @State private var exportingPhotoFile = false
     @State private var showingCamera = false
+
+    @ViewBuilder
+    private func stageButton(_ profile: Profile) -> some View {
+        Button(L("予約する")) { store.applyProfile(profile) }
+            .primaryAction()
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder
+    private func shareMenu(_ profile: Profile) -> some View {
+        Menu {
+            ShareLink(item: codeString(for: UnifiedPayload(
+                presets: nil,
+                profile: store.shareableProfile(profile)))) {
+                Label(L("設定コードを共有"), systemImage: "square.and.arrow.up")
+            }
+            .disabled(store.shareableProfile(profile).values.isEmpty)
+            if let url = exportURLs[profile.id] {
+                ShareLink(item: url) {
+                    Label(L("JSONを共有"), systemImage: "square.and.arrow.up")
+                }
+                .disabled(store.shareableProfile(profile).values.isEmpty)
+            }
+        } label: {
+            Label(L("共有"), systemImage: "square.and.arrow.up")
+        }
+        .secondaryAction()
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder
+    private func deleteButton(_ profile: Profile) -> some View {
+        Button(role: .destructive) { deleting = profile } label: {
+            Image(systemName: "trash")
+        }
+        .secondaryAction()
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel(L("プロファイルを削除"))
+    }
 
     /// The unified payload shared as a string or inside a PNG:
     /// the preset state and the profile values together. Either
@@ -415,32 +495,28 @@ struct ProfilesAndCodeView: View {
                         Text(profile.name)
                         Text(L("\(profile.values.count) 件のキー · \(profile.date.formatted(date: .abbreviated, time: .shortened))"))
                             .font(.footnote).foregroundStyle(.secondary)
-                        HStack(spacing: DS.rowSpacing) {
-                            Button(L("予約する")) { store.applyProfile(profile) }
-                                .primaryAction()
-                            Menu {
-                                ShareLink(item: codeString(for: UnifiedPayload(
-                                    presets: nil,
-                                    profile: store.shareableProfile(profile)))) {
-                                    Label(L("設定コードを共有"), systemImage: "square.and.arrow.up")
-                                }
-                                .disabled(store.shareableProfile(profile).values.isEmpty)
-                                if let url = exportURLs[profile.id] {
-                                    ShareLink(item: url) {
-                                        Label(L("JSONを共有"), systemImage: "square.and.arrow.up")
-                                    }
-                                    .disabled(store.shareableProfile(profile).values.isEmpty)
-                                }
-                            } label: {
-                                Label(L("共有"), systemImage: "square.and.arrow.up")
+                        // Same one-line capsule rule as the
+                        // backup rows: narrow rows move whole
+                        // buttons down instead of wrapping text.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: DS.rowSpacing) {
+                                stageButton(profile)
+                                shareMenu(profile)
+                                Spacer(minLength: 0)
+                                deleteButton(profile)
                             }
-                            .secondaryAction()
-                            Spacer()
-                            Button(role: .destructive) { deleting = profile } label: {
-                                Image(systemName: "trash")
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: DS.rowSpacing) {
+                                    stageButton(profile)
+                                    shareMenu(profile)
+                                }
+                                deleteButton(profile)
                             }
-                            .secondaryAction()
-                            .accessibilityLabel(L("プロファイルを削除"))
+                            VStack(alignment: .leading, spacing: 8) {
+                                stageButton(profile)
+                                shareMenu(profile)
+                                deleteButton(profile)
+                            }
                         }
                     }
                     .padding(.vertical, 4)
@@ -674,7 +750,7 @@ struct ProfilesAndCodeView: View {
             let ids = Set(decoded.dropFirst(prefix.count)
                 .split(separator: ",").map(String.init))
             let stagedCount = restore(ids: ids)
-            resultText = L("\(stagedCount) 件のプリセット変更を予約しました。")
+            resultText = L("\(stagedCount)件のプリセット変更を予約しました。")
             return
         }
         resultText = L("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真のいずれかを確認してください。")
@@ -741,7 +817,7 @@ struct ProfilesAndCodeView: View {
         }
         let stagedCount = restore(ids: Set(ids))
         resultText = L("青い配置を読み取りました。") + " "
-            + L("\(stagedCount) 件のプリセット変更を予約しました。")
+            + L("\(stagedCount)件のプリセット変更を予約しました。")
     }
 
     private func saveToPhotos(_ data: Data) async {
@@ -866,20 +942,29 @@ struct BackupsView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                         Text(ByteCountFormatter.string(fromByteCount: backup.size, countStyle: .file))
                             .font(.footnote).foregroundStyle(.secondary)
-                        HStack(spacing: DS.rowSpacing) {
-                            Button(L("この状態に復元")) { restoring = backup }
-                                .primaryAction()
-                                .disabled(store.busy)
-                            ShareLink(item: store.backupURL(for: backup)) {
-                                Label(L("書き出す"), systemImage: "square.and.arrow.up")
+                        // Capsule labels never wrap: when the row
+                        // is too narrow (longer language, larger
+                        // text), whole buttons move to the next
+                        // line instead of breaking their text.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: DS.rowSpacing) {
+                                restoreButton(backup)
+                                exportButton(backup)
+                                Spacer(minLength: 0)
+                                deleteButton(backup)
                             }
-                            .secondaryAction()
-                            Spacer()
-                            Button(role: .destructive) { deleting = backup } label: {
-                                Image(systemName: "trash")
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: DS.rowSpacing) {
+                                    restoreButton(backup)
+                                    exportButton(backup)
+                                }
+                                deleteButton(backup)
                             }
-                            .secondaryAction()
-                            .accessibilityLabel(L("バックアップを削除"))
+                            VStack(alignment: .leading, spacing: 8) {
+                                restoreButton(backup)
+                                exportButton(backup)
+                                deleteButton(backup)
+                            }
                         }
                     }
                     .padding(.vertical, 4)
@@ -913,6 +998,33 @@ struct BackupsView: View {
             }
             Button(L("キャンセル"), role: .cancel) { deleting = nil }
         }
+    }
+
+    @ViewBuilder
+    private func restoreButton(_ backup: BackupInfo) -> some View {
+        Button(L("この状態に復元")) { restoring = backup }
+            .primaryAction()
+            .disabled(store.busy)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder
+    private func exportButton(_ backup: BackupInfo) -> some View {
+        ShareLink(item: store.backupURL(for: backup)) {
+            Label(L("書き出す"), systemImage: "square.and.arrow.up")
+        }
+        .secondaryAction()
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder
+    private func deleteButton(_ backup: BackupInfo) -> some View {
+        Button(role: .destructive) { deleting = backup } label: {
+            Image(systemName: "trash")
+        }
+        .secondaryAction()
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel(L("バックアップを削除"))
     }
 }
 
@@ -994,7 +1106,10 @@ struct DeviceInfoView: View {
         r.append((L("物理メモリ"), ByteCountFormatter.string(fromByteCount: Int64(ProcessInfo.processInfo.physicalMemory), countStyle: .memory)))
         r.append((L("稼働時間"), Self.duration(ProcessInfo.processInfo.systemUptime)))
         let screen = UIScreen.main
-        r.append((L("画面"), L("\(Int(screen.bounds.width))×\(Int(screen.bounds.height)) pt @\(Int(screen.scale))x · 最大\(screen.maximumFramesPerSecond)Hz")))
+        r.append((L("画面"), CL("\(Int(screen.bounds.width))×\(Int(screen.bounds.height)) pt @\(Int(screen.scale))x · 最大\(screen.maximumFramesPerSecond)Hz",
+                                "\(Int(screen.bounds.width))×\(Int(screen.bounds.height)) pt @\(Int(screen.scale))x · up to \(screen.maximumFramesPerSecond) Hz",
+                                "\(Int(screen.bounds.width))×\(Int(screen.bounds.height)) pt @\(Int(screen.scale))x · 最大\(screen.maximumFramesPerSecond)Hz",
+                                "\(Int(screen.bounds.width))×\(Int(screen.bounds.height)) pt @\(Int(screen.scale))x · máx. \(screen.maximumFramesPerSecond) Hz")))
         if let values = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(
             forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]) {
             if let total = values.volumeTotalCapacity {
@@ -1131,16 +1246,16 @@ enum FeedbackRelay {
 
 /// Logs and analysis attached to feedback and feature-test
 /// results, so a report arrives with the state that produced
-/// it. The raw diagnostics text is never attached: it can
-/// contain token fragments, paths and group names. Instead the
-/// analysis is built from an allowlist of plain values (app and
-/// iOS versions, access route, connection state, counts), and
-/// log and history lines are redacted first — email addresses,
-/// URLs, identifiers, file paths, backup file names, profile
-/// names and device-identity values are hidden. MobileGestalt
-/// contents themselves are never included, only how many
-/// CacheExtra keys there are. The exact text is shown on the
-/// review screen before anything is sent.
+/// it. The analysis is built from plain values (app and iOS
+/// versions, access route, connection state, counts), and the
+/// connection diagnostics shown on the diagnostics screen are
+/// attached as well. Diagnostics, log and history lines are
+/// redacted first — email addresses, URLs, identifiers, file
+/// paths, backup file names, profile names and device-identity
+/// values are hidden. MobileGestalt contents themselves are
+/// never included, only how many CacheExtra keys there are.
+/// The exact text is shown on the review screen before
+/// anything is sent.
 enum FeedbackDiagnostics {
     private static let maxAttachmentCharacters = 12000
     private static let maxLogLines = 50
@@ -1197,16 +1312,6 @@ enum FeedbackDiagnostics {
         lines.append(CL("バックエンド：", "Backend: ",
                         "后端：", "Backend: ")
             + GXHotd0gAccess.backendTag())
-        // Allowlisted plain values only. Free-text entries such
-        // as connection errors, probe text and the last grant
-        // are left out entirely.
-        let diagnostics = GXHotd0gAccess.diagnostics()
-        for key in ["realProtocol", "completionArity", "carrier",
-                    "carrierAnchors", "realBlobCarrier"] {
-            if let value = diagnostics[key] {
-                lines.append("\(key): \(scalarText(value))")
-            }
-        }
         lines.append(CL("MobileGestaltの読み込み：",
                         "MobileGestalt loaded: ",
                         "MobileGestalt 读取：",
@@ -1236,12 +1341,36 @@ enum FeedbackDiagnostics {
                         "Log lines: \(store.log.count)",
                         "日志数量：\(store.log.count)",
                         "Líneas de registro: \(store.log.count)"))
-        lines.append(CL("危険なGestaltキーの編集：",
-                        "Dangerous Gestalt key editing: ",
-                        "危险 Gestalt 键编辑：",
-                        "Edición de claves Gestalt peligrosas: ")
+        lines.append(CL("危険な項目の有効化：",
+                        "Enable Dangerous Items: ",
+                        "启用危险项目：",
+                        "Activar elementos peligrosos: ")
             + onOff(UserDefaults.standard.bool(
                 forKey: "poth0le.allowDangerousKeys")))
+
+        // The same connection diagnostics as the diagnostics
+        // screen (route, connection error, probe text, the
+        // last grant and the plain state values), redacted:
+        // paths, identifiers and the like never leave as-is.
+        lines.append("")
+        lines.append("[" + CL("接続診断", "Connection Diagnostics",
+                              "连接诊断",
+                              "Diagnóstico de conexión") + "]")
+        let diagnosticsText = sanitized(store.diagnosticsText(),
+                                        hiding: hidden)
+        var diagnosticsCharacters = 0
+        for line in diagnosticsText.components(separatedBy: "\n") {
+            let clippedLine = clipped(line, limit: 300)
+            diagnosticsCharacters += clippedLine.count + 1
+            if diagnosticsCharacters > 4000 {
+                lines.append(CL("（長いため、ここで切り捨てました）",
+                                "(Truncated here because it was long.)",
+                                "（因内容过长，在此截断。）",
+                                "(Truncado aquí por su longitud.)"))
+                break
+            }
+            lines.append(clippedLine)
+        }
 
         lines.append("")
         lines.append("[" + L("ログ")
@@ -1322,9 +1451,15 @@ enum FeedbackDiagnostics {
             #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#,
             #"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"#,
             #"[A-Za-z0-9._-]+\.plist\b"#,
-            #"(?:/[A-Za-z0-9._~-]+){2,}"#,
+            // Absolute paths, relative traversal paths from the
+            // diagnostics (item = "../../../../...") and the
+            // inode form (fid=123456) identify containers.
+            #"(?:\.{1,2}/)+[^\s\"';]+"#,
+            #"fid=\d+"#,
+            #"/(?:[A-Za-z][A-Za-z0-9._~-]*)(?:/[A-Za-z0-9._~-]+)*"#,
             #"group\.[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+"#,
             #"\b(?:iPhone|iPad|iPod)\d+,\d+\b"#,
+            #"[0-9A-Fa-f]{16,}"#,
             #"[A-Za-z0-9+/=_-]{32,}"#,
         ]
         for pattern in patterns {
@@ -1337,16 +1472,6 @@ enum FeedbackDiagnostics {
 
     private static func clipped(_ text: String, limit: Int) -> String {
         text.count <= limit ? text : String(text.prefix(limit)) + "…"
-    }
-
-    private static func scalarText(_ value: Any) -> String {
-        guard let number = value as? NSNumber else {
-            return CL("[伏せ字]", "[redacted]", "[已隐藏]", "[oculto]")
-        }
-        if CFGetTypeID(number) == CFBooleanGetTypeID() {
-            return number.boolValue ? "true" : "false"
-        }
-        return number.stringValue
     }
 
     private static func yesNo(_ value: Bool) -> String {
@@ -1363,6 +1488,9 @@ enum FeedbackDiagnostics {
 struct FeedbackView: View {
     @Environment(\.openURL) private var openURL
     @EnvironmentObject var store: Store
+    /// The feature-test records, so recorded results can ride
+    /// along automatically whenever feedback is sent.
+    @AppStorage("poth0le.featureTests") private var rawFeatureTests = "{}"
     @State private var name = ""
     @State private var message = ""
     @State private var includeDiagnostics = true
@@ -1370,12 +1498,12 @@ struct FeedbackView: View {
     @State private var resultText = ""
     @State private var relayKey = ""
     @State private var checkingRelay = true
-    @State private var showingReview = false
     /// Snapshot taken when the review screen opens, so the
-    /// text that was reviewed is exactly what is sent.
-    @State private var pendingName = ""
-    @State private var pendingMessage = ""
-    @State private var pendingIncludesDiagnostics = true
+    /// text that was reviewed is exactly what is sent. It is
+    /// handed to the sheet as an item: presenting with a plain
+    /// flag let the sheet render with the empty initial values
+    /// instead of the snapshot, so nothing could be sent.
+    @State private var reviewItem: FeedbackReview?
 
     private var relayReady: Bool { !relayKey.isEmpty }
     private var trimmedMessage: String {
@@ -1397,10 +1525,10 @@ struct FeedbackView: View {
             } header: {
                 Text(L("フィードバック"))
             } footer: {
-                Text(CL("匿名で送信できます。送信する前に、内容を確認する画面が出ます。ログと解析結果は、端末の識別子やパス、プロファイル名などを伏せ字にしてから添えます。MobileGestaltの内容そのものは送信されません。",
-                        "You can send anonymously. A review screen shows the exact contents before sending. Logs and analysis are attached only after device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not sent.",
-                        "可以匿名发送。发送前会显示确认内容的画面。日志与分析结果会在隐藏设备标识符、路径、配置文件名称等之后附加。不会发送 MobileGestalt 内容本身。",
-                        "Puedes enviar de forma anónima. Antes de enviar se muestra una pantalla para revisar el contenido exacto. Los registros y el análisis se adjuntan tras ocultar identificadores del dispositivo, rutas, nombres de perfiles y similares. No se envía el contenido de MobileGestalt."))
+                Text(CL("匿名で送信できます。送信する前に、内容を確認する画面が出ます。ログと解析結果（接続診断を含みます）は、端末の識別子やパス、プロファイル名などを伏せ字にしてから添えます。MobileGestaltの内容そのものは送信されません。機能テストの結果を付けている場合は、その結果とメモも一緒に送信されます。",
+                        "You can send anonymously. A review screen shows the exact contents before sending. Logs and analysis (including connection diagnostics) are attached only after device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not sent. If you have recorded feature-test results, those results and memos are sent along as well.",
+                        "可以匿名发送。发送前会显示确认内容的画面。日志与分析结果（包括连接诊断）会在隐藏设备标识符、路径、配置文件名称等之后附加。不会发送 MobileGestalt 内容本身。如果已记录功能测试结果，这些结果与备注也会一并发送。",
+                        "Puedes enviar de forma anónima. Antes de enviar se muestra una pantalla para revisar el contenido exacto. Los registros y el análisis (incluido el diagnóstico de conexión) se adjuntan tras ocultar identificadores del dispositivo, rutas, nombres de perfiles y similares. No se envía el contenido de MobileGestalt. Si has anotado resultados de la prueba de funciones, esos resultados y notas se envían también."))
             }
             Section {
                 if checkingRelay {
@@ -1454,98 +1582,50 @@ struct FeedbackView: View {
                 Text(CL("機能テスト", "Feature Tests",
                         "功能测试", "Prueba de funciones"))
             } footer: {
-                Text(CL("付けた結果とメモは、内容を確認してから匿名で送信できます。ログと解析結果も同じように添えられます。",
-                        "Recorded results and memos can be reviewed, then sent anonymously. Logs and analysis can be attached the same way.",
-                        "记录的结果与备注可先确认内容，再匿名发送。日志与分析结果也可以同样附加。",
-                        "Los resultados y notas anotados se pueden revisar y luego enviar de forma anónima. Los registros y el análisis se pueden adjuntar igual."))
+                Text(CL("付けた結果とメモは、フィードバックを送信すると自動で一緒に送信されます。機能テストの画面から内容を確認して、結果だけを匿名で送信することもできます。ログと解析結果も同じように添えられます。",
+                        "Recorded results and memos are sent along automatically whenever you send feedback. You can also review and send just the results anonymously from the Feature Tests screen. Logs and analysis can be attached the same way.",
+                        "记录的结果与备注会在发送反馈时自动一并发送。也可以在功能测试画面确认内容后，仅匿名发送结果。日志与分析结果也可以同样附加。",
+                        "Los resultados y notas anotados se envían automáticamente junto con cualquier comentario que envíes. También puedes revisar y enviar solo los resultados de forma anónima desde la pantalla de prueba de funciones. Los registros y el análisis se pueden adjuntar igual."))
             }
         }
         .navigationTitle(L("フィードバック"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadRelayKey() }
-        .sheet(isPresented: $showingReview) {
-            reviewSheet
+        .sheet(item: $reviewItem) { item in
+            FeedbackReviewSheet(item: item, sending: $sending,
+                                resultText: $resultText) {
+                Task { await send(item) }
+            }
         }
     }
 
-    /// Review-before-send sheet: the exact name and text that
-    /// will be sent, including the logs and analysis when the
-    /// toggle is on.
-    private var reviewSheet: some View {
-        NavigationStack {
-            List {
-                if !pendingName.trimmingCharacters(
-                    in: .whitespacesAndNewlines).isEmpty {
-                    Section {
-                        LabeledContent(
-                            CL("お名前", "Name", "姓名", "Nombre"),
-                            value: pendingName)
-                    }
-                }
-                Section {
-                    Text(pendingMessage)
-                        .font(.footnote)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                } header: {
-                    Text(CL("送信する内容", "Contents to Send",
-                            "要发送的内容", "Contenido a enviar"))
-                } footer: {
-                    Text(pendingIncludesDiagnostics
-                        ? CL("匿名で送信されます。ログと解析結果は、端末の識別子やパス、プロファイル名などを伏せ字にしてあります。MobileGestaltの内容そのものは含まれていません。",
-                             "Sent anonymously. In the logs and analysis, device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not included.",
-                             "将匿名发送。日志与分析结果中已隐藏设备标识符、路径、配置文件名称等。不包含 MobileGestalt 内容本身。",
-                             "Se envía de forma anónima. En los registros y el análisis están ocultos los identificadores del dispositivo, las rutas, los nombres de perfiles y similares. No se incluye el contenido de MobileGestalt.")
-                        : CL("匿名で送信されます。端末の識別子やMobileGestaltの内容は送信されません。",
-                             "Sent anonymously. Device identifiers and MobileGestalt contents are not sent.",
-                             "将匿名发送。不会发送设备标识符或 MobileGestalt 内容。",
-                             "Se envía de forma anónima. No se envían identificadores del dispositivo ni contenido de MobileGestalt."))
-                }
-                if !resultText.isEmpty {
-                    Section {
-                        Text(resultText)
-                            .font(.footnote).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle(L("フィードバック"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("キャンセル")) { showingReview = false }
-                        .disabled(sending)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await send() }
-                    } label: {
-                        if sending { ProgressView() }
-                        else { Text(L("送信する")).bold() }
-                    }
-                    .disabled(sending || pendingMessage.isEmpty)
-                }
-            }
-            .interactiveDismissDisabled(sending)
-        }
-        .presentationDetents([.large])
+    /// Recorded feature-test results ride along with every
+    /// feedback message automatically; with none recorded,
+    /// feedback is sent on its own as before.
+    private var includesFeatureTests: Bool {
+        FeatureTestSummary.hasResults(rawRecords: rawFeatureTests)
     }
 
     @MainActor
     private func composedMessage() -> String {
-        FeedbackDiagnostics.compose(
-            message: trimmedMessage, store: store,
+        var message = trimmedMessage
+        if includesFeatureTests {
+            message += "\n\n---\n"
+                + FeatureTestSummary.text(rawRecords: rawFeatureTests)
+        }
+        return FeedbackDiagnostics.compose(
+            message: message, store: store,
             includeDiagnostics: includeDiagnostics)
     }
 
     @MainActor
     private func openReview() {
         resultText = ""
-        pendingName = name
-        pendingIncludesDiagnostics = includeDiagnostics
-        pendingMessage = composedMessage()
-        showingReview = true
+        reviewItem = FeedbackReview(
+            title: L("フィードバック"),
+            name: name, message: composedMessage(),
+            includesDiagnostics: includeDiagnostics,
+            includesFeatureTests: includesFeatureTests)
     }
 
     @MainActor
@@ -1564,19 +1644,338 @@ struct FeedbackView: View {
         checkingRelay = false
     }
 
-    private func send() async {
-        guard relayReady, !sending, !pendingMessage.isEmpty else { return }
+    private func send(_ item: FeedbackReview) async {
+        guard relayReady, !sending, !item.message.isEmpty else { return }
         sending = true
         defer { sending = false }
         let ok = await FeedbackRelay.send(
             key: relayKey, subject: "Pudd1e feedback",
-            name: pendingName, message: pendingMessage)
+            name: item.name, message: item.message)
         resultText = ok ? L("送信しました。ありがとうございます。")
                         : L("送信できませんでした。通信環境をご確認の上、もう一度お試しください。")
         if ok {
             message = ""
-            showingReview = false
+            reviewItem = nil
         }
+    }
+}
+
+
+/// Language feedback, kept as its own item apart from the
+/// ordinary feedback form: translation and wording fixes,
+/// sent anonymously through the same relay, with the exact
+/// text reviewed before sending. Logs, analysis and
+/// feature-test results are not attached to this one.
+struct LanguageFeedbackView: View {
+    @Environment(\.openURL) private var openURL
+    @State private var name = ""
+    @State private var language = L10n.resolved
+    @State private var location = ""
+    @State private var currentWording = ""
+    @State private var suggestedWording = ""
+    @State private var details = ""
+    @State private var sending = false
+    @State private var resultText = ""
+    @State private var relayKey = ""
+    @State private var checkingRelay = true
+    @State private var reviewItem: FeedbackReview?
+
+    private var relayReady: Bool { !relayKey.isEmpty }
+    private var title: String {
+        CL("言語のフィードバック", "Language Feedback",
+           "语言反馈", "Comentarios sobre el idioma")
+    }
+    private var hasContent: Bool {
+        [currentWording, suggestedWording, details].contains {
+            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField(L("お名前（任意・匿名可）"), text: $name)
+                Picker(CL("言語", "Language", "语言", "Idioma"),
+                       selection: $language) {
+                    Text("日本語").tag("ja")
+                    Text("English").tag("en")
+                    Text("简体中文").tag("zh")
+                    Text("Español").tag("es")
+                    Text(CL("その他", "Other", "其他", "Otro"))
+                        .tag("other")
+                }
+                TextField(CL("場所・画面（任意）",
+                             "Place or Screen (Optional)",
+                             "位置或画面（可选）",
+                             "Lugar o pantalla (opcional)"),
+                          text: $location)
+            } header: {
+                Text(title)
+            } footer: {
+                Text(CL("翻訳のおかしいところや、言葉の直しを送れます。普通のフィードバックとは別の項目で、ログと解析結果や機能テストの結果は添えられません。匿名で送信でき、送信する前に内容を確認する画面が出ます。",
+                        "Send translation mistakes and wording fixes here. This is a separate item from ordinary feedback, and logs, analysis and feature-test results are not attached. You can send anonymously, and a review screen shows the exact contents before sending.",
+                        "可以在此发送翻译错误或措辞修正。这与普通反馈是分开的项目，不会附加日志、分析结果或功能测试结果。可以匿名发送，发送前会显示确认内容的画面。",
+                        "Envía aquí errores de traducción y correcciones de redacción. Es un apartado distinto de los comentarios generales, y no se adjuntan registros, análisis ni resultados de la prueba de funciones. Puedes enviar de forma anónima, y antes de enviar se muestra una pantalla para revisar el contenido exacto."))
+            }
+            Section {
+                TextEditor(text: $currentWording)
+                    .frame(minHeight: 90)
+                    .accessibilityLabel(CL("今の言葉", "Current Wording",
+                                           "现在的措辞", "Redacción actual"))
+            } header: {
+                Text(CL("今の言葉", "Current Wording",
+                        "现在的措辞", "Redacción actual"))
+            }
+            Section {
+                TextEditor(text: $suggestedWording)
+                    .frame(minHeight: 90)
+                    .accessibilityLabel(CL("直してほしい言葉",
+                                           "Suggested Wording",
+                                           "希望改成的措辞",
+                                           "Redacción sugerida"))
+            } header: {
+                Text(CL("直してほしい言葉", "Suggested Wording",
+                        "希望改成的措辞", "Redacción sugerida"))
+            }
+            Section {
+                TextEditor(text: $details)
+                    .frame(minHeight: 110)
+                    .accessibilityLabel(CL("詳しい内容（任意）",
+                                           "Details (Optional)",
+                                           "详细内容（可选）",
+                                           "Detalles (opcional)"))
+            } header: {
+                Text(CL("詳しい内容（任意）", "Details (Optional)",
+                        "详细内容（可选）", "Detalles (opcional)"))
+            }
+            Section {
+                if checkingRelay {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(L("送信先を確認しています…"))
+                            .foregroundStyle(.secondary)
+                    }
+                } else if relayReady {
+                    Button {
+                        openReview()
+                    } label: {
+                        Text(L("送信する"))
+                    }
+                    .primaryAction()
+                    .disabled(sending || !hasContent)
+                } else {
+                    Text(L("送信先の設定がまだ完了していないため、この画面からはまだ送信できません。書いた内容はコピーするか、GitHubから送ることができます。"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        UIPasteboard.general.string = composedMessage()
+                        resultText = L("コピーしました。")
+                    } label: {
+                        Label(L("内容をコピー"), systemImage: "doc.on.doc.fill")
+                    }
+                    .disabled(!hasContent)
+                    Button {
+                        if let url = githubIssueURL { openURL(url) }
+                    } label: {
+                        Label(L("GitHubから送る"), systemImage: "arrow.up.forward.square.fill")
+                    }
+                    .disabled(!hasContent)
+                }
+                if !resultText.isEmpty {
+                    Text(resultText).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await loadRelayKey() }
+        .sheet(item: $reviewItem) { item in
+            FeedbackReviewSheet(item: item, sending: $sending,
+                                resultText: $resultText) {
+                Task { await send(item) }
+            }
+        }
+    }
+
+    private var languageName: String {
+        switch language {
+        case "ja": return "日本語"
+        case "en": return "English"
+        case "zh": return "简体中文"
+        case "es": return "Español"
+        default: return CL("その他", "Other", "其他", "Otro")
+        }
+    }
+
+    private func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func composedMessage() -> String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"]
+            as? String ?? ""
+        var lines = [
+            title,
+            "",
+            CL("言語：\(languageName)", "Language: \(languageName)",
+               "语言：\(languageName)", "Idioma: \(languageName)"),
+            CL("アプリの表示言語：\(L10n.resolved)",
+               "App display language: \(L10n.resolved)",
+               "应用显示语言：\(L10n.resolved)",
+               "Idioma de visualización de la app: \(L10n.resolved)"),
+            CL("バージョン：\(version)", "Version: \(version)",
+               "版本：\(version)", "Versión: \(version)"),
+        ]
+        let fields: [(String, String)] = [
+            (CL("場所・画面", "Place or Screen", "位置或画面",
+                "Lugar o pantalla"), location),
+            (CL("今の言葉", "Current Wording", "现在的措辞",
+                "Redacción actual"), currentWording),
+            (CL("直してほしい言葉", "Suggested Wording",
+                "希望改成的措辞", "Redacción sugerida"),
+             suggestedWording),
+            (CL("詳しい内容", "Details", "详细内容", "Detalles"),
+             details),
+        ]
+        for (label, value) in fields where !trimmed(value).isEmpty {
+            lines.append("")
+            lines.append(label + CL("：", ": ", "：", ": "))
+            lines.append(trimmed(value))
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private func openReview() {
+        resultText = ""
+        reviewItem = FeedbackReview(
+            title: title,
+            name: name, message: composedMessage(),
+            includesDiagnostics: false,
+            includesFeatureTests: false)
+    }
+
+    private var githubIssueURL: URL? {
+        var components = URLComponents(
+            string: "https://github.com/uirusu1234sub-dev/Pudd1e/issues/new")
+        components?.queryItems = [
+            URLQueryItem(name: "title", value: "Pudd1e language feedback"),
+            URLQueryItem(name: "body", value: composedMessage()),
+        ]
+        return components?.url
+    }
+
+    private func loadRelayKey() async {
+        relayKey = await FeedbackRelay.loadKey()
+        checkingRelay = false
+    }
+
+    private func send(_ item: FeedbackReview) async {
+        guard relayReady, !sending, !item.message.isEmpty else { return }
+        sending = true
+        defer { sending = false }
+        let ok = await FeedbackRelay.send(
+            key: relayKey, subject: "Pudd1e language feedback",
+            name: item.name, message: item.message)
+        resultText = ok ? L("送信しました。ありがとうございます。")
+                        : L("送信できませんでした。通信環境をご確認の上、もう一度お試しください。")
+        if ok {
+            location = ""
+            currentWording = ""
+            suggestedWording = ""
+            details = ""
+            reviewItem = nil
+        }
+    }
+}
+
+/// One feedback message ready to review and send.
+struct FeedbackReview: Identifiable {
+    let id = UUID()
+    let title: String
+    let name: String
+    let message: String
+    let includesDiagnostics: Bool
+    let includesFeatureTests: Bool
+}
+
+/// Review-before-send sheet: the exact name and text that
+/// will be sent, including any recorded feature-test results
+/// and the logs and analysis when the toggle is on. Sending state and the result come through
+/// bindings so the sheet always shows the current values.
+struct FeedbackReviewSheet: View {
+    let item: FeedbackReview
+    @Binding var sending: Bool
+    @Binding var resultText: String
+    let onSend: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !item.name.trimmingCharacters(
+                    in: .whitespacesAndNewlines).isEmpty {
+                    Section {
+                        LabeledContent(
+                            CL("お名前", "Name", "姓名", "Nombre"),
+                            value: item.name)
+                    }
+                }
+                if item.includesFeatureTests {
+                    Section {
+                        LabeledContent(
+                            CL("機能テストの結果", "Feature Test Results",
+                               "功能测试结果",
+                               "Resultados de la prueba de funciones"),
+                            value: CL("一緒に送信されます", "Sent along",
+                                      "一并发送", "Se envían también"))
+                    }
+                }
+                Section {
+                    Text(item.message)
+                        .font(.footnote)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } header: {
+                    Text(CL("送信する内容", "Contents to Send",
+                            "要发送的内容", "Contenido a enviar"))
+                } footer: {
+                    Text(item.includesDiagnostics
+                        ? CL("匿名で送信されます。ログと解析結果（接続診断を含みます）は、端末の識別子やパス、プロファイル名などを伏せ字にしてあります。MobileGestaltの内容そのものは含まれていません。",
+                             "Sent anonymously. In the logs and analysis (including connection diagnostics), device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not included.",
+                             "将匿名发送。日志与分析结果（包括连接诊断）中已隐藏设备标识符、路径、配置文件名称等。不包含 MobileGestalt 内容本身。",
+                             "Se envía de forma anónima. En los registros y el análisis (incluido el diagnóstico de conexión) están ocultos los identificadores del dispositivo, las rutas, los nombres de perfiles y similares. No se incluye el contenido de MobileGestalt.")
+                        : CL("匿名で送信されます。端末の識別子やMobileGestaltの内容は送信されません。",
+                             "Sent anonymously. Device identifiers and MobileGestalt contents are not sent.",
+                             "将匿名发送。不会发送设备标识符或 MobileGestalt 内容。",
+                             "Se envía de forma anónima. No se envían identificadores del dispositivo ni contenido de MobileGestalt."))
+                }
+                if !resultText.isEmpty {
+                    Section {
+                        Text(resultText)
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(item.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("キャンセル")) { dismiss() }
+                        .disabled(sending)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(action: onSend) {
+                        if sending { ProgressView() }
+                        else { Text(L("送信する")).bold() }
+                    }
+                    .disabled(sending || item.message.isEmpty)
+                }
+            }
+            .interactiveDismissDisabled(sending)
+        }
+        .presentationDetents([.large])
     }
 }
 
@@ -2369,13 +2768,27 @@ final class CameraOverlayView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let side = min(bounds.width, bounds.height) * 0.84
+        // The system camera controls (shutter button, mode picker,
+        // cancel and camera-switch buttons) occupy the bottom of
+        // the picker, and the preview does not extend behind them.
+        // Keep the guide circle inside the preview area above those
+        // controls instead of centering it on the whole screen,
+        // where it overlapped the shutter button.
+        let isLandscape = bounds.width > bounds.height
+        let topReserved = max(safeAreaInsets.top, isLandscape ? 24 : 44)
+            + (isLandscape ? 48 : 72)
+        let bottomReserved: CGFloat = isLandscape ? 110 : 200
+        let availableHeight = max(0, bounds.height - topReserved - bottomReserved)
+        let side = min(bounds.width * 0.80, availableHeight)
+        let centerY = topReserved + availableHeight / 2
         circle.frame = CGRect(x: (bounds.width - side) / 2,
-                              y: (bounds.height - side) / 2,
+                              y: centerY - side / 2,
                               width: side, height: side)
         circle.path = UIBezierPath(ovalIn: circle.bounds).cgPath
-        label.frame = CGRect(x: 24, y: max(48, circle.frame.minY - 76),
-                             width: bounds.width - 48, height: 64)
+        label.frame = CGRect(x: 24,
+                             y: max(safeAreaInsets.top + 8,
+                                    circle.frame.minY - 68),
+                             width: bounds.width - 48, height: 60)
     }
 }
 

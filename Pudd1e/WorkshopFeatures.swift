@@ -217,7 +217,7 @@ final class WorkshopRunner: ObservableObject {
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.message = error.localizedDescription
+                    self.message = localizedFailureText(error)
                     let summary = String(error.localizedDescription
                         .split(separator: "\n").first ?? "")
                     store.appendLog(feature.title + "："
@@ -307,10 +307,10 @@ struct WorkshopRestoreSection: View {
         } footer: {
             VStack(alignment: .leading, spacing: DS.textSpacing) {
                 if feature.dangerous {
-                    Label(CL("危険な変更です。「危険なGestaltキーの編集を有効化」がオフの間は変更できません。",
-                             "This is a dangerous change. It cannot be made while “Enable dangerous Gestalt key editing” is off.",
-                             "这是危险更改。“启用危险 Gestalt 键编辑”关闭时无法更改。",
-                             "Es un cambio peligroso. No se puede hacer mientras «Activar la edición de claves Gestalt peligrosas» esté desactivado."),
+                    Label(CL("危険な変更です。「危険な項目の有効化」がオフの間は変更できません。",
+                             "This is a dangerous change. It cannot be made while “Enable Dangerous Items” is off.",
+                             "这是危险更改。“启用危险项目”关闭时无法更改。",
+                             "Es un cambio peligroso. No se puede hacer mientras «Activar elementos peligrosos» esté desactivado."),
                           systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote).foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
@@ -559,13 +559,17 @@ struct WorkshopsView: View {
     }
 
     var body: some View {
+        // Filter once per pass instead of once per section
+        // check while scrolling.
+        let shownBySection: [String: [WorkshopFeature]] = Dictionary(
+            uniqueKeysWithValues: sections.map { ($0, shown($0)) })
         List {
-            if sections.allSatisfy({ shown($0).isEmpty }) {
+            if shownBySection.values.allSatisfy({ $0.isEmpty }) {
                 ContentUnavailableView.search(text: query)
                     .listRowBackground(Color.clear)
             }
             ForEach(sections, id: \.self) { section in
-                let items = shown(section)
+                let items = shownBySection[section] ?? []
                 if !items.isEmpty {
                     Section(section) {
                         ForEach(items) { feature in
@@ -658,11 +662,12 @@ struct WorkshopPartialResetView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             MoreActionBar(
+                visible: selected != nil,
                 status: locked
-                    ? CL("危険な編集がロックされています",
-                         "Dangerous Editing Is Locked",
-                         "危险编辑已锁定",
-                         "La edición peligrosa está bloqueada")
+                    ? CL("危険な項目がロックされています",
+                         "Dangerous Items Are Locked",
+                         "危险项目已锁定",
+                         "Los elementos peligrosos están bloqueados")
                     : (selected?.name ?? CL("アプリを選んでください",
                                             "Choose an App",
                                             "请选择应用", "Elige una app")),
@@ -761,11 +766,12 @@ struct WorkshopAppLanguageView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             MoreActionBar(
+                visible: selected != nil,
                 status: locked
-                    ? CL("危険な編集がロックされています",
-                         "Dangerous Editing Is Locked",
-                         "危险编辑已锁定",
-                         "La edición peligrosa está bloqueada")
+                    ? CL("危険な項目がロックされています",
+                         "Dangerous Items Are Locked",
+                         "危险项目已锁定",
+                         "Los elementos peligrosos están bloqueados")
                     : (selected?.name ?? CL("アプリを選んでください",
                                             "Choose an App",
                                             "请选择应用", "Elige una app")),
@@ -875,6 +881,7 @@ struct WorkshopWebDataView: View {
         .safeAreaInset(edge: .bottom) {
             if domains.isEmpty {
                 MoreActionBar(
+                    visible: selected != nil,
                     status: selected?.name ?? CL("アプリを選んでください",
                                                  "Choose an App",
                                                  "请选择应用", "Elige una app"),
@@ -887,10 +894,10 @@ struct WorkshopWebDataView: View {
             } else {
                 MoreActionBar(
                     status: locked
-                        ? CL("危険な編集がロックされています",
-                             "Dangerous Editing Is Locked",
-                             "危险编辑已锁定",
-                             "La edición peligrosa está bloqueada")
+                        ? CL("危険な項目がロックされています",
+                             "Dangerous Items Are Locked",
+                             "危险项目已锁定",
+                             "Los elementos peligrosos están bloqueados")
                         : domain,
                     primaryTitle: CL("削除する", "Remove",
                                      "删除", "Borrar"),
@@ -1394,6 +1401,7 @@ struct WorkshopAlternateIconView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             MoreActionBar(
+                visible: selected != current,
                 status: selected == current
                     ? CL("現在のアイコンです", "This Is the Current Icon",
                          "这是当前图标", "Este es el icono actual")
@@ -1485,17 +1493,22 @@ struct WorkshopToggleBottomBar: View {
 
     var body: some View {
         if locked {
+            // The lock banner in the list already explains the
+            // lock; the bar only appears if a selection was
+            // staged before locking, like the Gestalt bar.
+            if changeCount > 0 {
             MoreActionBar(
-                status: CL("危険な編集がロックされています",
-                           "Dangerous Editing Is Locked",
-                           "危险编辑已锁定",
-                           "La edición peligrosa está bloqueada"),
+                status: CL("危険な項目がロックされています",
+                           "Dangerous Items Are Locked",
+                           "危险项目已锁定",
+                           "Los elementos peligrosos están bloqueados"),
                 primaryTitle: CL("適用する", "Apply",
                                  "应用", "Aplicar"),
                 primarySymbol: "checkmark",
                 disabled: true,
                 busy: busy,
                 onPrimary: {})
+            }
         } else {
             ToggleApplyBar(changeCount: changeCount, busy: busy,
                            onClear: onClear, onApply: onApply)

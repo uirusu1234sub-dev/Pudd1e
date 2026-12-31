@@ -554,10 +554,10 @@ struct CandidateLockBanner: View {
         HStack(spacing: DS.rowSpacing) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red)
-            Text(CL("危険な編集が有効化されていません。設定で「危険なGestaltキーの編集を有効化」をオンにするまで、この項目は編集できません。",
-                    "Dangerous editing is not enabled. Turn on “Enable dangerous Gestalt key editing” in Settings before editing this item.",
-                    "尚未启用危险编辑。在设置中打开“启用危险 Gestalt 键编辑”后才能编辑此项目。",
-                    "La edición peligrosa no está activada. Activa «Activar la edición de claves Gestalt peligrosas» en Ajustes para editar este elemento."))
+            Text(CL("危険な項目が有効化されていません。設定で「危険な項目の有効化」をオンにするまで、この項目は変更できません。",
+                    "Dangerous items are not enabled. Turn on “Enable Dangerous Items” in Settings before changing this item.",
+                    "尚未启用危险项目。在设置中打开“启用危险项目”后才能更改此项目。",
+                    "Los elementos peligrosos no están activados. Activa «Activar elementos peligrosos» en Ajustes para cambiar este elemento."))
                 .foregroundStyle(.red)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -618,7 +618,7 @@ final class CandidateRunner: ObservableObject {
             } catch {
                 await MainActor.run {
                     self.lastSucceeded = false
-                    self.message = error.localizedDescription
+                    self.message = localizedFailureText(error)
                     store.appendLog(feature.title + "：" + error.localizedDescription)
                     self.busy = false
                 }
@@ -701,10 +701,10 @@ struct CandidateRestoreSection: View {
                    role: .cancel) {}
         } message: {
             Text(latestText + "\n" + CL(
-                "現在の状態も、戻す前に自動で退避されます。危険な編集がロック中でも復元できます。",
-                "The current state is also kept automatically before restoring. Restoring works even while dangerous editing is locked.",
-                "恢复前也会自动保留当前状态。即使危险编辑被锁定，也可以恢复。",
-                "El estado actual también se conserva antes de restaurar. Restaurar funciona aunque la edición peligrosa esté bloqueada."))
+                "現在の状態も、戻す前に自動で退避されます。危険な項目がロック中でも復元できます。",
+                "The current state is also kept automatically before restoring. Restoring works even while dangerous items are locked.",
+                "恢复前也会自动保留当前状态。即使危险项目被锁定，也可以恢复。",
+                "El estado actual también se conserva antes de restaurar. Restaurar funciona aunque los elementos peligrosos estén bloqueados."))
         }
     }
 
@@ -743,11 +743,17 @@ struct CandidateBarMessage: View {
 /// toggles, in the same shape as ToggleApplyBar: the one main
 /// action (and, where a screen has a second distinct action, a
 /// secondary one) stays at the bottom of the screen instead of
-/// inside the scrolling list, so it is always reachable and
-/// there is exactly one place to apply. Changes ask for
-/// confirmation first, with the same automatic-backup note as
-/// the toggle bar; exports and backups run straight away.
+/// inside the scrolling list, so there is exactly one place to
+/// apply. Like the Gestalt apply bar, the main action only
+/// appears once something is chosen or changed (`visible`);
+/// a secondary action that needs no selection (removing all
+/// overrides, applying a ZIP theme) stays reachable on its
+/// own. The result message above the bar always shows.
+/// Changes ask for confirmation first, with the same
+/// automatic-backup note as the toggle bar; exports and
+/// backups run straight away.
 struct CandidateActionBar: View {
+    var visible = true
     var busy = false
     var message: String?
     var hint: String?
@@ -767,57 +773,72 @@ struct CandidateActionBar: View {
     private enum Confirming { case primary, secondary }
     @State private var confirming: Confirming?
 
+    private var showPrimary: Bool { visible || busy }
+    private var showSecondary: Bool {
+        secondaryTitle != nil && secondarySymbol != nil
+            && (visible || busy || !secondaryDisabled)
+    }
+
     var body: some View {
         VStack(spacing: 8) {
-            CandidateBarMessage(message: message,
-                                hint: primaryDisabled ? hint : nil)
-            HStack(spacing: DS.rowSpacing) {
-                if let secondaryTitle, let secondarySymbol {
-                    Button {
-                        if secondaryConfirm {
-                            confirming = .secondary
-                        } else {
-                            onSecondary?()
+            CandidateBarMessage(
+                message: message,
+                hint: showPrimary && primaryDisabled ? hint : nil)
+            if showPrimary || showSecondary {
+                HStack(spacing: DS.rowSpacing) {
+                    if showSecondary, let secondaryTitle,
+                       let secondarySymbol {
+                        Button {
+                            if secondaryConfirm {
+                                confirming = .secondary
+                            } else {
+                                onSecondary?()
+                            }
+                        } label: {
+                            Label(secondaryTitle,
+                                  systemImage: secondarySymbol)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity)
                         }
-                    } label: {
-                        Label(secondaryTitle,
-                              systemImage: secondarySymbol)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity)
+                        .applyBarSecondary()
+                        .foregroundStyle(secondaryDestructive
+                                         ? Color.red : Color.primary)
+                        .disabled(secondaryDisabled || busy)
                     }
-                    .applyBarSecondary()
-                    .foregroundStyle(secondaryDestructive
-                                     ? Color.red : Color.primary)
-                    .disabled(secondaryDisabled || busy)
-                }
-                Button {
-                    if primaryConfirm {
-                        confirming = .primary
-                    } else {
-                        onPrimary()
-                    }
-                } label: {
-                    if busy {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                    } else {
-                        Label(primaryTitle, systemImage: primarySymbol)
-                            .font(.body.bold())
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity)
+                    if showPrimary {
+                        Button {
+                            if primaryConfirm {
+                                confirming = .primary
+                            } else {
+                                onPrimary()
+                            }
+                        } label: {
+                            if busy {
+                                ProgressView()
+                                    .frame(maxWidth: .infinity)
+                            } else {
+                                Label(primaryTitle, systemImage: primarySymbol)
+                                    .font(.body.bold())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .applyBarPrimary()
+                        .disabled(primaryDisabled || busy)
                     }
                 }
-                .applyBarPrimary()
-                .disabled(primaryDisabled || busy)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .glassEffect(.regular, in: .capsule)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .transition(.move(edge: .bottom)
+                    .combined(with: .opacity))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .glassEffect(.regular, in: .capsule)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
         }
+        .animation(.snappy, value: visible)
         .confirmationDialog(
             CL("変更を適用しますか？", "Apply this change?",
                "要应用此更改吗？", "¿Aplicar este cambio?"),
@@ -1131,13 +1152,17 @@ struct CandidatesView: View {
     }
 
     var body: some View {
+        // Filter once per pass instead of once per section
+        // check while scrolling.
+        let shownBySection: [String: [CandidateFeature]] = Dictionary(
+            uniqueKeysWithValues: sections.map { ($0, shown($0)) })
         List {
-            if sections.allSatisfy({ shown($0).isEmpty }) {
+            if shownBySection.values.allSatisfy({ $0.isEmpty }) {
                 ContentUnavailableView.search(text: query)
                     .listRowBackground(Color.clear)
             }
             ForEach(sections, id: \.self) { section in
-                let items = shown(section)
+                let items = shownBySection[section] ?? []
                 if !items.isEmpty {
                     Section(section) {
                         ForEach(items) { feature in
@@ -1491,6 +1516,9 @@ struct StatusBarCandidateView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             CandidateActionBar(
+                visible: !carrier.isEmpty || !clock.isEmpty
+                    || hideVPN || hideLocation
+                    || hideAlarm || hideFocus,
                 busy: runner.busy, message: runner.message,
                 hint: CL("文字を入力するか、隠すアイコンを選んでください。",
                          "Enter text or choose an icon to hide.",
@@ -1606,6 +1634,7 @@ struct BadgesCandidateView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             CandidateActionBar(
+                visible: selected != nil,
                 busy: runner.busy, message: runner.message,
                 hint: CL("アプリを選んでください。",
                          "Choose an app.",
@@ -1766,6 +1795,7 @@ struct WalletCandidateView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             CandidateActionBar(
+                visible: selected != nil || photoData != nil,
                 busy: runner.busy, message: runner.message,
                 hint: CL("絵柄と写真の両方を選んでください。",
                          "Choose both the artwork and a photo.",
@@ -1899,12 +1929,13 @@ struct KeypadThemeCandidateView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             CandidateActionBar(
+                visible: selected != nil || photoData != nil,
                 busy: runner.busy, message: runner.message,
                 hint: locked
-                    ? CL("危険な編集を有効化するまで差し替えできません。",
-                         "Replacement is unavailable until dangerous editing is enabled.",
-                         "启用危险编辑前无法替换。",
-                         "No se puede sustituir hasta activar la edición peligrosa.")
+                    ? CL("危険な項目を有効化するまで差し替えできません。",
+                         "Replacement is unavailable until dangerous items are enabled.",
+                         "启用危险项目前无法替换。",
+                         "No se puede sustituir hasta activar los elementos peligrosos.")
                     : CL("ボタンと写真の両方を選ぶか、ZIPテーマを選んでください。",
                          "Choose both a key and a photo, or choose a ZIP theme.",
                          "请选择按键和照片，或选择 ZIP 主题。",
@@ -2081,12 +2112,13 @@ struct IconThemeCandidateView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             CandidateActionBar(
+                visible: selected != nil || photoData != nil,
                 busy: runner.busy, message: runner.message,
                 hint: locked
-                    ? CL("危険な編集を有効化するまで差し替えできません。",
-                         "Replacement is unavailable until dangerous editing is enabled.",
-                         "启用危险编辑前无法替换。",
-                         "No se puede sustituir hasta activar la edición peligrosa.")
+                    ? CL("危険な項目を有効化するまで差し替えできません。",
+                         "Replacement is unavailable until dangerous items are enabled.",
+                         "启用危险项目前无法替换。",
+                         "No se puede sustituir hasta activar los elementos peligrosos.")
                     : CL("アプリと写真の両方を選んでください。",
                          "Choose both an app and a photo.",
                          "请选择应用和照片。",
@@ -2710,6 +2742,7 @@ struct CarPlayCandidateView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             CandidateActionBar(
+                visible: selected != nil,
                 busy: runner.busy, message: runner.message,
                 hint: CL("壁紙を選んでください。",
                          "Choose a wallpaper.",
@@ -2832,6 +2865,7 @@ struct InstalledWallpaperCandidateView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             CandidateActionBar(
+                visible: selected != nil,
                 busy: runner.busy, message: runner.message,
                 hint: CL("壁紙を選んでください。",
                          "Choose a wallpaper.",
@@ -2991,12 +3025,13 @@ struct AppArtworkCandidateView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             CandidateActionBar(
+                visible: selected != nil || photoData != nil,
                 busy: runner.busy, message: runner.message,
                 hint: locked
-                    ? CL("危険な編集を有効化するまで差し替えできません。",
-                         "Replacement is unavailable until dangerous editing is enabled.",
-                         "启用危险编辑前无法替换。",
-                         "No se puede sustituir hasta activar la edición peligrosa.")
+                    ? CL("危険な項目を有効化するまで差し替えできません。",
+                         "Replacement is unavailable until dangerous items are enabled.",
+                         "启用危险项目前无法替换。",
+                         "No se puede sustituir hasta activar los elementos peligrosos.")
                     : selectedIsSound
                     ? CL("効果音を選んだら、下のボタンを押して音声ファイルを選んでください。",
                          "With a sound selected, tap the button below and choose an audio file.",
@@ -3411,6 +3446,7 @@ struct ShortcutsCandidateView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             CandidateActionBar(
+                visible: !bannerClips.isEmpty,
                 busy: runner.busy, message: runner.message,
                 hint: loading
                     ? CL("対象を探しています…", "Searching…",

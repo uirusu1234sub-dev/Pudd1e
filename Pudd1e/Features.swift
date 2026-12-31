@@ -385,7 +385,7 @@ extension Store {
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.show(L("戻せませんでした"), error.localizedDescription)
+                    self.show(L("戻せませんでした"), localizedFailureText(error))
                 }
             }
         }
@@ -423,7 +423,7 @@ extension Store {
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.show(L("バックアップを作成できませんでした"), error.localizedDescription)
+                    self.show(L("バックアップを作成できませんでした"), localizedFailureText(error))
                 }
             }
         }
@@ -505,7 +505,11 @@ extension Store {
         }
         profiles.insert(profile, at: 0)
         saveJSON(profiles, to: profilesURL)
-        recordHistory(title: L("プロファイル保存"), detail: L("\(name)（\(profile.values.count) 件）"))
+        recordHistory(title: L("プロファイル保存"),
+                      detail: CL("\(name)（\(profile.values.count) 件）",
+                                 "\(name) (\(profile.values.count) items)",
+                                 "\(name)（\(profile.values.count) 项）",
+                                 "\(name) (\(profile.values.count) elementos)"))
         if dropped.isEmpty {
             show(L("保存しました"), L("プロファイル「\(name)」"))
         } else {
@@ -602,7 +606,7 @@ extension Store {
         return lines.joined(separator: "\n")
     }
 
-    // File browser (read-only)
+    // File browser
     nonisolated func listDirectory(_ path: String) throws -> [FileEntry] {
         try withAccessPath(path) {
             let urls = try FileManager.default.contentsOfDirectory(
@@ -618,19 +622,6 @@ extension Store {
                 if $0.isDirectory != $1.isDirectory { return $0.isDirectory }
                 return $0.name.localizedStandardCompare($1.name) == .orderedAscending
             }
-        }
-    }
-
-    nonisolated func previewFile(_ path: String) throws -> String {
-        let dir = (path as NSString).deletingLastPathComponent
-        return try withAccessPath(dir) {
-            let data = try Data(contentsOf: URL(fileURLWithPath: path))
-            if data.count > 512_000 { return L("（\(data.count) バイトのためプレビュー省略）") }
-            if let obj = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) {
-                return String(describing: obj)
-            }
-            if let text = String(data: data, encoding: .utf8) { return text }
-            return L("（バイナリファイル \(data.count) バイト）")
         }
     }
 
@@ -678,9 +669,15 @@ extension Store {
                         return size
                     }
                 }
-                result = L("\(app.name) のキャッシュを削除しました（約 \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file))）。")
+                let freedText = ByteCountFormatter.string(
+                    fromByteCount: freed, countStyle: .file)
+                result = CL("\(app.name) のキャッシュを削除しました（約 \(freedText)）。",
+                            "Deleted \(app.name)'s cache (approx. \(freedText)).",
+                            "已删除 \(app.name) 的缓存（约 \(freedText)）。",
+                            "Se eliminó la caché de \(app.name) (aprox. \(freedText)).")
             } catch {
-                result = L("キャッシュを削除できませんでした。") + error.localizedDescription
+                result = CL("キャッシュを削除できませんでした。", "Couldn't delete the cache. ", "无法删除缓存。", "No se pudo eliminar la caché. ")
+                    + localizedFailureText(error)
             }
             await MainActor.run {
                 self.recordHistory(title: L("キャッシュ整理"), detail: app.name)

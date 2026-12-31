@@ -5,6 +5,7 @@
 // icon, title, optional detail, trailing value or chevron.
 // Adapted to Pudd1e's Japanese UI, Dynamic Type and VoiceOver.
 import SwiftUI
+import UIKit
 
 /// One design system for every screen, so lengths, text positions
 /// and corner radii match everywhere like Apple's own apps:
@@ -23,18 +24,48 @@ enum DS {
 }
 
 extension View {
+    /// A minimize button (down chevron) in the bar above the
+    /// keyboard, like Apple's own apps, plus swipe-to-dismiss
+    /// on scroll. Applied once at the root so every text field,
+    /// editor and search field gets it; sheets with text input
+    /// apply it again inside the sheet, since toolbar items do
+    /// not cross into a presentation.
+    func keyboardDismissBar() -> some View {
+        scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button {
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder),
+                            to: nil, from: nil, for: nil)
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.body.weight(.semibold))
+                    }
+                    .accessibilityLabel(CL(
+                        "キーボードを閉じる", "Hide Keyboard",
+                        "隐藏键盘", "Ocultar teclado"))
+                }
+            }
+    }
     /// The one primary-action look: prominent capsule. Standalone
     /// calls add .controlSize(.large); in-row calls stay regular,
-    /// matching Apple's button sizes in each context.
+    /// matching Apple's button sizes in each context. Capsule
+    /// labels stay on one line, as in Apple's own apps; a row
+    /// that is too narrow wraps the whole button to the next
+    /// line (ViewThatFits) instead of wrapping its text.
     func primaryAction() -> some View {
         buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
+            .lineLimit(1)
     }
     /// The one secondary-action look: bordered capsule, regular.
     func secondaryAction() -> some View {
         buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .controlSize(.regular)
+            .lineLimit(1)
     }
 }
 
@@ -124,16 +155,23 @@ extension View {
         background(color, in: .circle)
     }
 
-    /// Apply-bar buttons: glass styles.
-    func applyBarSecondary() -> some View { buttonStyle(.glass) }
-    func applyBarPrimary() -> some View { buttonStyle(.glassProminent) }
+    /// Apply-bar buttons: glass styles, one-line labels.
+    func applyBarSecondary() -> some View {
+        buttonStyle(.glass).lineLimit(1)
+    }
+    func applyBarPrimary() -> some View {
+        buttonStyle(.glassProminent).lineLimit(1)
+    }
 }
 
 /// Floating apply bar for toggle screens, in the same shape as
-/// the preset and daemon apply bars: switches only stage a
+/// the preset apply bar: switches only stage a
 /// selection, and nothing is written until Apply is tapped, so
 /// a switch can never change the device (or silently return)
-/// on its own. Real system Liquid Glass.
+/// on its own. Like the Gestalt apply bar it only appears
+/// once something is staged, and it goes away again when the
+/// selection returns to the applied state. Real system
+/// Liquid Glass.
 struct ToggleApplyBar: View {
     let changeCount: Int
     var busy = false
@@ -142,53 +180,55 @@ struct ToggleApplyBar: View {
     @State private var confirming = false
 
     var body: some View {
-        HStack(spacing: DS.rowSpacing) {
-            Text(changeCount == 0
-                 ? CL("トグルを選んでください", "Choose Switches",
-                      "请选择开关", "Elige interruptores")
-                 : CL("\(changeCount) 件の変更",
-                      "\(changeCount) Changes",
-                      "\(changeCount) 项更改",
-                      "\(changeCount) cambios"))
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .fixedSize()
-            Spacer(minLength: 0)
+        Group {
             if changeCount > 0 {
-                Button { onClear() } label: {
-                    Image(systemName: "arrow.uturn.backward")
+                HStack(spacing: DS.rowSpacing) {
+                    Text(CL("\(changeCount) 件の変更",
+                            "\(changeCount) Changes",
+                            "\(changeCount) 项更改",
+                            "\(changeCount) cambios"))
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize()
+                    Spacer(minLength: 0)
+                    Button { onClear() } label: {
+                        Image(systemName: "arrow.uturn.backward")
+                    }
+                    .applyBarSecondary()
+                    .disabled(busy)
+                    .accessibilityLabel(L("取り消す"))
+                    Button { confirming = true } label: {
+                        if busy { ProgressView() }
+                        else { Text(L("適用する")).bold() }
+                    }
+                    .applyBarPrimary()
+                    .disabled(busy)
                 }
-                .applyBarSecondary()
-                .disabled(busy)
-                .accessibilityLabel(L("取り消す"))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .glassEffect(.regular, in: .capsule)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .transition(.move(edge: .bottom)
+                    .combined(with: .opacity))
+                .confirmationDialog(
+                    L("変更を適用しますか？"),
+                    isPresented: $confirming,
+                    titleVisibility: .visible) {
+                    Button(CL("\(changeCount) 件を適用する",
+                              "Apply \(changeCount)",
+                              "应用 \(changeCount) 项",
+                              "Aplicar \(changeCount)")) { onApply() }
+                    Button(L("キャンセル"), role: .cancel) {}
+                } message: {
+                    Text(CL("適用する前に、変更前の状態が自動でバックアップされます。",
+                            "The previous state is backed up automatically before applying.",
+                            "应用前会自动备份更改前的状态。",
+                            "El estado anterior se copia automáticamente antes de aplicar."))
+                }
             }
-            Button { confirming = true } label: {
-                if busy { ProgressView() }
-                else { Text(L("適用する")).bold() }
-            }
-            .applyBarPrimary()
-            .disabled(changeCount == 0 || busy)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .glassEffect(.regular, in: .capsule)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
         .animation(.snappy, value: changeCount)
         .sensoryFeedback(.selection, trigger: changeCount)
-        .confirmationDialog(L("変更を適用しますか？"),
-                            isPresented: $confirming,
-                            titleVisibility: .visible) {
-            Button(CL("\(changeCount) 件を適用する",
-                      "Apply \(changeCount)",
-                      "应用 \(changeCount) 项",
-                      "Aplicar \(changeCount)")) { onApply() }
-            Button(L("キャンセル"), role: .cancel) {}
-        } message: {
-            Text(CL("適用する前に、変更前の状態が自動でバックアップされます。",
-                    "The previous state is backed up automatically before applying.",
-                    "应用前会自动备份更改前的状态。",
-                    "El estado anterior se copia automáticamente antes de aplicar."))
-        }
     }
 }

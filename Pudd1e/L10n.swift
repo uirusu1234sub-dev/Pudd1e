@@ -32,19 +32,46 @@ enum L10n {
     /// Resolved display language: ja / en / zh / es.
     /// System mode follows the device language; unsupported
     /// system languages fall back to English.
+    ///
+    /// Cached: every L() / CL() call asks for this, and list
+    /// rows are built continuously while scrolling, so reading
+    /// UserDefaults (and Locale.preferredLanguages in system
+    /// mode) on every call made scrolling stutter. The cache
+    /// is dropped whenever defaults change — the language
+    /// picker writes through @AppStorage, which posts the
+    /// same notification — so a language change still takes
+    /// effect immediately.
+    private static var cachedResolved: String?
+    private static let resolvedLock = NSLock()
+    private static let defaultsObserver: NSObjectProtocol =
+        NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil, queue: nil) { _ in
+            resolvedLock.lock()
+            cachedResolved = nil
+            resolvedLock.unlock()
+        }
+
     static var resolved: String {
+        _ = defaultsObserver
+        resolvedLock.lock()
+        defer { resolvedLock.unlock() }
+        if let cachedResolved { return cachedResolved }
+        let value: String
         switch mode {
-        case .ja: return "ja"
-        case .en: return "en"
-        case .zh: return "zh"
-        case .es: return "es"
+        case .ja: value = "ja"
+        case .en: value = "en"
+        case .zh: value = "zh"
+        case .es: value = "es"
         case .system:
             let preferred = Locale.preferredLanguages.first ?? "en"
-            if preferred.hasPrefix("ja") { return "ja" }
-            if preferred.hasPrefix("zh") { return "zh" }
-            if preferred.hasPrefix("es") { return "es" }
-            return "en"
+            if preferred.hasPrefix("ja") { value = "ja" }
+            else if preferred.hasPrefix("zh") { value = "zh" }
+            else if preferred.hasPrefix("es") { value = "es" }
+            else { value = "en" }
         }
+        cachedResolved = value
+        return value
     }
 
     private static var cachedLanguage = ""
@@ -96,6 +123,21 @@ enum L10n {
 
 /// Localizes a Japanese UI string to the selected language.
 func L(_ text: String) -> String { L10n.translate(text) }
+
+/// User-facing text for an error. Pudd1e's own errors already carry
+/// a sentence in the selected language. System errors arrive in
+/// the device language, which may differ from the language chosen
+/// in the app, so they are replaced with a plain sentence in the
+/// selected language instead of being shown raw.
+func localizedFailureText(_ error: Error) -> String {
+    if (error as NSError).domain == "Pudd1e" {
+        return error.localizedDescription
+    }
+    return CL("処理を完了できませんでした。もう一度試してください。",
+              "The operation could not be completed. Please try again.",
+              "无法完成该操作。请重试。",
+              "No se pudo completar la operación. Inténtalo de nuevo.")
+}
 
 struct LanguagePickerSection: View {
     @AppStorage("poth0le.language") private var languageRaw = AppLanguage.system.rawValue

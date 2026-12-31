@@ -11,6 +11,7 @@ import CryptoKit
 import Darwin
 import Foundation
 import Network
+import PhotosUI
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -62,7 +63,7 @@ enum MoreFeature: String, CaseIterable, Identifiable {
         case .fileEditor:
             return CL("plist、SQLite、Hex、圧縮と展開", "plist, SQLite, Hex, compress and extract", "plist、SQLite、Hex、压缩与解压", "plist, SQLite, Hex, comprimir y extraer")
         case .wifiShare:
-            return CL("PIN認証付き、自動で停止", "PIN protected, stops automatically", "PIN 保护，自动停止", "Con PIN y parada automática")
+            return CL("ファイルや写真を選んで、PIN付きで共有", "Choose files and photos, share with a PIN", "选择文件和照片，用 PIN 共享", "Elige archivos y fotos, comparte con PIN")
         case .storage:
             return CL("容量の内訳と重複を確認", "See usage breakdown and duplicates", "查看容量明细与重复文件", "Ver uso y duplicados")
         case .crashLogs:
@@ -116,11 +117,12 @@ enum MoreFeature: String, CaseIterable, Identifiable {
     }
 
     /// Splash-ad blocking and ringtones are promoted to the top
-    /// level of the Tools tab, so the hub list no longer shows
+    /// level of the Tools tab, and file editing is part of the
+    /// file browser there, so the hub list no longer shows
     /// them. They stay in the catalogue for their screens,
     /// backups and the feature tests.
     var listedInMoreTools: Bool {
-        self != .splashAds && self != .ringtones
+        self != .splashAds && self != .ringtones && self != .fileEditor
     }
 
     var section: String {
@@ -531,7 +533,7 @@ final class MoreRunner: ObservableObject {
             } catch {
                 await MainActor.run {
                     self.busy = false
-                    self.message = error.localizedDescription
+                    self.message = localizedFailureText(error)
                     store.appendLog(feature.title + "：" + error.localizedDescription)
                 }
             }
@@ -596,9 +598,13 @@ struct MoreRestoreSection: View {
 /// Bottom-fixed action bar for the tools whose main action is
 /// not a set of switches, in the same shape as ToggleApplyBar:
 /// a short status on the left and the one main action on the
-/// right, always reachable without scrolling. Real system
-/// Liquid Glass.
+/// right, reachable without scrolling. Screens whose action
+/// needs a selection or an edit first pass `visible: false`
+/// until then, like the Gestalt apply bar; screens whose main
+/// action stands on its own (start/stop, export, search) keep
+/// it always. Real system Liquid Glass.
 struct MoreActionBar: View {
+    var visible = true
     let status: String
     let primaryTitle: String
     let primarySymbol: String
@@ -612,6 +618,17 @@ struct MoreActionBar: View {
     var onSecondary: (() -> Void)?
 
     var body: some View {
+        Group {
+            if visible || busy {
+                bar
+                    .transition(.move(edge: .bottom)
+                        .combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: visible)
+    }
+
+    private var bar: some View {
         HStack(spacing: DS.rowSpacing) {
             Text(status)
                 .font(.subheadline.weight(.semibold))
@@ -738,13 +755,17 @@ struct MoreFeaturesView: View {
     }
 
     var body: some View {
+        // Filter once per pass instead of once per section
+        // check while scrolling.
+        let shownBySection: [String: [MoreFeature]] = Dictionary(
+            uniqueKeysWithValues: sections.map { ($0, shown($0)) })
         List {
-            if sections.allSatisfy({ shown($0).isEmpty }) {
+            if shownBySection.values.allSatisfy({ $0.isEmpty }) {
                 ContentUnavailableView.search(text: query)
                     .listRowBackground(Color.clear)
             }
             ForEach(sections, id: \.self) { section in
-                let items = shown(section)
+                let items = shownBySection[section] ?? []
                 if !items.isEmpty {
                     Section(section) {
                         ForEach(items) { feature in
@@ -788,7 +809,7 @@ struct MoreDetailView: View {
             case .appData: MoreAppDataView()
             case .evacuation: MoreEvacuationView()
             case .splashAds: MoreSplashAdsView()
-            case .fileEditor: MoreFileEditorView()
+            case .fileEditor: FileBrowserView()
             case .wifiShare: MoreWiFiShareView()
             case .storage: MoreStorageView()
             case .crashLogs: MoreCrashLogsView()
@@ -1152,6 +1173,7 @@ struct MoreAppDataView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             MoreActionBar(
+                visible: selected != nil,
                 status: selected?.name
                     ?? CL("アプリを選んでください", "Choose an App",
                           "请选择应用", "Elige una app"),
@@ -1498,6 +1520,7 @@ struct MoreEvacuationView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             MoreActionBar(
+                visible: selected != nil,
                 status: selected?.name
                     ?? CL("アプリを選んでください", "Choose an App",
                           "请选择应用", "Elige una app"),
@@ -1687,6 +1710,7 @@ struct MoreSplashAdsView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             MoreActionBar(
+                visible: selected != nil,
                 status: selected == nil
                     ? CL("アプリを選んでください", "Choose an App",
                          "请选择应用", "Elige una app")
@@ -1813,127 +1837,14 @@ struct MoreSplashAdsView: View {
     }
 }
 
-// MARK: - 4. File editor (plist / SQLite / Hex / ZIP)
+// MARK: - File editor (plist / SQLite / Hex / ZIP)
+//
+// Reached from the file browser in Tools > Browse: opening a
+// file there lands on this screen, so browsing and editing are
+// one place. The backup identity stays "fileEditor", so
+// backups made from the old separate item still restore here.
 
-struct MoreFileEditorView: View {
-    private let roots: [(String, String, String, IconColor)] = [
-        ("Library", "/private/var/mobile/Library", "books.vertical.fill", .blue),
-        ("Media", "/private/var/mobile/Media", "photo.stack.fill", .pink),
-        ("Containers", "/private/var/mobile/Containers", "shippingbox.fill", .orange),
-    ]
-
-    var body: some View {
-        List {
-            Section {
-                ForEach(roots, id: \.1) { root in
-                    NavigationLink {
-                        MoreEditorDirectoryView(path: root.1, title: root.0)
-                    } label: {
-                        RowLabel(title: root.0, detail: root.1,
-                                 symbol: root.2, color: root.3)
-                    }
-                }
-            } footer: {
-                Text(CL("plist、SQLite、テキスト、Hexを編集できます。ZIPの圧縮と展開もできます。変更する前に自動でバックアップを作成します。",
-                        "Edit plist, SQLite, text and Hex files, and compress or extract ZIP files. A backup is created automatically before each change.",
-                        "可编辑 plist、SQLite、文本与 Hex，也可压缩与解压 ZIP。每次更改前都会自动备份。",
-                        "Edita plist, SQLite, texto y Hex, y comprime o extrae ZIP. Se crea una copia antes de cada cambio."))
-            }
-        }
-        .listStyle(.insetGrouped)
-    }
-}
-
-struct MoreEditorDirectoryView: View {
-    @EnvironmentObject var store: Store
-    let path: String
-    let title: String
-    @State private var entries: [FileEntry] = []
-    @State private var loading = true
-    @State private var query = ""
-    @State private var message: String?
-
-    private var shown: [FileEntry] {
-        query.isEmpty ? entries : entries.filter {
-            $0.name.localizedCaseInsensitiveContains(query)
-        }
-    }
-
-    var body: some View {
-        List {
-            Section {
-                if loading {
-                    HStack(spacing: DS.rowSpacing) {
-                        ProgressView()
-                        Text(CL("読み込み中…", "Loading…", "加载中…", "Cargando…"))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                if let message {
-                    Text(message).font(.footnote).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                ForEach(shown) { entry in
-                    if entry.isDirectory {
-                        NavigationLink {
-                            MoreEditorDirectoryView(path: entry.path,
-                                                    title: entry.name)
-                        } label: {
-                            RowLabel(title: entry.name,
-                                     detail: CL("フォルダ", "Folder", "文件夹", "Carpeta"),
-                                     symbol: "folder.fill", color: .blue)
-                        }
-                    } else {
-                        NavigationLink {
-                            MoreEditorFileView(entry: entry)
-                        } label: {
-                            RowLabel(
-                                title: entry.name,
-                                detail: ByteCountFormatter.string(
-                                    fromByteCount: entry.size, countStyle: .file),
-                                symbol: "doc.fill", color: .gray)
-                        }
-                    }
-                }
-                if !loading && shown.isEmpty {
-                    ContentUnavailableView(
-                        CL("空のフォルダです", "Empty Folder", "空文件夹", "Carpeta vacía"),
-                        systemImage: "folder")
-                        .listRowBackground(Color.clear)
-                }
-            } header: {
-                Text(path).font(.system(.caption, design: .monospaced))
-                    .textCase(nil)
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query,
-                    prompt: CL("名前で検索", "Search by name",
-                               "按名称搜索", "Buscar por nombre"))
-        .onAppear(perform: load)
-    }
-
-    private func load() {
-        guard loading else { return }
-        let store = self.store
-        let path = self.path
-        Task.detached(priority: .userInitiated) {
-            do {
-                let result = try store.listDirectory(path)
-                await MainActor.run { entries = result; loading = false }
-            } catch {
-                await MainActor.run {
-                    message = error.localizedDescription
-                    loading = false
-                }
-            }
-        }
-    }
-}
-
-struct MoreEditorFileView: View {
+struct FileEditorView: View {
     @EnvironmentObject var store: Store
     let entry: FileEntry
     @StateObject private var runner = MoreRunner()
@@ -2232,6 +2143,7 @@ struct MoreEditorFileView: View {
                     })
             } else if !isPlist {
                 MoreActionBar(
+                    visible: text != loadedText,
                     status: !canSaveText
                         ? CL("保存できません", "Cannot Save",
                              "无法保存", "No se puede guardar")
@@ -2723,6 +2635,10 @@ final class MoreWiFiServer: ObservableObject {
     @Published var pin = ""
     @Published var address = ""
     @Published var message: String?
+    /// Bumped whenever a file arrives from the computer, so
+    /// the screen list can refresh itself.
+    @Published var revision = 0
+    @Published var endsAt: Date?
 
     private var listener: NWListener?
     private var stopTimer: Timer?
@@ -2755,7 +2671,7 @@ final class MoreWiFiServer: ObservableObject {
                         self?.running = true
                         self?.address = Self.localAddress() ?? ""
                     case .failed(let error):
-                        self?.message = error.localizedDescription
+                        self?.message = localizedFailureText(error)
                         self?.stop()
                     default:
                         break
@@ -2764,13 +2680,14 @@ final class MoreWiFiServer: ObservableObject {
             }
             listener.start(queue: .main)
             // Automatic stop after ten minutes, always.
+            endsAt = Date().addingTimeInterval(600)
             stopTimer?.invalidate()
             stopTimer = Timer.scheduledTimer(
                 withTimeInterval: 600, repeats: false) { [weak self] _ in
                 Task { @MainActor in self?.stop() }
             }
         } catch {
-            message = error.localizedDescription
+            message = localizedFailureText(error)
         }
     }
 
@@ -2781,6 +2698,61 @@ final class MoreWiFiServer: ObservableObject {
         stopTimer = nil
         running = false
         pin = ""
+        address = ""
+        endsAt = nil
+    }
+
+    /// A destination inside the shared folder that never
+    /// overwrites a file already there: "name 2.ext",
+    /// "name 3.ext", and so on.
+    func uniqueDestination(for preferredName: String) -> URL {
+        try? FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true)
+        let safe = (preferredName as NSString).lastPathComponent
+        let base = safe.isEmpty ? "file" : safe
+        var candidate = folder.appendingPathComponent(base)
+        guard FileManager.default.fileExists(atPath: candidate.path)
+        else { return candidate }
+        let stem = (base as NSString).deletingPathExtension
+        let ext = (base as NSString).pathExtension
+        var number = 2
+        while true {
+            let name = ext.isEmpty ? "\(stem) \(number)"
+                : "\(stem) \(number).\(ext)"
+            candidate = folder.appendingPathComponent(name)
+            if !FileManager.default.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+            number += 1
+        }
+    }
+
+    /// Copies a chosen file into the shared folder. The
+    /// original is never changed. Folders are refused, so
+    /// everything in the shared folder can be opened or
+    /// downloaded from the computer as one file.
+    @discardableResult
+    func addFile(at source: URL) throws -> String {
+        let values = try source.resourceValues(
+            forKeys: [.isDirectoryKey])
+        guard values.isDirectory != true else {
+            throw MoreFiles.error(
+                "フォルダは共有できません。中のファイルを選んでください。",
+                "Folders cannot be shared. Choose the files inside.",
+                "不能共享文件夹。请选择其中的文件。",
+                "No se pueden compartir carpetas. Elige los archivos de dentro.")
+        }
+        let destination = uniqueDestination(
+            for: source.lastPathComponent)
+        try FileManager.default.copyItem(at: source, to: destination)
+        return destination.lastPathComponent
+    }
+
+    @discardableResult
+    func addData(_ data: Data, preferredName: String) throws -> String {
+        let destination = uniqueDestination(for: preferredName)
+        try data.write(to: destination, options: .atomic)
+        return destination.lastPathComponent
     }
 
     private func handle(_ connection: NWConnection) {
@@ -2851,14 +2823,30 @@ final class MoreWiFiServer: ObservableObject {
             send(connection, status: "200 OK",
                  contentType: "text/html; charset=utf-8",
                  body: Data(indexHTML().utf8))
-        } else if method == "GET", path == "/download",
+        } else if method == "GET",
+                  path == "/download" || path == "/open",
                   let name = query["name"] {
+            // "/open" shows the file in the browser (photos,
+            // videos, PDFs and text open as they are);
+            // "/download" always saves it. The file name is
+            // sent percent-encoded, so names in any language
+            // survive the trip to the computer.
             let safe = (name as NSString).lastPathComponent
             let url = folder.appendingPathComponent(safe)
-            if let data = try? Data(contentsOf: url) {
+            let isDirectory = (try? url.resourceValues(
+                forKeys: [.isDirectoryKey]))?.isDirectory == true
+            if !isDirectory, let data = try? Data(contentsOf: url) {
+                let disposition = path == "/open" ? "inline" : "attachment"
+                let allowed = CharacterSet.alphanumerics
+                    .union(CharacterSet(charactersIn: "-._~"))
+                let encoded = safe.addingPercentEncoding(
+                    withAllowedCharacters: allowed) ?? safe
+                let mime = UTType(
+                    filenameExtension: url.pathExtension)?
+                    .preferredMIMEType ?? "application/octet-stream"
                 send(connection, status: "200 OK",
-                     contentType: "application/octet-stream", body: data,
-                     extra: "Content-Disposition: attachment; filename=\"\(safe)\"\r\n")
+                     contentType: mime, body: data,
+                     extra: "Content-Disposition: \(disposition); filename*=UTF-8''\(encoded)\r\n")
             } else {
                 send(connection, status: "404 Not Found", body: Data())
             }
@@ -2869,11 +2857,12 @@ final class MoreWiFiServer: ObservableObject {
                 send(connection, status: "400 Bad Request", body: Data())
                 return
             }
-            try? FileManager.default.createDirectory(
-                at: folder, withIntermediateDirectories: true)
             do {
-                try body.write(to: folder.appendingPathComponent(safe),
+                // Never overwrite a file already shared from
+                // this device; the new one gets its own name.
+                try body.write(to: uniqueDestination(for: safe),
                                options: .atomic)
+                revision += 1
                 send(connection, status: "200 OK", body: Data("OK".utf8))
             } catch {
                 send(connection, status: "500 Internal Server Error",
@@ -2884,26 +2873,70 @@ final class MoreWiFiServer: ObservableObject {
         }
     }
 
+    private static func htmlEscaped(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+    }
+
+    /// The page the computer sees: every shared file can be
+    /// opened in the browser or downloaded, and files can be
+    /// sent back the other way, several at once. Labels use
+    /// the language selected in the app.
     private func indexHTML() -> String {
         let names = ((try? FileManager.default.contentsOfDirectory(
-            atPath: folder.path)) ?? []).sorted()
-        let items = names.map { name in
+            atPath: folder.path)) ?? []).filter { name in
+            let url = folder.appendingPathComponent(name)
+            return (try? url.resourceValues(
+                forKeys: [.isDirectoryKey]))?.isDirectory != true
+        }.sorted()
+        let openLabel = CL("開く", "Open", "打开", "Abrir")
+        let downloadLabel = CL("ダウンロード", "Download",
+                               "下载", "Descargar")
+        let items = names.map { name -> String in
+            let allowed = CharacterSet.alphanumerics
+                .union(CharacterSet(charactersIn: "-._~"))
             let encoded = name.addingPercentEncoding(
-                withAllowedCharacters: .urlQueryAllowed) ?? name
-            return "<li><a href=\"/download?pin=\(pin)&name=\(encoded)\">\(name)</a></li>"
+                withAllowedCharacters: allowed) ?? name
+            let size = (try? folder.appendingPathComponent(name)
+                .resourceValues(forKeys: [.fileSizeKey]))?
+                .fileSize ?? 0
+            let sizeText = ByteCountFormatter.string(
+                fromByteCount: Int64(size), countStyle: .file)
+            return "<li><span class=\"name\">\(Self.htmlEscaped(name))</span>"
+                + "<span class=\"size\">\(sizeText)</span>"
+                + "<a href=\"/open?pin=\(pin)&name=\(encoded)\">\(openLabel)</a>"
+                + "<a href=\"/download?pin=\(pin)&name=\(encoded)\">\(downloadLabel)</a></li>"
         }.joined()
+        let empty = names.isEmpty
+            ? "<p class=\"empty\">\(CL("まだ何も共有されていません。", "Nothing is shared yet.", "尚未共享任何内容。", "Aún no se comparte nada."))</p>"
+            : ""
         return """
         <!doctype html><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Pudd1e</title>
+        <style>
+        body{font-family:-apple-system,system-ui,sans-serif;margin:2rem auto;max-width:44rem;padding:0 1rem;line-height:1.5}
+        h1{font-size:1.5rem} h2{font-size:1.1rem;margin-top:2rem}
+        ul{list-style:none;padding:0} li{display:flex;gap:1rem;align-items:baseline;padding:.6rem 0;border-bottom:1px solid #8884}
+        .name{flex:1;word-break:break-all} .size{color:#888;white-space:nowrap}
+        a{white-space:nowrap} .empty{color:#888}
+        button{font:inherit;padding:.4rem 1.2rem;border-radius:999px}
+        </style>
         <h1>Pudd1e</h1>
+        <h2>\(CL("共有中のファイル", "Shared Files", "共享中的文件", "Archivos compartidos"))</h2>
+        \(empty)
         <ul>\(items)</ul>
-        <input type="file" id="f">
-        <button onclick="up()">Upload</button>
+        <h2>\(CL("パソコンから送る", "Send from This Computer", "从这台电脑发送", "Enviar desde este ordenador"))</h2>
+        <input type="file" id="f" multiple>
+        <button onclick="up()">\(CL("送る", "Send", "发送", "Enviar"))</button>
         <script>
-        async function up(){const f=document.getElementById('f').files[0];
-        if(!f)return;
+        async function up(){const files=document.getElementById('f').files;
+        for(const f of files){
         await fetch('/upload?pin=\(pin)&name='+encodeURIComponent(f.name),
-        {method:'PUT',body:f});location.reload();}
+        {method:'PUT',body:f});}
+        if(files.length)location.reload();}
         </script>
         """
     }
@@ -2950,10 +2983,94 @@ final class MoreWiFiServer: ObservableObject {
 
 struct MoreWiFiShareView: View {
     @StateObject private var server = MoreWiFiServer()
-    @State private var files: [String] = []
+    @State private var files: [(name: String, size: Int64)] = []
+    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var importingFiles = false
+    @State private var showingCamera = false
+    @State private var busy = false
+    @State private var resultText = ""
+    @State private var addressCopied = false
+    @State private var confirmingClear = false
+
+    private var shareAddress: String {
+        "http://\(server.address):18080/?pin=\(server.pin)"
+    }
 
     var body: some View {
         List {
+            // Step 1: pick what to share, right here. Chosen
+            // files, photos, videos and captures are copied
+            // into the shared folder; originals never change.
+            Section {
+                SettingsActionRow(
+                    title: CL("ファイルを選ぶ", "Choose Files",
+                              "选择文件", "Elegir archivos"),
+                    detail: CL("「ファイル」アプリなどから",
+                               "From the Files app and more",
+                               "从“文件”应用等选择",
+                               "Desde la app Archivos y más"),
+                    symbol: "folder.fill", color: .blue) {
+                    importingFiles = true
+                }
+                .disabled(busy)
+                PhotosPicker(selection: $photoItems,
+                             maxSelectionCount: 20,
+                             matching: .any(of: [.images, .videos])) {
+                    RowLabel(
+                        title: CL("写真や動画を選ぶ",
+                                  "Choose Photos and Videos",
+                                  "选择照片和视频",
+                                  "Elegir fotos y vídeos"),
+                        detail: CL("最大20件まで一度に選べます",
+                                   "Up to 20 at once",
+                                   "一次最多选择 20 个",
+                                   "Hasta 20 a la vez"),
+                        symbol: "photo.on.rectangle.angled",
+                        color: .pink)
+                }
+                .disabled(busy)
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    SettingsActionRow(
+                        title: CL("カメラで撮影する", "Take a Photo or Video",
+                                  "用相机拍摄", "Hacer una foto o vídeo"),
+                        detail: CL("撮ったものをそのまま共有",
+                                   "Share what you capture as it is",
+                                   "直接共享拍摄内容",
+                                   "Comparte lo que captures tal cual"),
+                        symbol: "camera.fill", color: .gray) {
+                        showingCamera = true
+                    }
+                    .disabled(busy)
+                }
+                if busy {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("追加中…", "Adding…",
+                                "正在添加…", "Añadiendo…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if !resultText.isEmpty {
+                    Text(resultText)
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } header: {
+                Text(CL("1. 共有するものを選ぶ",
+                        "1. Choose What to Share",
+                        "1. 选择要共享的内容",
+                        "1. Elige qué compartir"))
+            } footer: {
+                Text(CL("選んだものは共有フォルダにコピーされます。元のファイルや写真は変わりません。共有を始める前でも選べます。",
+                        "Chosen items are copied into the shared folder. Original files and photos do not change. You can choose before starting.",
+                        "所选内容会复制到共享文件夹。原文件和照片不会改变。开始共享前也可以选择。",
+                        "Lo elegido se copia a la carpeta compartida. Los originales no cambian. Puedes elegir antes de empezar."))
+            }
+
+            // Step 2: start, then open the address on the
+            // computer. PIN, the ten-minute automatic stop
+            // and stopping on leaving this screen stay as
+            // they were.
             Section {
                 if server.running {
                     if server.address.isEmpty {
@@ -2965,42 +3082,86 @@ struct MoreWiFiShareView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
                         LabeledContent(CL("アドレス", "Address", "地址", "Dirección")) {
-                            Text("http://\(server.address):18080/?pin=\(server.pin)")
+                            Text(shareAddress)
                                 .font(.system(.caption, design: .monospaced))
                                 .textSelection(.enabled)
                         }
+                        Button {
+                            UIPasteboard.general.string = shareAddress
+                            addressCopied = true
+                        } label: {
+                            Label(addressCopied
+                                  ? CL("コピーしました", "Copied",
+                                       "已复制", "Copiado")
+                                  : CL("アドレスをコピー", "Copy Address",
+                                       "复制地址", "Copiar dirección"),
+                                  systemImage: "doc.on.doc.fill")
+                        }
                     }
                     LabeledContent("PIN", value: server.pin)
+                    if let endsAt = server.endsAt {
+                        LabeledContent(
+                            CL("自動で停止する時刻", "Stops Automatically At",
+                               "自动停止时间", "Se detiene automáticamente a las"),
+                            value: endsAt.formatted(
+                                date: .omitted, time: .shortened))
+                    }
                 } else {
-                    Text(CL("下の「開始」を押すと、同じWi-Fiのパソコンから開けるアドレスとPINが表示されます。",
-                            "Tap Start below to show the address and PIN for a computer on the same Wi-Fi.",
-                            "点按下方“开始”后，会显示同一 Wi-Fi 电脑可打开的地址与 PIN。",
-                            "Toca Iniciar abajo para mostrar la dirección y el PIN."))
+                    Text(CL("下の「開始」を押すと、同じWi-Fiのパソコンから開けるアドレスとPINが表示されます。パソコンのブラウザでそのアドレスを開いてください。",
+                            "Tap Start below to show the address and PIN for a computer on the same Wi-Fi. Open that address in the computer's browser.",
+                            "点按下方“开始”后，会显示同一 Wi-Fi 电脑可打开的地址与 PIN。请在电脑浏览器中打开该地址。",
+                            "Toca Iniciar abajo para mostrar la dirección y el PIN. Abre esa dirección en el navegador del ordenador."))
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let message = server.message {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } header: {
-                Text(CL("Wi-Fiファイル共有", "Wi-Fi File Sharing",
-                        "Wi-Fi 文件共享", "Compartir por Wi-Fi"))
+                Text(CL("2. 開始してパソコンで開く",
+                        "2. Start and Open on the Computer",
+                        "2. 开始并在电脑上打开",
+                        "2. Inicia y abre en el ordenador"))
             } footer: {
                 Text(CL("同じWi-Fiのパソコンから開けます。PINを知っている人だけが使えます。10分で自動的に停止し、画面を離れても停止します。",
                         "Open it from a computer on the same Wi-Fi. Only people with the PIN can use it. It stops automatically after ten minutes and when you leave this screen.",
                         "可在同一 Wi-Fi 的电脑上打开。只有知道 PIN 的人才能使用。10 分钟后自动停止，离开此画面也会停止。",
                         "Ábrelo desde un ordenador en la misma Wi-Fi. Solo con el PIN. Se detiene a los diez minutos y al salir."))
             }
+
+            // Step 3: what the computer can open now. Files
+            // sent from the computer appear here too.
             Section {
                 if files.isEmpty {
-                    Text(CL("共有フォルダは空です。",
-                            "The shared folder is empty.",
-                            "共享文件夹为空。",
-                            "La carpeta compartida está vacía."))
+                    Text(CL("まだ何も選ばれていません。上の「ファイルを選ぶ」などから追加してください。",
+                            "Nothing chosen yet. Add something with Choose Files above.",
+                            "尚未选择任何内容。请从上方的“选择文件”等添加。",
+                            "Aún no hay nada. Añade algo con Elegir archivos arriba."))
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                ForEach(files, id: \.self) { name in
-                    Text(name).lineLimit(1)
+                ForEach(files, id: \.name) { file in
+                    HStack(spacing: DS.rowSpacing) {
+                        RowIcon(symbol: Self.symbol(for: file.name),
+                                color: Self.color(for: file.name))
+                        VStack(alignment: .leading, spacing: DS.textSpacing) {
+                            Text(file.name).lineLimit(1)
+                                .truncationMode(.middle)
+                            Text(ByteCountFormatter.string(
+                                fromByteCount: file.size, countStyle: .file))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) {
+                            remove(file.name)
+                        } label: {
+                            Label(CL("削除", "Delete", "删除", "Eliminar"),
+                                  systemImage: "trash")
+                        }
+                    }
                 }
                 Button {
                     reload()
@@ -3008,8 +3169,27 @@ struct MoreWiFiShareView: View {
                     Label(CL("一覧を更新", "Refresh List", "刷新列表", "Actualizar lista"),
                           systemImage: "arrow.clockwise")
                 }
+                if !files.isEmpty {
+                    Button(role: .destructive) {
+                        confirmingClear = true
+                    } label: {
+                        Label(CL("共有フォルダを空にする",
+                                 "Empty the Shared Folder",
+                                 "清空共享文件夹",
+                                 "Vaciar la carpeta compartida"),
+                              systemImage: "trash")
+                    }
+                }
             } header: {
-                Text(CL("共有フォルダ", "Shared Folder", "共享文件夹", "Carpeta compartida"))
+                Text(CL("3. 共有中のファイル（\(files.count)件）",
+                        "3. Shared Files (\(files.count))",
+                        "3. 共享中的文件（\(files.count) 个）",
+                        "3. Archivos compartidos (\(files.count))"))
+            } footer: {
+                Text(CL("パソコン側では「開く」でそのまま表示し、「ダウンロード」で保存できます。パソコンから送られたファイルもここに表示されます。左にスワイプすると共有フォルダから削除できます。元のファイルや写真は消えません。",
+                        "On the computer, Open shows a file as it is and Download saves it. Files sent from the computer appear here too. Swipe left to remove one from the shared folder; originals are not deleted.",
+                        "在电脑上，“打开”可直接显示，“下载”可保存。从电脑发送的文件也会显示在这里。向左滑动可从共享文件夹中删除，原文件和照片不会被删除。",
+                        "En el ordenador, Abrir muestra el archivo tal cual y Descargar lo guarda. Los archivos enviados desde el ordenador también aparecen aquí. Desliza a la izquierda para quitar uno de la carpeta compartida; los originales no se borran."))
             }
         }
         .listStyle(.insetGrouped)
@@ -3020,7 +3200,12 @@ struct MoreWiFiShareView: View {
                          "Sharing (PIN \(server.pin))",
                          "共享中（PIN \(server.pin)）",
                          "Compartiendo (PIN \(server.pin))")
-                    : CL("停止中", "Stopped", "已停止", "Detenido"),
+                    : files.isEmpty
+                        ? CL("停止中", "Stopped", "已停止", "Detenido")
+                        : CL("\(files.count)件を選んでいます",
+                             "\(files.count) Chosen",
+                             "已选择 \(files.count) 个",
+                             "\(files.count) elegidos"),
                 primaryTitle: server.running
                     ? CL("停止", "Stop", "停止", "Detener")
                     : CL("開始", "Start", "开始", "Iniciar"),
@@ -3029,16 +3214,251 @@ struct MoreWiFiShareView: View {
                 onPrimary: {
                     if server.running { server.stop() }
                     else { server.message = nil; server.start() }
+                    addressCopied = false
                     reload()
                 })
         }
         .onAppear(perform: reload)
         .onDisappear { server.stop() }
+        .onChange(of: server.revision) { _ in reload() }
+        .onChange(of: photoItems) { items in
+            guard !items.isEmpty else { return }
+            photoItems = []
+            addPhotos(items)
+        }
+        .fileImporter(isPresented: $importingFiles,
+                      allowedContentTypes: [.item],
+                      allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls):
+                addFiles(urls)
+            case .failure:
+                resultText = CL("ファイルを追加できませんでした。もう一度選んでください。",
+                                "The files could not be added. Choose them again.",
+                                "无法添加文件。请重新选择。",
+                                "No se pudieron añadir los archivos. Elígelos de nuevo.")
+            }
+        }
+        .sheet(isPresented: $showingCamera) {
+            MoreCameraPicker(isPresented: $showingCamera) { image in
+                addCapture(image)
+            } onVideo: { url in
+                addFiles([url], alreadyAccessible: true)
+            }
+            .ignoresSafeArea()
+        }
+        .confirmationDialog(
+            CL("共有フォルダを空にしますか？",
+               "Empty the Shared Folder?",
+               "要清空共享文件夹吗？",
+               "¿Vaciar la carpeta compartida?"),
+            isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button(CL("空にする", "Empty", "清空", "Vaciar"),
+                   role: .destructive) {
+                for file in files { remove(file.name) }
+            }
+            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
+                   role: .cancel) {}
+        } message: {
+            Text(CL("共有フォルダの中身だけが消えます。元のファイルや写真は消えません。",
+                    "Only the contents of the shared folder are deleted. Original files and photos are not deleted.",
+                    "只会删除共享文件夹中的内容。原文件和照片不会被删除。",
+                    "Solo se borra el contenido de la carpeta compartida. Los originales no se borran."))
+        }
     }
 
     private func reload() {
-        files = ((try? FileManager.default.contentsOfDirectory(
-            atPath: server.folder.path)) ?? []).sorted()
+        let names = ((try? FileManager.default.contentsOfDirectory(
+            atPath: server.folder.path)) ?? [])
+        files = names.compactMap { name -> (name: String, size: Int64)? in
+            let url = server.folder.appendingPathComponent(name)
+            let values = try? url.resourceValues(
+                forKeys: [.isDirectoryKey, .fileSizeKey])
+            guard values?.isDirectory != true else { return nil }
+            return (name, Int64(values?.fileSize ?? 0))
+        }.sorted { $0.name < $1.name }
+    }
+
+    private func remove(_ name: String) {
+        let safe = (name as NSString).lastPathComponent
+        try? FileManager.default.removeItem(
+            at: server.folder.appendingPathComponent(safe))
+        reload()
+    }
+
+    /// One plain sentence after adding, saying what to do
+    /// next when sharing has not started yet.
+    private func report(added: Int, failed: Int) {
+        var text = CL("\(added)件を追加しました。",
+                      "Added \(added) item(s).",
+                      "已添加 \(added) 个。",
+                      "Se añadieron \(added).")
+        if failed > 0 {
+            text += CL("\(failed)件は追加できませんでした。",
+                       " \(failed) could not be added.",
+                       "\(failed) 个无法添加。",
+                       " \(failed) no se pudieron añadir.")
+        }
+        if added > 0, !server.running {
+            text += CL("下の「開始」を押すと、パソコンから開けるようになります。",
+                       " Tap Start below to make them openable from the computer.",
+                       "点按下方“开始”后，即可在电脑上打开。",
+                       " Toca Iniciar abajo para poder abrirlos desde el ordenador.")
+        }
+        resultText = text
+        reload()
+    }
+
+    private func addFiles(_ urls: [URL],
+                          alreadyAccessible: Bool = false) {
+        var added = 0
+        var failed = 0
+        var folderRefused = false
+        for url in urls {
+            let scoped = !alreadyAccessible
+                && url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                try server.addFile(at: url)
+                added += 1
+            } catch {
+                failed += 1
+                if (error as NSError).domain == "Pudd1e" {
+                    folderRefused = true
+                }
+            }
+        }
+        report(added: added, failed: failed)
+        if folderRefused {
+            resultText += CL("フォルダは共有できません。中のファイルを選んでください。",
+                             " Folders cannot be shared. Choose the files inside.",
+                             "不能共享文件夹。请选择其中的文件。",
+                             " No se pueden compartir carpetas. Elige los archivos de dentro.")
+        }
+    }
+
+    private func addPhotos(_ items: [PhotosPickerItem]) {
+        busy = true
+        Task {
+            var added = 0
+            var failed = 0
+            for (index, item) in items.enumerated() {
+                let ext = item.supportedContentTypes
+                    .compactMap(\.preferredFilenameExtension)
+                    .first { $0 != "data" } ?? "jpg"
+                guard let data = try? await item.loadTransferable(
+                    type: Data.self) else {
+                    failed += 1
+                    continue
+                }
+                let name = "\(Self.captureName())-\(index + 1).\(ext)"
+                if (try? server.addData(data, preferredName: name)) != nil {
+                    added += 1
+                } else {
+                    failed += 1
+                }
+            }
+            busy = false
+            report(added: added, failed: failed)
+        }
+    }
+
+    private func addCapture(_ image: UIImage) {
+        guard let data = image.jpegData(compressionQuality: 0.9) else {
+            report(added: 0, failed: 1)
+            return
+        }
+        let added = (try? server.addData(
+            data, preferredName: "\(Self.captureName()).jpg")) != nil
+        report(added: added ? 1 : 0, failed: added ? 0 : 1)
+    }
+
+    /// Neutral file names that survive any computer:
+    /// Pudd1e-20261231-121400, with " 2" added on collision
+    /// by the shared folder itself.
+    private static func captureName() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return "Pudd1e-\(formatter.string(from: Date()))"
+    }
+
+    private static func symbol(for name: String) -> String {
+        switch (name as NSString).pathExtension.lowercased() {
+        case "jpg", "jpeg", "png", "heic", "heif", "gif", "webp":
+            return "photo.fill"
+        case "mov", "mp4", "m4v":
+            return "film.fill"
+        case "mp3", "m4a", "wav", "aac", "flac":
+            return "music.note"
+        case "pdf":
+            return "doc.richtext.fill"
+        case "zip":
+            return "archivebox.fill"
+        case "txt", "md":
+            return "doc.text.fill"
+        default:
+            return "doc.fill"
+        }
+    }
+
+    private static func color(for name: String) -> IconColor {
+        switch symbol(for: name) {
+        case "photo.fill": return .pink
+        case "film.fill": return .purple
+        case "music.note": return .red
+        case "archivebox.fill": return .orange
+        default: return .blue
+        }
+    }
+}
+
+/// Plain camera capture for sharing: a photo or a video,
+/// with no guide overlay. The captured video file is copied
+/// into the shared folder by the caller before this screen
+/// goes away, while the temporary file still exists.
+struct MoreCameraPicker: UIViewControllerRepresentable {
+    @Binding var isPresented: Bool
+    var onImage: (UIImage) -> Void
+    var onVideo: (URL) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.allowsEditing = false
+        picker.mediaTypes = [UTType.image.identifier,
+                             UTType.movie.identifier]
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController,
+                                context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate,
+                             UINavigationControllerDelegate {
+        var parent: MoreCameraPicker
+        init(parent: MoreCameraPicker) { self.parent = parent }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            if let url = info[.mediaURL] as? URL {
+                parent.onVideo(url)
+            } else if let image = info[.originalImage] as? UIImage {
+                parent.onImage(image)
+            }
+            parent.isPresented = false
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.isPresented = false
+        }
     }
 }
 
@@ -3428,6 +3848,7 @@ struct MoreRingtonesView: View {
         .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             MoreActionBar(
+                visible: pendingURL != nil || preparing,
                 status: pendingURL == nil
                     ? CL("ファイルを選んでください", "Choose a File",
                          "请选择文件", "Elige un archivo")
@@ -4068,10 +4489,10 @@ struct MoreShortcutsView: View {
             } header: {
                 Text(CL("安全設定", "Safety", "安全设置", "Seguridad"))
             } footer: {
-                Text(CL("オンにしても、ショートカット側で「確認済み」をオンにしないと書き換えません。変更する前に自動でバックアップを作成します。個別設定とキー編集は、設定で危険なGestaltキーの編集も有効化してください。",
-                        "Even when on, a shortcut must also have “Confirmed” on. A backup is created automatically before each change. Individual settings and key editing also need dangerous Gestalt key editing enabled in Settings.",
-                        "即使打开，快捷指令中也必须打开“已确认”。每次更改前都会自动备份。个别设置与键编辑还需在设置中启用危险 Gestalt 键编辑。",
-                        "Aunque esté activado, el atajo debe tener «Confirmado». Se crea una copia antes de cada cambio. Los ajustes individuales y la edición de claves también necesitan la edición peligrosa activada."))
+                Text(CL("オンにしても、ショートカット側で「確認済み」をオンにしないと書き換えません。変更する前に自動でバックアップを作成します。個別設定とキー編集は、設定で「危険な項目の有効化」もオンにしてください。",
+                        "Even when on, a shortcut must also have “Confirmed” on. A backup is created automatically before each change. Individual settings and key editing also need “Enable Dangerous Items” turned on in Settings.",
+                        "即使打开，快捷指令中也必须打开“已确认”。每次更改前都会自动备份。个别设置与键编辑还需在设置中打开“启用危险项目”。",
+                        "Aunque esté activado, el atajo debe tener «Confirmado». Se crea una copia antes de cada cambio. Los ajustes individuales y la edición de claves también necesitan «Activar elementos peligrosos» en Ajustes."))
             }
             Section {
                 ForEach(Self.actions, id: \.0) { action in
@@ -4397,10 +4818,10 @@ struct MoreToggleIndividualIntent: AppIntent {
         let store = await MoreShortcuts.loadedStore()
         guard store.dangerousEditingEnabled else {
             throw MoreFiles.error(
-                "危険なGestaltキーの編集が有効化されていません。Pudd1eの設定でオンにしてください。",
-                "Dangerous Gestalt key editing is not enabled. Turn it on in Pudd1e Settings.",
-                "尚未启用危险 Gestalt 键编辑。请在 Pudd1e 设置中打开。",
-                "La edición peligrosa de claves Gestalt no está activada. Actívala en los ajustes de Pudd1e.")
+                "危険な項目が有効化されていません。Pudd1eの設定で「危険な項目の有効化」をオンにしてください。",
+                "Dangerous items are not enabled. Turn on “Enable Dangerous Items” in Pudd1e Settings.",
+                "尚未启用危险项目。请在 Pudd1e 设置中打开“启用危险项目”。",
+                "Los elementos peligrosos no están activados. Activa «Activar elementos peligrosos» en los ajustes de Pudd1e.")
         }
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard store.allGestaltKeys.contains(trimmed) else {
@@ -4449,10 +4870,10 @@ struct MoreEditKeyIntent: AppIntent {
         let store = await MoreShortcuts.loadedStore()
         guard store.dangerousEditingEnabled else {
             throw MoreFiles.error(
-                "危険なGestaltキーの編集が有効化されていません。Pudd1eの設定でオンにしてください。",
-                "Dangerous Gestalt key editing is not enabled. Turn it on in Pudd1e Settings.",
-                "尚未启用危险 Gestalt 键编辑。请在 Pudd1e 设置中打开。",
-                "La edición peligrosa de claves Gestalt no está activada. Actívala en los ajustes de Pudd1e.")
+                "危険な項目が有効化されていません。Pudd1eの設定で「危険な項目の有効化」をオンにしてください。",
+                "Dangerous items are not enabled. Turn on “Enable Dangerous Items” in Pudd1e Settings.",
+                "尚未启用危险项目。请在 Pudd1e 设置中打开“启用危险项目”。",
+                "Los elementos peligrosos no están activados. Activa «Activar elementos peligrosos» en los ajustes de Pudd1e.")
         }
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedValue = value.trimmingCharacters(

@@ -4,10 +4,12 @@
 // so each can be opened and marked from a single place. It lives
 // inside Feedback instead of taking a sixth tab or a separate
 // Tools entry: the five system tabs stay as they are. Results
-// and memos are kept in this app's defaults, and are sent only
-// when the user reviews them and taps Send, through the same
-// anonymous relay as feedback, with the same redacted logs and
-// analysis attached when the toggle is on.
+// and memos are kept in this app's defaults. They are sent
+// when the user reviews them and taps Send Results, and also
+// ride along automatically whenever feedback is sent, through
+// the same anonymous relay, with the same redacted logs and
+// analysis attached when the toggle is on. Either way the
+// exact text is shown on a review screen before sending.
 import SwiftUI
 
 enum FeatureTestResult: String, CaseIterable {
@@ -44,6 +46,58 @@ struct FeatureTestRecord: Codable {
     var memo: String = ""
 }
 
+/// The recorded results as sendable text, shared by the
+/// checklist screen and Feedback: sending feedback attaches
+/// these results automatically whenever any are recorded, so
+/// both places must build exactly the same text.
+enum FeatureTestSummary {
+    static func result(of item: FeatureTestItem,
+                       in records: [String: FeatureTestRecord])
+        -> FeatureTestResult {
+        FeatureTestResult(rawValue: records[item.id]?.result ?? "")
+            ?? .untested
+    }
+    /// Anything worth sending: a recorded result or a memo.
+    static func hasResults(rawRecords: String) -> Bool {
+        let records = FeatureTestStore.load(rawRecords)
+        return FeatureTestCatalogue.items.contains {
+            result(of: $0, in: records) != .untested
+                || !(records[$0.id]?.memo ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .isEmpty
+        }
+    }
+    static func progress(rawRecords: String) -> String {
+        let records = FeatureTestStore.load(rawRecords)
+        let items = FeatureTestCatalogue.items
+        let passed = items.filter {
+            result(of: $0, in: records) == .passed
+        }.count
+        let failed = items.filter {
+            result(of: $0, in: records) == .failed
+        }.count
+        return CL("\(items.count)件中、問題なし \(passed)件、問題あり \(failed)件",
+                  "\(passed) of \(items.count) work, \(failed) with problems",
+                  "共 \(items.count) 项，没有问题 \(passed) 项，有问题 \(failed) 项",
+                  "\(passed) de \(items.count) funcionan, \(failed) con problemas")
+    }
+    static func text(rawRecords: String) -> String {
+        let records = FeatureTestStore.load(rawRecords)
+        var lines = [CL("機能テスト結果", "Feature test results",
+                        "功能测试结果",
+                        "Resultados de la prueba de funciones"),
+                     progress(rawRecords: rawRecords), ""]
+        for item in FeatureTestCatalogue.items {
+            var line = "\(result(of: item, in: records).title): \(item.title)"
+            if let memo = records[item.id]?.memo, !memo.isEmpty {
+                line += " — \(memo)"
+            }
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
 enum FeatureTestStore {
     static func load(_ raw: String) -> [String: FeatureTestRecord] {
         guard let data = raw.data(using: .utf8),
@@ -67,9 +121,9 @@ enum FeatureTestStore {
 enum FeatureTestTarget {
     case tab(Int)
     case home, presets, packs, individual, keys, island, tools
-    case files, apps, wallpaper, daemons, spoof, appearance
+    case files, apps, wallpaper, spoof, appearance
     case respring, profiles, history, diagnostics, log
-    case backups, about, feedback, update, language, settings
+    case backups, about, feedback, languageFeedback, update, language, settings
     case candidate(CandidateFeature)
     case more(MoreFeature)
     case workshop(WorkshopFeature)
@@ -100,11 +154,29 @@ enum FeatureTestCatalogue {
     static var workshopSection: String {
         CL("工房と監査", "Workshops and Audit", "工坊与审计", "Talleres y auditoría")
     }
-    static var sections: [String] {
-        [basicSection, toolsSection, customizationSection, moreSection, workshopSection]
+    /// Built once per language: rebuilding the whole
+    /// catalogue on every access (the list, the progress
+    /// count and the summary each asked for it) stuttered
+    /// while scrolling.
+    private static var cachedLanguage = ""
+    private static var cachedSections: [String] = []
+    private static var cachedItems: [FeatureTestItem] = []
+    static var sections: [String] { catalogue().sections }
+    static var items: [FeatureTestItem] { catalogue().items }
+    private static func catalogue()
+        -> (sections: [String], items: [FeatureTestItem]) {
+        let language = L10n.resolved
+        if language != cachedLanguage {
+            cachedLanguage = language
+            cachedSections = [basicSection, toolsSection,
+                              customizationSection, moreSection,
+                              workshopSection]
+            cachedItems = makeItems()
+        }
+        return (cachedSections, cachedItems)
     }
 
-    static var items: [FeatureTestItem] {
+    private static func makeItems() -> [FeatureTestItem] {
         var list: [FeatureTestItem] = [
             item("home", basicSection, L("ホーム"),
                  CL("状態の表示、再読み込み、バックアップ", "Status, reload and backup", "状态、重新加载与备份", "Estado, recarga y copia"),
@@ -135,7 +207,7 @@ enum FeatureTestCatalogue {
                  "info.circle.fill", .gray, .tab(4)),
 
             item("files", toolsSection, L("ファイルブラウザ"),
-                 L("読み取り専用"),
+                 CL("閲覧と編集（plist、SQLite、Hex、ZIP）", "Browse and edit (plist, SQLite, Hex, ZIP)", "浏览与编辑（plist、SQLite、Hex、ZIP）", "Explorar y editar (plist, SQLite, Hex, ZIP)"),
                  "folder.fill", .blue, .files),
             item("apps", toolsSection, L("アプリとキャッシュ"),
                  L("キャッシュ整理"),
@@ -147,13 +219,18 @@ enum FeatureTestCatalogue {
                  CL("エルメス文字盤", "Hermès Watch Faces", "Hermès 表盘", "Esferas Hermès"),
                  CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
                  "applewatch", .orange, .watchFace("hermes")),
+            item("watch.ultra", toolsSection,
+                 CL("Apple Watch Ultra文字盤", "Apple Watch Ultra Watch Faces", "Apple Watch Ultra 表盘", "Esferas del Apple Watch Ultra"),
+                 CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
+                 "applewatch", .indigo, .watchFace("ultra")),
+            item("watch.red", toolsSection,
+                 CL("(RED)文字盤", "(RED) Watch Faces", "(RED) 表盘", "Esferas (RED)"),
+                 CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
+                 "applewatch", .red, .watchFace("red")),
             item("watch.faceFile", toolsSection,
                  CL("文字盤ファイルの取り込み", "Import a Watch Face File", "导入表盘文件", "Importar un archivo de esfera"),
                  CL(".watchfaceファイルを確認して追加します", "Review and add a .watchface file", "查看并添加 .watchface 文件", "Revisar y añadir un archivo .watchface"),
                  "square.and.arrow.down.fill", .cyan, .watchFace("faceFile")),
-            item("daemons", toolsSection, L("デーモン無効化"),
-                 CL("選んで下のボタンで適用", "Choose, then apply below", "选择后点按下方应用", "Elige y aplica abajo"),
-                 "gearshape.2.fill", .gray, .daemons),
             item("spoof", toolsSection, L("機種偽装"),
                  L("ProductType、機種名"),
                  "iphone.gen3", .orange, .spoof),
@@ -178,6 +255,14 @@ enum FeatureTestCatalogue {
             item("feedback", toolsSection, L("フィードバック"),
                  CL("匿名で送信、機能テスト", "Send anonymously, feature tests", "匿名发送、功能测试", "Envío anónimo, prueba de funciones"),
                  "paperplane.fill", .blue, .feedback),
+            item("languageFeedback", toolsSection,
+                 CL("言語のフィードバック", "Language Feedback",
+                    "语言反馈", "Comentarios sobre el idioma"),
+                 CL("翻訳や言葉の直しを匿名で送信",
+                    "Send translation and wording fixes anonymously",
+                    "匿名发送翻译与措辞修正",
+                    "Envía correcciones de traducción y redacción de forma anónima"),
+                 "text.bubble.fill", .teal, .languageFeedback),
             item("update", toolsSection, L("ソフトウェアアップデート"),
                  CL("新しいバージョンの確認と取得", "Check for and get new versions", "检查并获取新版本", "Buscar y obtener versiones nuevas"),
                  "gearshape.fill", .gray, .update),
@@ -194,7 +279,9 @@ enum FeatureTestCatalogue {
                              feature.detail, feature.symbol,
                              feature.color, .candidate(feature)))
         }
-        for feature in MoreFeature.allCases {
+        for feature in MoreFeature.allCases where feature != .fileEditor {
+            // File editing is part of the file browser item
+            // above, so it gets no separate test row.
             list.append(item("more.\(feature.rawValue)",
                              moreSection, feature.title,
                              feature.detail, feature.symbol,
@@ -226,51 +313,38 @@ struct FeatureTestsView: View {
     @State private var query = ""
     @State private var filter: FeatureTestResult? = nil
     @State private var confirmingReset = false
-    @State private var showingSendReview = false
     @State private var includeDiagnostics = true
     /// Snapshot taken when the review sheet opens, so the
-    /// text that was reviewed is exactly what is sent.
-    @State private var pendingSendText = ""
+    /// text that was reviewed is exactly what is sent. It is
+    /// handed to the sheet as an item: presenting with a plain
+    /// flag let the sheet render with the empty initial values
+    /// instead of the snapshot.
+    @State private var sendReviewItem: FeatureTestSendReview?
     @State private var sendingResults = false
     @State private var sendResultText = ""
 
     private var records: [String: FeatureTestRecord] {
         FeatureTestStore.load(rawRecords)
     }
-    private func result(of item: FeatureTestItem) -> FeatureTestResult {
-        FeatureTestResult(rawValue: records[item.id]?.result ?? "")
-            ?? .untested
-    }
     private var allItems: [FeatureTestItem] { FeatureTestCatalogue.items }
-    private func shown(_ section: String) -> [FeatureTestItem] {
+    private func shown(_ section: String,
+                       records: [String: FeatureTestRecord])
+        -> [FeatureTestItem] {
         allItems.filter {
             $0.section == section
-                && (filter == nil || result(of: $0) == filter)
+                && (filter == nil
+                    || FeatureTestSummary.result(of: $0, in: records)
+                        == filter)
                 && (query.isEmpty
                     || $0.title.localizedCaseInsensitiveContains(query)
                     || $0.detail.localizedCaseInsensitiveContains(query))
         }
     }
     private var summary: String {
-        let passed = allItems.filter { result(of: $0) == .passed }.count
-        let failed = allItems.filter { result(of: $0) == .failed }.count
-        return CL("\(allItems.count)件中、問題なし \(passed)件、問題あり \(failed)件",
-                  "\(passed) of \(allItems.count) work, \(failed) with problems",
-                  "共 \(allItems.count) 项，没有问题 \(passed) 项，有问题 \(failed) 项",
-                  "\(passed) de \(allItems.count) funcionan, \(failed) con problemas")
+        FeatureTestSummary.progress(rawRecords: rawRecords)
     }
     private var summaryText: String {
-        var lines = [CL("機能テスト結果", "Feature test results",
-                        "功能测试结果", "Resultados de la prueba de funciones"),
-                     summary, ""]
-        for item in allItems {
-            var line = "\(result(of: item).title): \(item.title)"
-            if let memo = records[item.id]?.memo, !memo.isEmpty {
-                line += " — \(memo)"
-            }
-            lines.append(line)
-        }
-        return lines.joined(separator: "\n")
+        FeatureTestSummary.text(rawRecords: rawRecords)
     }
     /// Results plus, when the toggle is on, the same redacted
     /// logs and analysis that feedback attaches.
@@ -283,20 +357,28 @@ struct FeatureTestsView: View {
     /// Anything worth sending: a recorded result or a memo.
     /// With neither, sending stays disabled.
     private var hasResults: Bool {
-        allItems.contains {
-            result(of: $0) != .untested
-                || !(records[$0.id]?.memo ?? "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .isEmpty
-        }
+        FeatureTestSummary.hasResults(rawRecords: rawRecords)
     }
 
     var body: some View {
+        // Decode the records and build the summary once per
+        // pass. The records were re-decoded from JSON for
+        // every row and every filter check, which stuttered
+        // while scrolling this list.
+        let recordsNow = records
+        let summaryNow = summary
+        let summaryTextNow = summaryText
+        let hasResultsNow = hasResults
+        let sectionsNow = FeatureTestCatalogue.sections
+        let shownBySection: [String: [FeatureTestItem]] = Dictionary(
+            uniqueKeysWithValues: sectionsNow.map {
+                ($0, shown($0, records: recordsNow))
+            })
         List {
             Section {
                 LabeledContent(
                     CL("進み具合", "Progress", "进度", "Progreso"),
-                    value: summary)
+                    value: summaryNow)
                 Picker(CL("絞り込み", "Filter", "筛选", "Filtro"),
                        selection: $filter) {
                     Text(CL("すべて", "All", "全部", "Todo"))
@@ -305,7 +387,7 @@ struct FeatureTestsView: View {
                         Text($0.title).tag(FeatureTestResult?.some($0))
                     }
                 }
-                ShareLink(item: summaryText) {
+                ShareLink(item: summaryTextNow) {
                     RowLabel(
                         title: CL("結果を共有", "Share Results",
                                   "分享结果", "Compartir resultados"),
@@ -323,7 +405,7 @@ struct FeatureTestsView: View {
                 SettingsActionRow(
                     title: CL("結果を送信", "Send Results",
                               "发送结果", "Enviar resultados"),
-                    detail: hasResults
+                    detail: hasResultsNow
                         ? CL("内容を確認してから匿名で送信します",
                              "Review the contents, then send anonymously",
                              "确认内容后匿名发送",
@@ -334,11 +416,13 @@ struct FeatureTestsView: View {
                              "Anota un resultado para poder enviarlo"),
                     symbol: "paperplane.fill", color: .blue,
                     showChevron: true) {
-                        pendingSendText = composedSendText()
-                        showingSendReview = true
+                        sendReviewItem = FeatureTestSendReview(
+                            summary: summaryNow,
+                            text: composedSendText(),
+                            includesDiagnostics: includeDiagnostics)
                     }
-                    .disabled(!hasResults || sendingResults)
-                    .opacity(hasResults ? 1 : 0.45)
+                    .disabled(!hasResultsNow || sendingResults)
+                    .opacity(hasResultsNow ? 1 : 0.45)
                 if sendingResults {
                     HStack(spacing: DS.rowSpacing) {
                         ProgressView()
@@ -357,20 +441,22 @@ struct FeatureTestsView: View {
                     symbol: "trash.fill", color: .red,
                     role: .destructive) { confirmingReset = true }
             } footer: {
-                Text(CL("各項目を開くと、その機能の画面へ進んで結果とメモを付けられます。結果はこのアプリの中に保存され、「結果を送信」を押したときだけ送信されます。ログと解析結果は、端末の識別子やパス、プロファイル名などを伏せ字にしてから添えます。MobileGestaltの内容そのものは送信されません。",
-                        "Open an item to go to that feature and record a result and memo. Results are saved in this app and sent only when you tap Send Results. Logs and analysis are attached only after device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not sent.",
-                        "打开任一项目即可进入该功能并记录结果与备注。结果保存在本应用内，仅在点按“发送结果”时发送。日志与分析结果会在隐藏设备标识符、路径、配置文件名称等之后附加。不会发送 MobileGestalt 内容本身。",
-                        "Abre un elemento para ir a esa función y anotar el resultado y una nota. Los resultados se guardan en esta app y solo se envían al tocar Enviar resultados. Los registros y el análisis se adjuntan tras ocultar identificadores del dispositivo, rutas, nombres de perfiles y similares. No se envía el contenido de MobileGestalt."))
+                Text(CL("各項目を開くと、その機能の画面へ進んで結果とメモを付けられます。結果はこのアプリの中に保存され、「結果を送信」を押したときと、フィードバックを送信したときに一緒に送信されます。ログと解析結果（接続診断を含みます）は、端末の識別子やパス、プロファイル名などを伏せ字にしてから添えます。MobileGestaltの内容そのものは送信されません。",
+                        "Open an item to go to that feature and record a result and memo. Results are saved in this app and sent when you tap Send Results, and also automatically along with any feedback you send. Logs and analysis (including connection diagnostics) are attached only after device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not sent.",
+                        "打开任一项目即可进入该功能并记录结果与备注。结果保存在本应用内，会在点按“发送结果”时发送，也会在发送反馈时自动一并发送。日志与分析结果（包括连接诊断）会在隐藏设备标识符、路径、配置文件名称等之后附加。不会发送 MobileGestalt 内容本身。",
+                        "Abre un elemento para ir a esa función y anotar el resultado y una nota. Los resultados se guardan en esta app y se envían al tocar Enviar resultados, y también automáticamente junto con cualquier comentario que envíes. Los registros y el análisis (incluido el diagnóstico de conexión) se adjuntan tras ocultar identificadores del dispositivo, rutas, nombres de perfiles y similares. No se envía el contenido de MobileGestalt."))
             }
-            if FeatureTestCatalogue.sections.allSatisfy({ shown($0).isEmpty }) {
+            if shownBySection.values.allSatisfy({ $0.isEmpty }) {
                 ContentUnavailableView.search(text: query)
                     .listRowBackground(Color.clear)
             }
-            ForEach(FeatureTestCatalogue.sections, id: \.self) { section in
-                let items = shown(section)
+            ForEach(sectionsNow, id: \.self) { section in
+                let items = shownBySection[section] ?? []
                 if !items.isEmpty {
                     Section(section) {
                         ForEach(items) { item in
+                            let itemResult = FeatureTestSummary.result(
+                                of: item, in: recordsNow)
                             NavigationLink {
                                 FeatureTestDetailView(item: item)
                             } label: {
@@ -379,9 +465,9 @@ struct FeatureTestsView: View {
                                              detail: item.detail,
                                              symbol: item.symbol,
                                              color: item.color)
-                                    Image(systemName: result(of: item).symbol)
-                                        .foregroundStyle(result(of: item).color)
-                                        .accessibilityLabel(result(of: item).title)
+                                    Image(systemName: itemResult.symbol)
+                                        .foregroundStyle(itemResult.color)
+                                        .accessibilityLabel(itemResult.title)
                                     InfoButton(title: item.title,
                                                message: item.detail)
                                 }
@@ -399,8 +485,12 @@ struct FeatureTestsView: View {
         .searchable(text: $query,
                     prompt: CL("機能を検索", "Search features",
                                "搜索功能", "Buscar funciones"))
-        .sheet(isPresented: $showingSendReview) {
-            sendReviewSheet
+        .sheet(item: $sendReviewItem) { item in
+            FeatureTestSendReviewSheet(
+                item: item, sending: $sendingResults,
+                resultText: $sendResultText) {
+                Task { await sendResults(item) }
+            }
         }
         .confirmationDialog(
             CL("結果をすべて消しますか？", "Clear all results?",
@@ -412,68 +502,12 @@ struct FeatureTestsView: View {
         }
     }
 
-    /// Review-before-send sheet: the exact text that will be
-    /// sent, including progress, every result and every memo.
-    private var sendReviewSheet: some View {
-        NavigationStack {
-            List {
-                Section {
-                    LabeledContent(
-                        CL("進み具合", "Progress", "进度", "Progreso"),
-                        value: summary)
-                }
-                Section {
-                    Text(pendingSendText.isEmpty
-                         ? summaryText : pendingSendText)
-                        .font(.footnote)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                } header: {
-                    Text(CL("送信する内容", "Contents to Send",
-                            "要发送的内容", "Contenido a enviar"))
-                } footer: {
-                    Text(includeDiagnostics
-                        ? CL("匿名で送信されます。メモも含まれます。ログと解析結果は、端末の識別子やパス、プロファイル名などを伏せ字にしてあります。MobileGestaltの内容そのものは含まれていません。",
-                             "Sent anonymously. Memos are included. In the logs and analysis, device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not included.",
-                             "将匿名发送。备注也会包含在内。日志与分析结果中已隐藏设备标识符、路径、配置文件名称等。不包含 MobileGestalt 内容本身。",
-                             "Se envía de forma anónima. Las notas están incluidas. En los registros y el análisis están ocultos los identificadores del dispositivo, las rutas, los nombres de perfiles y similares. No se incluye el contenido de MobileGestalt.")
-                        : CL("匿名で送信されます。端末の識別子やMobileGestaltの内容は送信されません。メモも含まれます。",
-                             "Sent anonymously. Device identifiers and MobileGestalt contents are not sent. Memos are included.",
-                             "将匿名发送。不会发送设备标识符或 MobileGestalt 内容。备注也会包含在内。",
-                             "Se envía de forma anónima. No se envían identificadores del dispositivo ni contenido de MobileGestalt. Las notas están incluidas."))
-                }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle(CL("結果を送信", "Send Results",
-                                "发送结果", "Enviar resultados"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("キャンセル")) { showingSendReview = false }
-                        .disabled(sendingResults)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await sendResults() }
-                    } label: {
-                        if sendingResults { ProgressView() }
-                        else { Text(L("送信する")).bold() }
-                    }
-                    .disabled(!hasResults || sendingResults)
-                }
-            }
-            .interactiveDismissDisabled(sendingResults)
-        }
-        .presentationDetents([.large])
-    }
-
-    private func sendResults() async {
-        guard hasResults, !sendingResults else { return }
+    private func sendResults(_ item: FeatureTestSendReview) async {
+        guard hasResults, !sendingResults, !item.text.isEmpty else { return }
         // The snapshot from when the review sheet opened, so
         // what was reviewed is what is sent even if a record
         // changes while sending.
-        let message = pendingSendText.isEmpty
-            ? summaryText : pendingSendText
+        let message = item.text
         sendingResults = true
         defer { sendingResults = false }
         let key = await FeedbackRelay.loadKey()
@@ -489,7 +523,85 @@ struct FeatureTestsView: View {
                  "Could not send. Check your connection and try again.",
                  "无法发送。请检查网络连接后重试。",
                  "No se pudo enviar. Comprueba la conexión e inténtalo de nuevo.")
-        if ok { showingSendReview = false }
+        if ok { sendReviewItem = nil }
+    }
+}
+
+
+/// Feature-test results ready to review and send.
+struct FeatureTestSendReview: Identifiable {
+    let id = UUID()
+    let summary: String
+    let text: String
+    let includesDiagnostics: Bool
+}
+
+/// Review-before-send sheet: the exact text that will be
+/// sent, including progress, every result and every memo.
+/// Sending state and the result come through bindings so
+/// the sheet always shows the current values.
+struct FeatureTestSendReviewSheet: View {
+    let item: FeatureTestSendReview
+    @Binding var sending: Bool
+    @Binding var resultText: String
+    let onSend: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent(
+                        CL("進み具合", "Progress", "进度", "Progreso"),
+                        value: item.summary)
+                }
+                Section {
+                    Text(item.text)
+                        .font(.footnote)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } header: {
+                    Text(CL("送信する内容", "Contents to Send",
+                            "要发送的内容", "Contenido a enviar"))
+                } footer: {
+                    Text(item.includesDiagnostics
+                        ? CL("匿名で送信されます。メモも含まれます。ログと解析結果（接続診断を含みます）は、端末の識別子やパス、プロファイル名などを伏せ字にしてあります。MobileGestaltの内容そのものは含まれていません。",
+                             "Sent anonymously. Memos are included. In the logs and analysis (including connection diagnostics), device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not included.",
+                             "将匿名发送。备注也会包含在内。日志与分析结果（包括连接诊断）中已隐藏设备标识符、路径、配置文件名称等。不包含 MobileGestalt 内容本身。",
+                             "Se envía de forma anónima. Las notas están incluidas. En los registros y el análisis (incluido el diagnóstico de conexión) están ocultos los identificadores del dispositivo, las rutas, los nombres de perfiles y similares. No se incluye el contenido de MobileGestalt.")
+                        : CL("匿名で送信されます。端末の識別子やMobileGestaltの内容は送信されません。メモも含まれます。",
+                             "Sent anonymously. Device identifiers and MobileGestalt contents are not sent. Memos are included.",
+                             "将匿名发送。不会发送设备标识符或 MobileGestalt 内容。备注也会包含在内。",
+                             "Se envía de forma anónima. No se envían identificadores del dispositivo ni contenido de MobileGestalt. Las notas están incluidas."))
+                }
+                if !resultText.isEmpty {
+                    Section {
+                        Text(resultText)
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(CL("結果を送信", "Send Results",
+                                "发送结果", "Enviar resultados"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("キャンセル")) { dismiss() }
+                        .disabled(sending)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(action: onSend) {
+                        if sending { ProgressView() }
+                        else { Text(L("送信する")).bold() }
+                    }
+                    .disabled(sending || item.text.isEmpty)
+                }
+            }
+            .interactiveDismissDisabled(sending)
+        }
+        .presentationDetents([.large])
     }
 }
 
@@ -606,11 +718,6 @@ struct FeatureTestDetailView: View {
                 RowLabel(title: item.title, detail: item.detail,
                          symbol: item.symbol, color: item.color)
             }
-        case .daemons:
-            NavigationLink(destination: DaemonPlanView()) {
-                RowLabel(title: item.title, detail: item.detail,
-                         symbol: item.symbol, color: item.color)
-            }
         case .spoof:
             NavigationLink(destination: SpoofView()) {
                 RowLabel(title: item.title, detail: item.detail,
@@ -645,6 +752,11 @@ struct FeatureTestDetailView: View {
             }
         case .feedback:
             NavigationLink(destination: FeedbackView()) {
+                RowLabel(title: item.title, detail: item.detail,
+                         symbol: item.symbol, color: item.color)
+            }
+        case .languageFeedback:
+            NavigationLink(destination: LanguageFeedbackView()) {
                 RowLabel(title: item.title, detail: item.detail,
                          symbol: item.symbol, color: item.color)
             }
@@ -697,6 +809,8 @@ extension FeatureTestDetailView {
     func watchFaceDestination(_ page: String) -> some View {
         switch page {
         case "faceFile": WatchFaceFileView()
+        case "ultra": WatchPresetFacesView(kind: .ultra)
+        case "red": WatchPresetFacesView(kind: .red)
         default: WatchHermesFacesView()
         }
     }
