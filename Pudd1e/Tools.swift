@@ -658,20 +658,14 @@ struct ProfilesAndCodeView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("プロファイルと設定コード"))
         .navigationBarTitleDisplayMode(.inline)
-        .overlay {
-            if showingCameraEffect {
-                CameraReadEffectView(
-                    particles: cameraEffectParticles,
-                    phase: cameraEffectPhase,
-                    message: resultText) {
-                    finishCameraEffect()
-                }
-                .transition(.opacity.combined(
-                    with: .scale(scale: 0.96)))
+        .fullScreenCover(isPresented: $showingCameraEffect) {
+            CameraReadEffectView(
+                particles: cameraEffectParticles,
+                phase: cameraEffectPhase,
+                message: resultText) {
+                finishCameraEffect()
             }
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.86),
-                   value: showingCameraEffect)
         .onAppear {
             refreshExports()
             // Opening this screen enables Pudd1eShare
@@ -703,7 +697,7 @@ struct ProfilesAndCodeView: View {
             }
             .ignoresSafeArea()
         }
-        .sheet(isPresented: $showingPudd1eShare) {
+        .fullScreenCover(isPresented: $showingPudd1eShare) {
             Pudd1eShareSenderView(
                 code: nearbySendCode,
                 particles: ParticleCode.displayParticles(
@@ -925,7 +919,7 @@ struct ProfilesAndCodeView: View {
     /// Camera-read celebration: the grains gather, stream
     /// in from the centre and settle into the sphere around
     /// the checkmark, reusing the Pudd1eShare receiving
-    /// effect and its synthesized sounds. It closes by
+    /// effect and its natural sampled sounds. It closes by
     /// itself, and can also be closed at any time.
     private func startCameraEffect(
         particles: [ParticleCode.DisplayParticle]) {
@@ -936,16 +930,27 @@ struct ProfilesAndCodeView: View {
         let sound = Pudd1eShareSoundPlayer.shared
         sound.playConnect()
         cameraEffectTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(450))
+            try? await Task.sleep(for: .milliseconds(550))
             guard !Task.isCancelled else { return }
             cameraEffectPhase = .transferring(0)
             sound.startTransfer(direction: .outward)
-            for step in 1...16 {
-                try? await Task.sleep(for: .milliseconds(100))
+            // Update at display pace. Progress itself is
+            // even; ParticleSphereView applies the
+            // ease-in-out curve to the visible motion, so
+            // it is slow at the start and end and faster
+            // in the middle, with no visible steps.
+            let startedAt = Date()
+            while true {
+                try? await Task.sleep(for: .milliseconds(16))
                 guard !Task.isCancelled else { return }
+                let elapsed = Date().timeIntervalSince(startedAt)
+                if elapsed >= 1.6 { break }
                 cameraEffectPhase =
-                    .transferring(Double(step) / 16)
+                    .transferring(elapsed / 1.6)
             }
+            cameraEffectPhase = .transferring(1)
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
             cameraEffectPhase = .complete
             sound.playSuccess()
             UINotificationFeedbackGenerator()
@@ -966,11 +971,13 @@ struct ProfilesAndCodeView: View {
 }
 
 /// Full-screen celebration shown after the camera reads a
-/// blue-particle pattern: the same large frame, inward-
-/// streaming grains, spirals, shockwaves and Liquid Glass
-/// checkmark as the receiving side of Pudd1eShare, with
-/// the staged result underneath. Grains keep the one
-/// uniform diameter; Reduce Motion stills the cloud.
+/// blue-particle pattern. There is no card or frame: the
+/// grains, spirals, shockwaves, backdrop and Liquid Glass
+/// checkmark fill the display, and the pictured screen
+/// itself warps as the grains stream in. Only the result
+/// text and close button float above it, readable and
+/// undistorted. Grains keep the one uniform diameter;
+/// Reduce Motion stills the cloud and the warp.
 struct CameraReadEffectView: View {
     let particles: [ParticleCode.DisplayParticle]
     let phase: ParticleTransferPhase
@@ -988,65 +995,53 @@ struct CameraReadEffectView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.45)
-                .ignoresSafeArea()
+            ParticleSphereView(
+                particles: particles, code: "",
+                transferPhase: phase,
+                transferDirection: .outward,
+                fillsScreen: true)
+                .accessibilityLabel(CL(
+                    "青い粒子の球",
+                    "Sphere of blue particles",
+                    "蓝色粒子球",
+                    "Esfera de partículas azules"))
+                .animation(.easeInOut(duration: 0.18), value: phase)
                 .onTapGesture { onClose() }
-            VStack(spacing: 20) {
-                Pudd1eShareFrame(isActive: true) {
-                    ParticleSphereView(
-                        particles: particles, code: "",
-                        transferPhase: phase,
-                        transferDirection: .outward)
-                        .accessibilityLabel(CL(
-                            "青い粒子の球",
-                            "Sphere of blue particles",
-                            "蓝色粒子球",
-                            "Esfera de partículas azules"))
-                }
-                .frame(maxWidth: 340)
-                Text(titleText)
-                    .font(.title3.bold())
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !message.isEmpty {
-                    Text(message)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+            VStack(spacing: 14) {
+                Spacer(minLength: 0)
+                VStack(spacing: 14) {
+                    Text(titleText)
+                        .font(.title3.bold())
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
+                    if !message.isEmpty {
+                        Text(message)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false,
+                                       vertical: true)
+                    }
+                    Button {
+                        onClose()
+                    } label: {
+                        Label(CL("閉じる", "Close",
+                                 "关闭", "Cerrar"),
+                              systemImage: "xmark.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .primaryAction()
+                    .controlSize(.large)
                 }
-                Button {
-                    onClose()
-                } label: {
-                    Label(CL("閉じる", "Close", "关闭", "Cerrar"),
-                          systemImage: "xmark.circle.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .primaryAction()
-                .controlSize(.large)
+                .padding(20)
+                .frame(maxWidth: 560)
+                .glassEffect(
+                    .regular,
+                    in: RoundedRectangle(
+                        cornerRadius: 28, style: .continuous))
             }
-            .padding(22)
-            .frame(maxWidth: 420)
-            .background(.regularMaterial,
-                        in: RoundedRectangle(
-                            cornerRadius: 32, style: .continuous))
-            .overlay {
-                RoundedRectangle(
-                    cornerRadius: 32, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.blue.opacity(0.85),
-                                Color.cyan.opacity(0.55),
-                                Color.blue.opacity(0.35),
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing),
-                        lineWidth: 2.5)
-            }
-            .shadow(color: Color.blue.opacity(0.28),
-                    radius: 24, y: 8)
             .padding(.horizontal, 20)
+            .padding(.bottom, 20)
         }
         .accessibilityElement(children: .contain)
     }
@@ -2283,6 +2278,33 @@ enum ParticleTransferPhase: Equatable {
     }
 }
 
+/// The one easing curve used by every effect. It is a
+/// smootherstep ease-in-out, in the same spirit as the
+/// system animations: very slow at the start and end,
+/// faster through the middle, and with zero velocity at
+/// both ends so phases join without a visible seam.
+enum ParticleEffectMotion {
+    static let transitionDuration = 0.65
+
+    static func clamped(_ value: Double) -> Double {
+        min(1, max(0, value))
+    }
+
+    static func easeInOut(_ value: Double) -> Double {
+        let x = clamped(value)
+        return x * x * x * (x * (x * 6 - 15) + 10)
+    }
+
+    static func transition(elapsed: Double) -> Double {
+        easeInOut(elapsed / transitionDuration)
+    }
+
+    static func mix(_ from: Double, _ to: Double,
+                    _ weight: Double) -> Double {
+        from + (to - from) * clamped(weight)
+    }
+}
+
 enum ParticleTransferDirection {
     /// Grains are sucked into the centre.
     case inward
@@ -2291,7 +2313,7 @@ enum ParticleTransferDirection {
     case outward
 }
 
-struct ParticleSphereView: View {
+struct ParticleSphereView: View, Animatable {
     let particles: [ParticleCode.DisplayParticle]
     let chunks: [[UInt8]]
     /// The fine background-colour layer for each chunk and
@@ -2301,13 +2323,41 @@ struct ParticleSphereView: View {
     let invisibleImages: [CGImage]
     let transferPhase: ParticleTransferPhase
     let transferDirection: ParticleTransferDirection
+    /// Effect screens use the whole display: the cloud,
+    /// spirals, trails, shockwaves and backdrop reach every
+    /// edge, and the pictured scene itself warps toward or
+    /// away from the centre. The small sphere inside the
+    /// Pudd1eShare entry on the profiles screen keeps the
+    /// original square form.
+    let fillsScreen: Bool
+    /// Displayed intensity and progress. Parents animate
+    /// changes to the phase with an ease-in-out curve, and
+    /// SwiftUI interpolates these two values, so chunky
+    /// Bluetooth progress and signal-strength changes move
+    /// smoothly instead of jumping.
+    var displayedIntensity: Double
+    var displayedProgress: Double
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get {
+            AnimatablePair(displayedIntensity, displayedProgress)
+        }
+        set {
+            displayedIntensity = newValue.first
+            displayedProgress = newValue.second
+        }
+    }
 
     init(particles: [ParticleCode.DisplayParticle], code: String,
          transferPhase: ParticleTransferPhase = .idle,
-         transferDirection: ParticleTransferDirection = .inward) {
+         transferDirection: ParticleTransferDirection = .inward,
+         fillsScreen: Bool = false) {
         self.particles = particles
         self.transferPhase = transferPhase
         self.transferDirection = transferDirection
+        self.fillsScreen = fillsScreen
+        self.displayedIntensity = transferPhase.intensity
+        self.displayedProgress = transferPhase.progress
         let chunks = TemporalPixelCode.chunks(for: code)
         self.chunks = chunks
         self.invisibleImages = chunks.flatMap { chunk in
@@ -2321,6 +2371,10 @@ struct ParticleSphereView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var isVisible = false
     @State private var transferPhaseStartedAt = Date()
+    @State private var previousTransferPhase:
+        ParticleTransferPhase = .idle
+    @State private var previousPhaseElapsedAtTransition = 0.0
+    @State private var phaseTransitionStartedAt = Date()
 
     struct Grain {
         var x: Double
@@ -2389,6 +2443,52 @@ struct ParticleSphereView: View {
     }()
 
     var body: some View {
+        Group {
+            if fillsScreen {
+                fullScreenScene
+            } else {
+                scene
+                    .aspectRatio(1, contentMode: .fit)
+                    .background(
+                        Color(uiColor:
+                                .secondarySystemGroupedBackground),
+                        in: RoundedRectangle(
+                            cornerRadius: DS.imageRadius,
+                            style: .continuous))
+                    .clipShape(RoundedRectangle(
+                        cornerRadius: DS.imageRadius,
+                        style: .continuous))
+            }
+        }
+        .onAppear { isVisible = true }
+        .onDisappear { isVisible = false }
+        .task(id: phaseTransitionStartedAt) {
+            // Once the blend has finished, drop the outgoing
+            // phase so timelines can pause or slow down
+            // instead of running at effect pace while idle.
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            previousTransferPhase = .idle
+        }
+        .onChange(of: transferPhase) { oldPhase, newPhase in
+            if oldPhase.kind != newPhase.kind {
+                // Keep the outgoing phase alive briefly and
+                // blend it into the incoming one. This is
+                // what makes gathering to transferring,
+                // transferring to complete, and the warp
+                // reversing direction on the receiving side
+                // join seamlessly instead of snapping.
+                previousTransferPhase = oldPhase
+                previousPhaseElapsedAtTransition = max(
+                    0, Date().timeIntervalSince(
+                        transferPhaseStartedAt))
+                phaseTransitionStartedAt = Date()
+                transferPhaseStartedAt = Date()
+            }
+        }
+    }
+
+    private var scene: some View {
         ZStack {
             // The information lives in the fine pixels of the
             // background colour, underneath the grains. Only
@@ -2404,30 +2504,152 @@ struct ParticleSphereView: View {
                                       date: timeline.date)
                 }
             }
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0,
-                                    paused: ParticleCode.sphereAnimationPaused(
-                                        reduceMotion: reduceMotion,
-                                        isVisible: isVisible))) { timeline in
+            TimelineView(.animation(
+                minimumInterval: fillsScreen
+                    && (transferPhase != .idle
+                        || previousTransferPhase != .idle)
+                    ? 1.0 / 60.0 : 1.0 / 30.0,
+                paused: ParticleCode.sphereAnimationPaused(
+                    reduceMotion: reduceMotion,
+                    isVisible: isVisible))) { timeline in
                 Canvas { context, size in
                     draw(in: &context, size: size, date: timeline.date)
                 }
             }
-            if transferPhase != .idle {
+            if transferPhase != .idle
+                || previousTransferPhase != .idle {
                 transferOverlay
             }
         }
-        .aspectRatio(1, contentMode: .fit)
-        .background(Color(uiColor: .secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: DS.imageRadius,
-                                         style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: DS.imageRadius,
-                                    style: .continuous))
-        .onAppear { isVisible = true }
-        .onDisappear { isVisible = false }
-        .onChange(of: transferPhase) { oldPhase, newPhase in
-            if oldPhase.kind != newPhase.kind {
-                transferPhaseStartedAt = Date()
+    }
+
+    /// The effect scene at display size. A Metal distortion
+    /// shader remaps the backdrop, grains, spirals, trails,
+    /// core and checkmark together, so the screen itself
+    /// twists and collapses into the centre while sending,
+    /// then opens back outward while receiving. Controls
+    /// and status text sit above this view in each effect
+    /// screen and stay readable.
+    private var fullScreenScene: some View {
+        GeometryReader { geometry in
+            TimelineView(.animation(
+                minimumInterval: 1.0 / 60.0,
+                paused: reduceMotion || !isVisible
+                    || (transferPhase == .idle
+                        && previousTransferPhase == .idle))) { timeline in
+                scene
+                    .frame(width: geometry.size.width,
+                           height: geometry.size.height)
+                    .background(fullScreenBackdrop)
+                    .distortionEffect(
+                        ShaderLibrary.default.pudd1eScreenWarp(
+                            .float2(geometry.size),
+                            .float(Float(screenWarpStrength(
+                                date: timeline.date))),
+                            .float(Float(
+                                timeline.date
+                                    .timeIntervalSinceReferenceDate
+                                    .truncatingRemainder(
+                                        dividingBy: 1000)))),
+                        maxSampleOffset: geometry.size,
+                        isEnabled: !reduceMotion
+                            && (transferPhase != .idle
+                                || previousTransferPhase != .idle))
             }
+        }
+        .ignoresSafeArea()
+    }
+
+    private var fullScreenBackdrop: some View {
+        LinearGradient(
+            colors: colorScheme == .dark
+                ? [Color(red: 0.005, green: 0.015, blue: 0.055),
+                   Color(red: 0.01, green: 0.05, blue: 0.16),
+                   Color.black]
+                : [Color(red: 0.90, green: 0.96, blue: 1),
+                   Color(red: 0.74, green: 0.88, blue: 1),
+                   Color(red: 0.94, green: 0.98, blue: 1)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing)
+        .ignoresSafeArea()
+    }
+
+    private func transitionElapsed(date: Date) -> Double {
+        max(0, date.timeIntervalSince(phaseTransitionStartedAt))
+    }
+
+    private func transitionWeight(date: Date) -> Double {
+        if reduceMotion { return 1 }
+        return ParticleEffectMotion.transition(
+            elapsed: transitionElapsed(date: date))
+    }
+
+    private func previousPhaseElapsed(date: Date) -> Double {
+        previousPhaseElapsedAtTransition
+            + transitionElapsed(date: date)
+    }
+
+    private func screenWarpStrength(date: Date) -> Double {
+        guard !reduceMotion else { return 0 }
+        let current = Self.screenWarpStrength(
+            phase: transferPhase,
+            direction: transferDirection,
+            elapsed: max(
+                0, date.timeIntervalSince(
+                    transferPhaseStartedAt)),
+            intensity: displayedIntensity,
+            progress: displayedProgress)
+        let weight = transitionWeight(date: date)
+        guard weight < 1,
+              previousTransferPhase != transferPhase else {
+            return current
+        }
+        let previous = Self.screenWarpStrength(
+            phase: previousTransferPhase,
+            direction: transferDirection,
+            elapsed: previousPhaseElapsed(date: date),
+            intensity: previousTransferPhase.intensity,
+            progress: previousTransferPhase.progress)
+        return ParticleEffectMotion.mix(previous, current, weight)
+    }
+
+    /// Positive values suck the pictured screen into the
+    /// centre; negative values open it back outward. The
+    /// gathering phase always pulls inward as the other
+    /// iPhone approaches. Completion releases with a small
+    /// rebound instead of snapping flat.
+    static func screenWarpStrength(
+        phase: ParticleTransferPhase,
+        direction: ParticleTransferDirection,
+        elapsed: Double,
+        intensity: Double? = nil,
+        progress: Double? = nil) -> Double {
+        switch phase {
+        case .idle:
+            return 0
+        case .gathering(let value):
+            let eased = ParticleEffectMotion.easeInOut(
+                intensity ?? value)
+            return 0.18 + 0.52 * eased
+        case .transferring(let value):
+            // Slow at both ends and strongest through the
+            // middle. The start and end strengths match the
+            // gathering and completion values, so the warp
+            // does not jump when the phase changes.
+            let eased = ParticleEffectMotion.easeInOut(
+                progress ?? value)
+            let strength = 0.58
+                + 0.42 * sin(Double.pi * eased)
+            return direction == .inward
+                ? strength : -strength * 0.82
+        case .complete:
+            let time = max(0, elapsed)
+            let release = 0.58
+                * (1 - ParticleEffectMotion.easeInOut(
+                    time / 1.15))
+                + 0.10 * exp(-time * 2.2) * sin(time * 7)
+            return direction == .inward
+                ? release : -release
         }
     }
 
@@ -2438,7 +2660,10 @@ struct ParticleSphereView: View {
     @ViewBuilder
     private var transferOverlay: some View {
         TimelineView(.animation(
-            minimumInterval: 1.0 / 30.0,
+            minimumInterval: fillsScreen
+                && (transferPhase != .idle
+                    || previousTransferPhase != .idle)
+                ? 1.0 / 60.0 : 1.0 / 30.0,
             paused: ParticleCode.sphereAnimationPaused(
                 reduceMotion: reduceMotion,
                 isVisible: isVisible))) { timeline in
@@ -2448,9 +2673,11 @@ struct ParticleSphereView: View {
                         .fill(RadialGradient(
                             colors: [
                                 Color.blue.opacity(
-                                    0.20 * transferPhase.intensity),
+                                    0.20 * overlayIntensity(
+                                        date: timeline.date)),
                                 Color.cyan.opacity(
-                                    0.08 * transferPhase.intensity),
+                                    0.08 * overlayIntensity(
+                                        date: timeline.date)),
                                 Color.blue.opacity(0),
                             ],
                             center: .center,
@@ -2461,7 +2688,7 @@ struct ParticleSphereView: View {
                                height: geometry.size.height)
                     if !reduceMotion {
                         Canvas { context, size in
-                            drawTransferSpirals(
+                            drawBlendedTransferSpirals(
                                 in: &context, size: size,
                                 date: timeline.date)
                         }
@@ -2513,37 +2740,130 @@ struct ParticleSphereView: View {
         .accessibilityHidden(true)
     }
 
+    private func overlayIntensity(date: Date) -> Double {
+        let weight = transitionWeight(date: date)
+        guard weight < 1,
+              previousTransferPhase != transferPhase else {
+            return displayedIntensity
+        }
+        return ParticleEffectMotion.mix(
+            previousTransferPhase.intensity,
+            displayedIntensity, weight)
+    }
+
+    private func drawBlendedTransferSpirals(
+        in context: inout GraphicsContext,
+        size: CGSize, date: Date) {
+        let weight = transitionWeight(date: date)
+        if weight < 1,
+           previousTransferPhase != transferPhase {
+            drawTransferSpirals(
+                in: &context, size: size,
+                phase: previousTransferPhase,
+                elapsed: previousPhaseElapsed(date: date),
+                intensity: previousTransferPhase.intensity,
+                progress: previousTransferPhase.progress,
+                opacityScale: 1 - weight)
+        }
+        drawTransferSpirals(
+            in: &context, size: size,
+            phase: transferPhase,
+            elapsed: max(
+                0, date.timeIntervalSince(
+                    transferPhaseStartedAt)),
+            intensity: displayedIntensity,
+            progress: displayedProgress,
+            opacityScale: weight)
+    }
+
     private func coreDiameter(side: CGFloat, date: Date) -> CGFloat {
-        let elapsed = max(
-            0, date.timeIntervalSince(transferPhaseStartedAt))
+        let current = coreDiameterValue(
+            phase: transferPhase,
+            elapsed: max(
+                0, date.timeIntervalSince(
+                    transferPhaseStartedAt)),
+            intensity: displayedIntensity,
+            progress: displayedProgress)
+        let weight = transitionWeight(date: date)
+        guard weight < 1,
+              previousTransferPhase != transferPhase else {
+            return side * CGFloat(max(0, current))
+        }
+        let previous = coreDiameterValue(
+            phase: previousTransferPhase,
+            elapsed: previousPhaseElapsed(date: date),
+            intensity: previousTransferPhase.intensity,
+            progress: previousTransferPhase.progress)
+        return side * CGFloat(max(
+            0, ParticleEffectMotion.mix(
+                previous, current, weight)))
+    }
+
+    private func coreDiameterValue(
+        phase: ParticleTransferPhase, elapsed: Double,
+        intensity: Double, progress: Double) -> Double {
         let pulse = reduceMotion
-            ? 0 : 0.08 * sin(elapsed * 7)
+            ? 0 : 0.035 * sin(elapsed * 5.2)
         let base: Double
-        switch transferPhase {
+        switch phase {
         case .idle:
             base = 0
-        case .gathering(let intensity):
-            base = 0.16 + 0.20 * intensity
-        case .transferring(let progress):
-            base = 0.34 + 0.22 * progress
+        case .gathering:
+            base = 0.16 + 0.20
+                * ParticleEffectMotion.easeInOut(intensity)
+        case .transferring:
+            base = 0.34 + 0.22
+                * ParticleEffectMotion.easeInOut(progress)
         case .complete:
-            base = elapsed < 0.16 ? 0.62 : 0.42
+            if elapsed < 0.22 {
+                base = ParticleEffectMotion.mix(
+                    0.56, 0.64,
+                    ParticleEffectMotion.easeInOut(
+                        elapsed / 0.22))
+            } else {
+                base = ParticleEffectMotion.mix(
+                    0.64, 0.42,
+                    ParticleEffectMotion.easeInOut(
+                        (elapsed - 0.22) / 0.78))
+            }
         }
-        return side * CGFloat(max(0, base + pulse))
+        return base + pulse
     }
 
     private func coreOpacity(date: Date) -> Double {
-        switch transferPhase {
+        let current = coreOpacityValue(
+            phase: transferPhase,
+            elapsed: max(
+                0, date.timeIntervalSince(
+                    transferPhaseStartedAt)),
+            intensity: displayedIntensity)
+        let weight = transitionWeight(date: date)
+        guard weight < 1,
+              previousTransferPhase != transferPhase else {
+            return current
+        }
+        let previous = coreOpacityValue(
+            phase: previousTransferPhase,
+            elapsed: previousPhaseElapsed(date: date),
+            intensity: previousTransferPhase.intensity)
+        return ParticleEffectMotion.mix(
+            previous, current, weight)
+    }
+
+    private func coreOpacityValue(
+        phase: ParticleTransferPhase, elapsed: Double,
+        intensity: Double) -> Double {
+        switch phase {
         case .idle:
             return 0
-        case .gathering(let intensity):
-            return 0.25 + 0.45 * intensity
+        case .gathering:
+            return 0.25 + 0.45
+                * ParticleEffectMotion.easeInOut(intensity)
         case .transferring:
             return 0.92
         case .complete:
-            let elapsed = max(
-                0, date.timeIntervalSince(transferPhaseStartedAt))
-            return elapsed < 0.2 ? 1 : 0.55
+            return 1 - 0.45
+                * ParticleEffectMotion.easeInOut(elapsed / 0.8)
         }
     }
 
@@ -2551,30 +2871,32 @@ struct ParticleSphereView: View {
         if reduceMotion { return 1 }
         let elapsed = max(
             0, date.timeIntervalSince(transferPhaseStartedAt))
-        let value = min(1, max(0, (elapsed - 0.10) / 0.45))
-        // A small overshoot, like a spring settling.
-        return 0.55 + 0.55 * value
-            + 0.10 * sin(value * Double.pi)
+        let value = ParticleEffectMotion.easeInOut(
+            (elapsed - 0.10) / 0.50)
+        // A small overshoot that settles exactly at 1.
+        return 0.72 + 0.28 * value
+            + 0.06 * sin(value * Double.pi)
     }
 
     private func checkmarkOpacity(date: Date) -> Double {
         if reduceMotion { return 1 }
         let elapsed = max(
             0, date.timeIntervalSince(transferPhaseStartedAt))
-        return min(1, max(0, (elapsed - 0.08) / 0.25))
+        return ParticleEffectMotion.easeInOut(
+            (elapsed - 0.08) / 0.34)
     }
 
     /// Five spiral arms turning into the centre while
     /// settings move, drawn under the grains' own trails.
     private func drawTransferSpirals(
         in context: inout GraphicsContext,
-        size: CGSize, date: Date) {
+        size: CGSize, phase: ParticleTransferPhase,
+        elapsed: Double, intensity rawIntensity: Double,
+        progress: Double, opacityScale: Double) {
         let side = Double(min(size.width, size.height))
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        let elapsed = max(
-            0, date.timeIntervalSince(transferPhaseStartedAt))
-        let intensity = transferPhase.intensity
-        guard intensity > 0 else { return }
+        let intensity = rawIntensity * opacityScale
+        guard intensity > 0.001 else { return }
         let direction: Double
         switch transferDirection {
         case .inward: direction = 1
@@ -2585,14 +2907,21 @@ struct ParticleSphereView: View {
             let steps = 80
             for step in 0...steps {
                 let fraction = Double(step) / Double(steps)
-                let radius = side * (0.045 + 0.43 * fraction)
-                    * (1 - 0.10 * transferPhase.progress)
+                let radiusFraction = (fillsScreen
+                    ? 0.025 + 0.60 * fraction
+                    : 0.045 + 0.43 * fraction)
+                    * (1 - 0.10
+                       * ParticleEffectMotion.easeInOut(progress))
                 let angle = Double(arm) * 2 * Double.pi / 5
                     + direction * (elapsed * 2.4
                                    + fraction * 5.6)
                 let point = CGPoint(
-                    x: Double(center.x) + radius * cos(angle),
-                    y: Double(center.y) + radius * sin(angle))
+                    x: Double(center.x)
+                        + Double(size.width) * radiusFraction
+                        * cos(angle),
+                    y: Double(center.y)
+                        + Double(size.height) * radiusFraction
+                        * sin(angle))
                 if step == 0 {
                     path.move(to: point)
                 } else {
@@ -2621,30 +2950,33 @@ struct ParticleSphereView: View {
         // Speed lines racing along the transfer direction:
         // inward on the sending iPhone, outward on the
         // receiving one.
-        if case .transferring = transferPhase {
+        if case .transferring = phase {
             var streaks = Path()
             for index in 0..<42 {
                 let seed = Double(index) * 0.61803398875
                 let cycleRaw = seed + elapsed * 0.85
-                let cycle = cycleRaw - floor(cycleRaw)
+                let cycle = ParticleEffectMotion.easeInOut(
+                    cycleRaw - floor(cycleRaw))
                 let angle = seed * 2 * Double.pi
                     + direction * elapsed * 0.45
+                let outer = fillsScreen ? 0.66 : 0.49
+                let inner = fillsScreen ? 0.08 : 0.15
                 let head = direction > 0
-                    ? 0.49 - 0.34 * cycle
-                    : 0.15 + 0.34 * cycle
+                    ? outer - (outer - inner) * cycle
+                    : inner + (outer - inner) * cycle
                 let tail = direction > 0
                     ? head + 0.075
                     : head - 0.075
                 streaks.move(to: CGPoint(
                     x: Double(center.x)
-                        + side * tail * cos(angle),
+                        + Double(size.width) * tail * cos(angle),
                     y: Double(center.y)
-                        + side * tail * sin(angle)))
+                        + Double(size.height) * tail * sin(angle)))
                 streaks.addLine(to: CGPoint(
                     x: Double(center.x)
-                        + side * head * cos(angle),
+                        + Double(size.width) * head * cos(angle),
                     y: Double(center.y)
-                        + side * head * sin(angle)))
+                        + Double(size.height) * head * sin(angle)))
             }
             context.stroke(
                 streaks,
@@ -2656,17 +2988,22 @@ struct ParticleSphereView: View {
                     lineCap: .round))
         }
         // Shockwave rings bursting out on completion.
-        if transferPhase == .complete {
+        if phase == .complete {
             for ringIndex in 0..<3 {
-                let value = (elapsed - Double(ringIndex) * 0.14)
-                    / 0.85
-                guard value > 0, value < 1 else { continue }
-                let radius = side * (0.08 + 0.42 * value)
+                let rawValue = (elapsed
+                    - Double(ringIndex) * 0.14) / 0.85
+                guard rawValue > 0, rawValue < 1 else { continue }
+                let value = ParticleEffectMotion.easeInOut(rawValue)
+                let radiusFraction = fillsScreen
+                    ? 0.05 + 0.72 * value
+                    : 0.08 + 0.42 * value
+                let radiusX = Double(size.width) * radiusFraction
+                let radiusY = Double(size.height) * radiusFraction
                 var wave = Path()
                 wave.addEllipse(in: CGRect(
-                    x: Double(center.x) - radius,
-                    y: Double(center.y) - radius,
-                    width: radius * 2, height: radius * 2))
+                    x: Double(center.x) - radiusX,
+                    y: Double(center.y) - radiusY,
+                    width: radiusX * 2, height: radiusY * 2))
                 context.stroke(
                     wave,
                     with: .color(Color(
@@ -2679,13 +3016,17 @@ struct ParticleSphereView: View {
             }
         }
         // A dashed ring contracting toward the core.
-        let ringRadius = side * (0.47 - 0.13 * intensity)
+        let ringFraction = (fillsScreen
+            ? 0.64 - 0.18 * intensity
+            : 0.47 - 0.13 * intensity)
             * (1 + 0.018 * sin(elapsed * 5))
+        let ringRadiusX = Double(size.width) * ringFraction
+        let ringRadiusY = Double(size.height) * ringFraction
         var ring = Path()
         ring.addEllipse(in: CGRect(
-            x: Double(center.x) - ringRadius,
-            y: Double(center.y) - ringRadius,
-            width: ringRadius * 2, height: ringRadius * 2))
+            x: Double(center.x) - ringRadiusX,
+            y: Double(center.y) - ringRadiusY,
+            width: ringRadiusX * 2, height: ringRadiusY * 2))
         context.stroke(
             ring,
             with: .color(Color.blue.opacity(0.28 * intensity)),
@@ -2694,6 +3035,54 @@ struct ParticleSphereView: View {
                 lineCap: .round,
                 dash: [2, 7],
                 dashPhase: CGFloat(elapsed * 26 * direction)))
+    }
+
+    /// Faint rings and spokes reaching every edge of an
+    /// effect screen. They are part of the warped scene, so
+    /// the bending of the screen itself is visible even
+    /// where no grain happens to be.
+    private func drawFullScreenBackdrop(
+        in context: inout GraphicsContext,
+        size: CGSize, date: Date) {
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let intensity = overlayIntensity(date: date)
+        let elapsed = reduceMotion ? 0 : max(
+            0, date.timeIntervalSince(transferPhaseStartedAt))
+        let direction: Double =
+            transferDirection == .inward ? 1 : -1
+        var rings = Path()
+        for index in 1...9 {
+            let fraction = Double(index) / 9 * 0.78
+            let radiusX = Double(size.width) * fraction
+            let radiusY = Double(size.height) * fraction
+            rings.addEllipse(in: CGRect(
+                x: Double(center.x) - radiusX,
+                y: Double(center.y) - radiusY,
+                width: radiusX * 2, height: radiusY * 2))
+        }
+        context.stroke(
+            rings,
+            with: .color(Color.blue.opacity(
+                (colorScheme == .dark ? 0.10 : 0.08)
+                    + 0.10 * intensity)),
+            style: StrokeStyle(lineWidth: 1))
+        var spokes = Path()
+        for index in 0..<24 {
+            let angle = Double(index) * Double.pi / 12
+                + direction * elapsed * 0.08
+            spokes.move(to: center)
+            spokes.addLine(to: CGPoint(
+                x: Double(center.x)
+                    + Double(size.width) * 0.78 * cos(angle),
+                y: Double(center.y)
+                    + Double(size.height) * 0.78 * sin(angle)))
+        }
+        context.stroke(
+            spokes,
+            with: .color(Color.cyan.opacity(
+                (colorScheme == .dark ? 0.055 : 0.045)
+                    + 0.07 * intensity)),
+            style: StrokeStyle(lineWidth: 1))
     }
 
     /// The alternating chrominance layer. Each pair of frames
@@ -2719,11 +3108,19 @@ struct ParticleSphereView: View {
     private func draw(in context: inout GraphicsContext,
                       size: CGSize, date: Date) {
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        let sphereRadius = Double(min(size.width, size.height)) * 0.425
+        // On an effect screen the cloud is stretched over
+        // the whole display instead of sitting as a small
+        // sphere in the middle: grains begin at the edges
+        // and corners and are pulled across the full height.
+        let sphereRadiusX = Double(size.width)
+            * (fillsScreen ? 0.54 : 0.425)
+        let sphereRadiusY = Double(size.height)
+            * (fillsScreen ? 0.54 : 0.425)
         // One diameter for every grain on screen: decorative,
         // data and sync grains alike, near or far.
         let grainDiameter = max(
-            1.35, Double(min(size.width, size.height)) * 0.0046)
+            1.35, Double(min(size.width, size.height))
+                * (fillsScreen ? 0.0052 : 0.0046))
         let time = reduceMotion
             ? 0 : date.timeIntervalSinceReferenceDate
         // One slow turn in about forty seconds, with a gentle
@@ -2745,8 +3142,10 @@ struct ParticleSphereView: View {
             let perspective = 3.4 / (3.4 - z2)
             let depth = min(1, max(0, (z2 + 1.15) / 2.3))
             return Projected(
-                x: Double(center.x) + x1 * sphereRadius * perspective,
-                y: Double(center.y) + y1 * sphereRadius * perspective,
+                x: Double(center.x)
+                    + x1 * sphereRadiusX * perspective,
+                y: Double(center.y)
+                    + y1 * sphereRadiusY * perspective,
                 alpha: alpha * (0.16 + 0.84 * pow(depth, 1.35)),
                 shade: min(1, max(0, shade * 0.75 + depth * 0.25)),
                 trailX: Double(center.x), trailY: Double(center.y),
@@ -2775,82 +3174,104 @@ struct ParticleSphereView: View {
                     + (dx * sinTwist + dy * cosTwist) * radialScale)
         }
         func transformed(
-            _ grain: Projected, phase: Double, speed: Double,
-            index: Int) -> Projected {
+            _ grain: Projected, grainPhase: Double,
+            speed: Double, index: Int,
+            phase: ParticleTransferPhase, elapsed: Double,
+            intensity: Double, progress: Double) -> Projected {
             var result = grain
-            switch transferPhase {
+            switch phase {
             case .idle:
                 return result
-            case .gathering(let intensity):
-                let pull = reduceMotion ? intensity : intensity
+            case .gathering:
+                let easedIntensity =
+                    ParticleEffectMotion.easeInOut(intensity)
+                let pull = reduceMotion ? easedIntensity
+                    : easedIntensity
                     * (0.72 + 0.28 * sin(
-                        time * 2.2 + phase * 2 * Double.pi))
+                        time * 2.2
+                        + grainPhase * 2 * Double.pi))
                 let point = transferPoint(
                     grain,
                     radialScale: 1 - 0.13 * pull,
                     twist: reduceMotion
-                        ? 0.18 * intensity
+                        ? 0.18 * easedIntensity
                         : 0.28 * pull * sin(
-                            time * 1.5 + phase * 2 * Double.pi))
+                            time * 1.5
+                            + grainPhase * 2 * Double.pi))
                 result.x = point.x
                 result.y = point.y
                 result.alpha = min(
-                    1, grain.alpha * (1 + 0.35 * intensity))
+                    1, grain.alpha
+                        * (1 + 0.35 * easedIntensity))
                 result.shade = min(
-                    1, grain.shade + 0.18 * intensity)
+                    1, grain.shade + 0.18 * easedIntensity)
                 return result
-            case .transferring(let progress):
+            case .transferring:
+                let easedProgress =
+                    ParticleEffectMotion.easeInOut(progress)
                 if reduceMotion {
                     let point = transferPoint(
                         grain,
-                        radialScale: 1 - 0.22 * progress,
+                        radialScale: 1 - 0.22 * easedProgress,
                         twist: transferDirection == .outward
-                            ? -0.35 * progress : 0.35 * progress)
+                            ? -0.35 * easedProgress
+                            : 0.35 * easedProgress)
                     result.x = point.x
                     result.y = point.y
                     result.alpha = min(
-                        1, grain.alpha * (1 + 0.25 * progress))
+                        1, grain.alpha
+                            * (1 + 0.25 * easedProgress))
                     return result
                 }
                 let inward = transferDirection == .inward
-                let cycleRaw = phase
-                    + transferElapsed * (0.34 + 0.24 * speed)
-                    + progress * 0.55
+                let cycleRaw = grainPhase
+                    + elapsed * (0.34 + 0.24 * speed)
+                    + easedProgress * 0.55
                 let cycle = cycleRaw - floor(cycleRaw)
+                // Each grain's journey is slow at both ends
+                // and faster through the middle. Its alpha
+                // is zero at the wrap point, so the loop
+                // itself has no visible seam.
+                let easedCycle =
+                    ParticleEffectMotion.easeInOut(cycle)
                 func radialAndTwist(
                     _ value: Double) -> (Double, Double) {
                     if inward {
                         return (
                             pow(1 - value, 1.45) * 0.98 + 0.015,
                             value * value * 6.8
-                                + transferElapsed * 0.75)
+                                + elapsed * 0.75)
                     }
                     return (
                         pow(value, 0.72) * 0.98 + 0.015,
                         -(value * value * 6.8
-                          + transferElapsed * 0.75))
+                          + elapsed * 0.75))
                 }
-                let (radialScale, twist) = radialAndTwist(cycle)
+                let (radialScale, twist) =
+                    radialAndTwist(easedCycle)
                 let point = transferPoint(
                     grain, radialScale: radialScale, twist: twist)
                 result.x = point.x
                 result.y = point.y
                 let fade = pow(sin(Double.pi * cycle), 0.35)
                 let brightness = inward
-                    ? 0.38 + 1.05 * cycle
-                    : 1.22 - 0.42 * cycle
+                    ? 0.38 + 1.05 * easedCycle
+                    : 1.22 - 0.42 * easedCycle
                 result.alpha = min(
                     1, grain.alpha * fade * brightness * 1.35)
                 result.shade = min(
-                    1, grain.shade + (inward ? 0.38 * cycle
-                                              : 0.38 * (1 - cycle)))
+                    1, grain.shade
+                        + (inward ? 0.38 * easedCycle
+                           : 0.38 * (1 - easedCycle)))
                 // Trails on alternate decorative grains and
                 // every data grain: dense enough to read as
                 // streams, without doubling the drawing work.
                 if index % 2 == 0 || index >= 13000 {
                     let previous = max(0, cycle - 0.09)
                     let (previousScale, previousTwist) =
-                        radialAndTwist(previous)
+                        radialAndTwist(
+                            ParticleEffectMotion.easeInOut(
+                                previous))
                     let trail = transferPoint(
                         grain, radialScale: previousScale,
                         twist: previousTwist)
@@ -2863,16 +3284,17 @@ struct ParticleSphereView: View {
                 if reduceMotion { return result }
                 let radialScale: Double
                 let twist: Double
-                if transferElapsed < 0.16 {
-                    let value = transferElapsed / 0.16
-                    radialScale = 0.34 - 0.24 * value
+                if elapsed < 0.22 {
+                    let value = ParticleEffectMotion.easeInOut(
+                        elapsed / 0.22)
+                    radialScale = ParticleEffectMotion.mix(
+                        0.42, 0.10, value)
                     twist = value * 1.8
                 } else {
-                    let value = min(
-                        1, (transferElapsed - 0.16) / 0.72)
-                    let eased = 1 - pow(1 - value, 3)
-                    radialScale = 0.10 + 0.90 * eased
-                        + 0.06 * sin(value * Double.pi)
+                    let value = ParticleEffectMotion.easeInOut(
+                        (elapsed - 0.22) / 0.78)
+                    radialScale = 0.10 + 0.90 * value
+                        + 0.045 * sin(value * Double.pi)
                     twist = (1 - value) * 1.8
                 }
                 let point = transferPoint(
@@ -2888,10 +3310,52 @@ struct ParticleSphereView: View {
                         twist: twist - 0.16)
                     result.trailX = trail.x
                     result.trailY = trail.y
-                    result.hasTrail = transferElapsed < 0.9
+                    result.hasTrail = elapsed < 0.9
                 }
                 return result
             }
+        }
+
+        // Blend the outgoing and incoming phase for every
+        // grain. Positions, alpha, shade and trails all
+        // cross over with the same ease-in-out weight, so
+        // no grain teleports when the phase changes.
+        let blendWeight = transitionWeight(date: date)
+        let previousElapsed = reduceMotion ? 0
+            : previousPhaseElapsed(date: date)
+        func blendedTransformed(
+            _ grain: Projected, grainPhase: Double,
+            speed: Double, index: Int) -> Projected {
+            let current = transformed(
+                grain, grainPhase: grainPhase, speed: speed,
+                index: index, phase: transferPhase,
+                elapsed: transferElapsed,
+                intensity: displayedIntensity,
+                progress: displayedProgress)
+            guard blendWeight < 1,
+                  previousTransferPhase != transferPhase else {
+                return current
+            }
+            let previous = transformed(
+                grain, grainPhase: grainPhase, speed: speed,
+                index: index, phase: previousTransferPhase,
+                elapsed: previousElapsed,
+                intensity: previousTransferPhase.intensity,
+                progress: previousTransferPhase.progress)
+            return Projected(
+                x: ParticleEffectMotion.mix(
+                    previous.x, current.x, blendWeight),
+                y: ParticleEffectMotion.mix(
+                    previous.y, current.y, blendWeight),
+                alpha: ParticleEffectMotion.mix(
+                    previous.alpha, current.alpha, blendWeight),
+                shade: ParticleEffectMotion.mix(
+                    previous.shade, current.shade, blendWeight),
+                trailX: ParticleEffectMotion.mix(
+                    previous.trailX, current.trailX, blendWeight),
+                trailY: ParticleEffectMotion.mix(
+                    previous.trailY, current.trailY, blendWeight),
+                hasTrail: previous.hasTrail || current.hasTrail)
         }
 
         var projected: [Projected] = []
@@ -2904,13 +3368,13 @@ struct ParticleSphereView: View {
                 + (reduceMotion ? 0 : time * 0.012 * (1 - grain.y * grain.y))
             let breathe = reduceMotion ? 1
                 : 1 + 0.012 * sin(time * 0.7 + grain.phase * 2 * Double.pi)
-            projected.append(transformed(
+            projected.append(blendedTransformed(
                 project(
                     x: grain.x * breathe, y: grain.y * breathe,
                     z: grain.z * breathe,
                     alpha: grain.alpha, shade: grain.shade,
                     turn: swirl),
-                phase: grain.phase, speed: grain.speed,
+                grainPhase: grain.phase, speed: grain.speed,
                 index: index))
         }
         // The data and sync grains ride on the sphere's surface,
@@ -2919,14 +3383,18 @@ struct ParticleSphereView: View {
         for (offset, particle) in particles.enumerated() {
             let r2 = particle.x * particle.x + particle.y * particle.y
             let z = sqrt(max(0, 1 - r2)) * 0.86
-            projected.append(transformed(
+            projected.append(blendedTransformed(
                 project(
                     x: particle.x * 0.96, y: particle.y * 0.96, z: z,
                     alpha: 0.88, shade: 0.35, turn: angleY),
-                phase: particle.phase, speed: 1,
+                grainPhase: particle.phase, speed: 1,
                 index: 13000 + offset))
         }
 
+        if fillsScreen {
+            drawFullScreenBackdrop(
+                in: &context, size: size, date: date)
+        }
         // Thousands of grains are grouped by shade and opacity
         // into a few dozen paths, faint grains first, so the
         // cloud can stay dense without redrawing every grain

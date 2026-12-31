@@ -291,7 +291,7 @@ struct ContentView: View {
         // The receiving side of Pudd1eShare presses
         // nothing: when a sender is brought close, this
         // screen opens by itself.
-        .sheet(isPresented: Binding(
+        .fullScreenCover(isPresented: Binding(
             get: { shareReceiver.presentation != nil },
             set: { if !$0 { shareReceiver.cancel() } })) {
             Pudd1eShareReceiverView(receiver: shareReceiver) {
@@ -1797,6 +1797,12 @@ struct AboutView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Text(CL("Pudd1eShareとカメラ読み取り後の効果音は、Kinoton「Deep Whoosh #1」、arseniiv「glass chimes loop」、ani_music「ANI - Champagne flute - Hard 1a」、BMacZero「Thud2」のCC0音源を加工して使用しています。",
+                        "The Pudd1eShare and after-camera-read sound effects are edited from the CC0 sound sources “Deep Whoosh #1” by Kinoton, “glass chimes loop” by arseniiv, “ANI - Champagne flute - Hard 1a” by ani_music, and “Thud2” by BMacZero.",
+                        "Pudd1eShare 与相机读取后的音效由 Kinoton 的“Deep Whoosh #1”、arseniiv 的“glass chimes loop”、ani_music 的“ANI - Champagne flute - Hard 1a”和 BMacZero 的“Thud2”等 CC0 音源加工而成。",
+                        "Los efectos de sonido de Pudd1eShare y después de leer con la cámara están editados a partir de las fuentes de sonido CC0 «Deep Whoosh #1» de Kinoton, «glass chimes loop» de arseniiv, «ANI - Champagne flute - Hard 1a» de ani_music y «Thud2» de BMacZero."))
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 SettingsValueRow(title: L("バージョン"),
                                  symbol: "info.circle.fill", color: .gray,
                                  value: version)

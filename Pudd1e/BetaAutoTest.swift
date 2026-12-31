@@ -1988,23 +1988,71 @@ enum BetaAutoTestCatalogue {
             "Beta-only effect playback",
             "仅限测试版的效果播放",
             "Reproducción de efectos solo en beta",
-            "Pudd1eShareのする側とされる側、カメラで読み込んだ後の3つのエフェクトと、接続・吸い込み・流入・完了・失敗の5つの音を意図して再生でき、正式版では出ないことを確認します。自動テストでは音を鳴らしません。",
-            "Confirm the three effects — Pudd1eShare sending, Pudd1eShare receiving and after reading with the camera — and the five sounds — connection, sucked-in, streaming-in, completion and failure — can be played on purpose, and that the mode does not appear in release versions. Automatic tests do not play sound.",
-            "确认可以主动播放 Pudd1eShare 发送方、接收方和相机读取后的 3 种效果，以及连接、吸入、流入、完成、失败 5 种声音，且正式版不显示此模式。自动测试不会播放声音。",
-            "Confirma que los tres efectos —envío de Pudd1eShare, recepción de Pudd1eShare y después de leer con la cámara— y los cinco sonidos —conexión, absorción, entrada, finalización y fallo— se pueden reproducir a propósito, y que el modo no aparece en versiones finales. Las pruebas automáticas no reproducen sonido."
+            "Pudd1eShareのする側とされる側、カメラで読み込んだ後の3つのエフェクトを画面全体で再生でき、画面そのものが中心へ歪んで吸い込まれる向きと外へ開く向きが正しく、最初と最後はゆっくり、途中は速い滑らかな動きで段階同士が継ぎ目なくつながり、接続・吸い込み・流入・完了・失敗の5つの自然な効果音ファイルが入っていて意図して再生でき、正式版では出ず、する側の説明文がアプリ内に表示されないことを確認します。自動テストでは音を鳴らしません。",
+            "Confirm the three effects — Pudd1eShare sending, Pudd1eShare receiving and after reading with the camera — can be played over the whole display, that the pictured screen warps into the centre and back outward in the correct directions, that motion is smooth and ease-in-out with seamless joins between phases, and that the five natural sound-effect files — connection, sucked-in, streaming-in, completion and failure — are bundled and can be played on purpose, without the mode appearing in release versions, and that no explanatory caption for the sending effect appears in the app. Automatic tests do not play sound.",
+            "确认可以在整个画面上主动播放 Pudd1eShare 发送方、接收方和相机读取后的 3 种效果，画面本身向中心扭曲吸入和向外展开的方向正确，动作平滑且先慢后快再慢、阶段之间无缝衔接，连接、吸入、流入、完成、失败 5 种自然音效文件已包含并可主动播放，且正式版不显示此模式，发送方效果的说明文字也不会显示在应用内。自动测试不会播放声音。",
+            "Confirma que los tres efectos —envío de Pudd1eShare, recepción de Pudd1eShare y después de leer con la cámara— se pueden reproducir en toda la pantalla, que la pantalla se deforma hacia el centro y se abre hacia fuera en las direcciones correctas, que el movimiento es suave, despacio al principio y al final y más rápido en el medio, con uniones sin costuras entre fases, y que los cinco archivos de efectos naturales —conexión, absorción, entrada, finalización y fallo— están incluidos y se pueden reproducir a propósito, sin que el modo aparezca en versiones finales y sin que aparezca en la app un texto explicativo del efecto de envío. Las pruebas automáticas no reproducen sonido."
         ) { _ in
-            verdict(
+            let soundNames = [
+                "Pudd1eShareConnect", "Pudd1eShareInward",
+                "Pudd1eShareOutward", "Pudd1eShareSuccess",
+                "Pudd1eShareFailure",
+            ]
+            let soundsBundled = soundNames.allSatisfy { name in
+                Bundle.main.url(
+                    forResource: name, withExtension: "wav",
+                    subdirectory: "Sounds") != nil
+                    || Bundle.main.url(
+                        forResource: name,
+                        withExtension: "wav") != nil
+            }
+            let easingIsEaseInOut =
+                ParticleEffectMotion.easeInOut(0) == 0
+                && ParticleEffectMotion.easeInOut(1) == 1
+                && ParticleEffectMotion.easeInOut(0.25) < 0.25
+                && ParticleEffectMotion.easeInOut(0.75) > 0.75
+            let warpJoinsSeamlessly = abs(
+                ParticleSphereView.screenWarpStrength(
+                    phase: .gathering(0.85),
+                    direction: .inward, elapsed: 0)
+                - ParticleSphereView.screenWarpStrength(
+                    phase: .transferring(0),
+                    direction: .inward, elapsed: 0)) < 0.12
+                && abs(
+                    ParticleSphereView.screenWarpStrength(
+                        phase: .transferring(1),
+                        direction: .inward, elapsed: 0)
+                    - ParticleSphereView.screenWarpStrength(
+                        phase: .complete,
+                        direction: .inward, elapsed: 0)) < 0.001
+            return verdict(
                 BetaBuild.isBeta
                     && BetaBuild.isBeta(version: "27 Beta 17")
                     && !BetaBuild.isBeta(version: "27")
                     && BetaEffectKind.allCases.count == 3
+                    && BetaEffectKind.pudd1eShareSender.detail == nil
                     && BetaEffectKind.allCases.map(\.direction)
                         == [.inward, .outward, .outward]
                     && BetaEffectSoundKind.allCases.count == 5
+                    && ParticleSphereView.screenWarpStrength(
+                        phase: .transferring(0.5),
+                        direction: .inward, elapsed: 0) > 0
+                    && ParticleSphereView.screenWarpStrength(
+                        phase: .transferring(0.5),
+                        direction: .outward, elapsed: 0) < 0
+                    && ParticleSphereView.screenWarpStrength(
+                        phase: .idle,
+                        direction: .inward, elapsed: 0) == 0
+                    && soundsBundled
+                    && easingIsEaseInOut
+                    && warpJoinsSeamlessly
                     && catalogueText.contains(
                         BetaEffectPlaybackView.title),
                 "effects: \(BetaEffectKind.allCases.count), "
-                    + "sounds: \(BetaEffectSoundKind.allCases.count)")
+                    + "sounds: \(BetaEffectSoundKind.allCases.count), "
+                    + "bundled: \(soundsBundled), "
+                    + "easing: \(easingIsEaseInOut), "
+                    + "seamless: \(warpJoinsSeamlessly)")
         },
         definition(
             "auto-photo-permission",

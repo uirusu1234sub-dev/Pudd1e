@@ -5,7 +5,7 @@
 //
 // The sending side presses the Pudd1eShare button. That
 // iPhone advertises a Pudd1e Bluetooth Low Energy service
-// while the sheet is open. The receiving side presses
+// while the sending screen is open. The receiving side presses
 // nothing: Pudd1e listens for that service by itself while
 // the app is open (and, once Bluetooth permission has been
 // granted, while it is in the background), watches the
@@ -14,7 +14,8 @@
 // itself and receives the unified settings code (preset
 // state and profile values together, device identifiers
 // already removed by the caller). The receiving screen then
-// opens by itself with the grains streaming in. Nothing is
+// opens by itself over the whole display, with the
+// pictured screen warping outward as grains stream in. Nothing is
 // applied on receipt: the receiving side confirms first,
 // and restoration is only staged, exactly like every other
 // restore path. Works offline and on models without a
@@ -813,79 +814,20 @@ final class Pudd1eShareReceiver: ObservableObject {
     }
 }
 
-// MARK: - Shared large frame
-
-/// The large, unmistakable frame both Pudd1eShare screens
-/// put around the blue grains.
-struct Pudd1eShareFrame<Content: View>: View {
-    var isActive = false
-    @ViewBuilder var content: Content
-
-    @Environment(\.accessibilityReduceMotion)
-    private var reduceMotion
-
-    var body: some View {
-        content
-            .padding(12)
-            .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
-                in: RoundedRectangle(
-                    cornerRadius: 32, style: .continuous))
-            .overlay { border }
-            .shadow(color: Color.blue.opacity(isActive ? 0.30 : 0.18),
-                    radius: isActive ? 24 : 18, y: 6)
-    }
-
-    /// While settings move, light runs around the frame.
-    @ViewBuilder
-    private var border: some View {
-        if isActive, !reduceMotion {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) {
-                timeline in
-                RoundedRectangle(
-                    cornerRadius: 32, style: .continuous)
-                    .strokeBorder(
-                        AngularGradient(
-                            colors: [
-                                Color.blue.opacity(0.35),
-                                Color.cyan,
-                                Color.white.opacity(0.95),
-                                Color.blue,
-                                Color.blue.opacity(0.35),
-                            ],
-                            center: .center,
-                            angle: .degrees(
-                                timeline.date
-                                    .timeIntervalSinceReferenceDate
-                                    * 70)),
-                        lineWidth: 3)
-            }
-            .allowsHitTesting(false)
-        } else {
-            RoundedRectangle(
-                cornerRadius: 32, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.blue.opacity(0.85),
-                            Color.cyan.opacity(0.55),
-                            Color.blue.opacity(0.35),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing),
-                    lineWidth: 2.5)
-        }
-    }
-}
-
 // MARK: - Sound
 
-/// Pudd1eShare sounds, synthesized in the app so no audio
-/// file is bundled. The sending iPhone hears a falling
-/// sweep as the grains are sucked in; the receiving iPhone
-/// hears a rising sweep as they stream in. Completion is a
-/// bright arpeggio. The ambient audio session respects the
-/// silent switch and mixes with other audio.
+/// Pudd1eShare sounds, played from bundled sampled
+/// sounds rather than synthesized tones: glass
+/// chimes for connection, air moving inward or outward
+/// with faint glass underneath while settings move, a
+/// champagne flute with glass chimes on completion, and
+/// a soft low thud on failure. The source sounds are
+/// CC0; provenance is listed in the README credits and in
+/// the app information screen. Transfer sounds loop from
+/// files whose ends are crossfaded, and every start and
+/// stop fades, so there are no clicks or seams. The
+/// ambient audio session respects the silent switch and
+/// mixes with other audio.
 @MainActor
 final class Pudd1eShareSoundPlayer {
     static let shared = Pudd1eShareSoundPlayer()
@@ -895,37 +837,63 @@ final class Pudd1eShareSoundPlayer {
         case outward
     }
 
-    private let engine = AVAudioEngine()
-    private let player = AVAudioPlayerNode()
-    private let format = AVAudioFormat(
-        standardFormatWithSampleRate: 44_100, channels: 1)!
-    private var attached = false
+    private enum Sound: String {
+        case connect = "Pudd1eShareConnect"
+        case inward = "Pudd1eShareInward"
+        case outward = "Pudd1eShareOutward"
+        case success = "Pudd1eShareSuccess"
+        case failure = "Pudd1eShareFailure"
+
+        var volume: Float {
+            switch self {
+            case .connect: return 0.72
+            case .inward, .outward: return 0.58
+            case .success: return 0.82
+            case .failure: return 0.78
+            }
+        }
+    }
+
+    private var transferPlayer: AVAudioPlayer?
+    private var oneShotPlayer: AVAudioPlayer?
     private var transferDirection: Direction?
 
     private init() {}
 
     func playConnect() {
-        play(toneBuffer(notes: [
-            (880, 0, 0.28, 0.20),
-            (1318.5, 0.09, 0.36, 0.18),
-        ], duration: 0.55))
+        playOneShot(.connect)
     }
 
     func startTransfer(direction: Direction) {
-        guard transferDirection != direction else { return }
-        stopTransfer()
-        guard prepare() else { return }
+        guard transferDirection != direction
+                || transferPlayer?.isPlaying != true else {
+            return
+        }
+        fadeOut(oneShotPlayer, duration: 0.25)
+        oneShotPlayer = nil
+        fadeOut(transferPlayer, duration: 0.18)
+        transferPlayer = nil
         transferDirection = direction
-        player.scheduleBuffer(
-            transferBuffer(direction: direction),
-            at: nil, options: .loops)
+        let sound: Sound = direction == .inward
+            ? .inward : .outward
+        guard prepareSession(),
+              let player = loadPlayer(for: sound) else {
+            transferDirection = nil
+            return
+        }
+        player.numberOfLoops = -1
+        player.volume = 0
         player.play()
+        player.setVolume(sound.volume, fadeDuration: 0.35)
+        transferPlayer = player
     }
 
     func stopTransfer() {
-        guard transferDirection != nil else { return }
+        guard transferDirection != nil
+                || transferPlayer != nil else { return }
         transferDirection = nil
-        player.stop()
+        fadeOut(transferPlayer, duration: 0.22)
+        transferPlayer = nil
     }
 
     /// Stops whatever is playing, including a one-shot
@@ -933,134 +901,78 @@ final class Pudd1eShareSoundPlayer {
     /// effect playback mode uses this for its stop button.
     func stop() {
         transferDirection = nil
-        player.stop()
+        fadeOut(transferPlayer, duration: 0.12)
+        fadeOut(oneShotPlayer, duration: 0.12)
+        transferPlayer = nil
+        oneShotPlayer = nil
     }
 
     func playSuccess() {
         stopTransfer()
-        play(toneBuffer(notes: [
-            (1046.5, 0, 0.55, 0.20),
-            (1318.5, 0.10, 0.55, 0.20),
-            (1568, 0.20, 0.65, 0.20),
-            (2093, 0.32, 0.80, 0.16),
-        ], duration: 1.2))
+        playOneShot(.success)
     }
 
     func playFailure() {
         stopTransfer()
-        play(toneBuffer(notes: [
-            (329.6, 0, 0.42, 0.16),
-            (246.9, 0.14, 0.50, 0.15),
-        ], duration: 0.75))
+        playOneShot(.failure)
     }
 
-    private func prepare() -> Bool {
-        if !attached {
-            engine.attach(player)
-            engine.connect(
-                player, to: engine.mainMixerNode, format: format)
-            player.volume = 0.6
-            attached = true
+    private func playOneShot(_ sound: Sound) {
+        fadeOut(oneShotPlayer, duration: 0.12)
+        oneShotPlayer = nil
+        guard prepareSession(),
+              let player = loadPlayer(for: sound) else {
+            return
         }
+        player.numberOfLoops = 0
+        player.volume = sound.volume
+        player.play()
+        oneShotPlayer = player
+    }
+
+    private func loadPlayer(for sound: Sound) -> AVAudioPlayer? {
+        // XcodeGen may copy the Sounds folder flat into the
+        // bundle or keep it as a subdirectory; accept both.
+        let url = Bundle.main.url(
+            forResource: sound.rawValue, withExtension: "wav",
+            subdirectory: "Sounds")
+            ?? Bundle.main.url(
+                forResource: sound.rawValue,
+                withExtension: "wav")
+        guard let url,
+              let player = try? AVAudioPlayer(contentsOf: url)
+        else { return nil }
+        player.prepareToPlay()
+        return player
+    }
+
+    private func fadeOut(
+        _ player: AVAudioPlayer?, duration: TimeInterval) {
+        guard let player, player.isPlaying else { return }
+        player.setVolume(0, fadeDuration: duration)
+        Task { @MainActor in
+            try? await Task.sleep(
+                for: .milliseconds(Int(duration * 1000) + 30))
+            player.stop()
+            player.currentTime = 0
+        }
+    }
+
+    private func prepareSession() -> Bool {
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(
                 .ambient, mode: .default,
                 options: [.mixWithOthers])
             try session.setActive(true)
-            if !engine.isRunning {
-                try engine.start()
-            }
             return true
         } catch {
             return false
         }
     }
-
-    private func play(_ buffer: AVAudioPCMBuffer) {
-        guard prepare() else { return }
-        player.stop()
-        player.scheduleBuffer(buffer)
-        player.play()
-    }
-
-    private func makeBuffer(
-        duration: Double,
-        sample: (Double) -> Double) -> AVAudioPCMBuffer {
-        let frameCount = AVAudioFrameCount(
-            duration * format.sampleRate)
-        let buffer = AVAudioPCMBuffer(
-            pcmFormat: format, frameCapacity: frameCount)!
-        buffer.frameLength = frameCount
-        let channel = buffer.floatChannelData![0]
-        for frame in 0..<Int(frameCount) {
-            let time = Double(frame) / format.sampleRate
-            channel[frame] = Float(
-                min(1, max(-1, sample(time))))
-        }
-        return buffer
-    }
-
-    /// Sine notes with a soft harmonic and a smooth
-    /// attack and decay, so nothing clicks.
-    private func toneBuffer(
-        notes: [(frequency: Double, start: Double,
-                 duration: Double, amplitude: Double)],
-        duration: Double) -> AVAudioPCMBuffer {
-        makeBuffer(duration: duration) { time in
-            var value = 0.0
-            for note in notes {
-                let local = time - note.start
-                guard local >= 0, local < note.duration
-                else { continue }
-                let envelope = sin(
-                    Double.pi * local / note.duration)
-                let phase = 2 * Double.pi
-                    * note.frequency * local
-                value += note.amplitude * envelope * envelope
-                    * (sin(phase) + 0.35 * sin(phase * 2)
-                       + 0.12 * sin(phase * 3))
-            }
-            return value
-        }
-    }
-
-    /// A looping sweep with filtered noise: falling and
-    /// darkening while grains are sucked in, rising and
-    /// brightening while they stream in. The envelope is
-    /// zero at both ends, so the loop does not click.
-    private func transferBuffer(
-        direction: Direction) -> AVAudioPCMBuffer {
-        let duration = 2.8
-        var seed: UInt64 = 0x9E3779B97F4A7C15
-        var filteredNoise = 0.0
-        return makeBuffer(duration: duration) { time in
-            let fraction = time / duration
-            let envelope = pow(sin(Double.pi * fraction), 1.5)
-            let startFrequency = direction == .inward
-                ? 1500.0 : 520.0
-            let endFrequency = direction == .inward
-                ? 520.0 : 1500.0
-            let sweepRate = (endFrequency - startFrequency)
-                / duration
-            let phase = 2 * Double.pi
-                * (startFrequency * time
-                   + 0.5 * sweepRate * time * time)
-            seed = seed &* 6364136223846793005
-                &+ 1442695040888963407
-            let noise = Double((seed >> 33) % 200000) / 100000
-                - 1
-            let coefficient = direction == .inward
-                ? 0.30 - 0.25 * fraction
-                : 0.05 + 0.25 * fraction
-            filteredNoise += coefficient * (noise - filteredNoise)
-            return envelope * (0.10 * sin(phase)
-                               + 0.16 * filteredNoise)
-        }
-    }
 }
 
-// MARK: - Sending sheet
+// MARK: - Sending screen
 
 struct Pudd1eShareSenderView: View {
     let code: String
@@ -1164,47 +1076,69 @@ struct Pudd1eShareSenderView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 24) {
-                Pudd1eShareFrame(
-                    isActive: transferPhase != .idle) {
-                    ParticleSphereView(
-                        particles: particles, code: code,
-                        transferPhase: transferPhase,
-                        transferDirection: transferDirection)
-                        .accessibilityLabel(CL(
-                            "青い粒子の球",
-                            "Sphere of blue particles",
-                            "蓝色粒子球",
-                            "Esfera de partículas azules"))
-                }
-                if case .transferring(let progress) = engine.state {
-                    ProgressView(value: progress)
-                        .progressViewStyle(.linear)
-                }
-                Text(statusText)
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(explanationText)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                if engine.canConnectNow {
-                    Button {
-                        engine.connectNow()
-                    } label: {
-                        Label(CL("今すぐ接続", "Connect Now",
-                                 "立即连接", "Conectar ahora"),
-                              systemImage: "antenna.radiowaves.left.and.right")
+            ZStack {
+                // No frame or card: the backdrop, grains,
+                // spirals and trails fill the display, and
+                // the pictured screen itself twists and is
+                // sucked into the centre while settings move.
+                ParticleSphereView(
+                    particles: particles, code: code,
+                    transferPhase: transferPhase,
+                    transferDirection: transferDirection,
+                    fillsScreen: true)
+                    .accessibilityLabel(CL(
+                        "青い粒子の球",
+                        "Sphere of blue particles",
+                        "蓝色粒子球",
+                        "Esfera de partículas azules"))
+                    .animation(
+                        .easeInOut(duration: 0.38),
+                        value: transferPhase)
+                VStack(spacing: 14) {
+                    Spacer(minLength: 0)
+                    VStack(spacing: 14) {
+                        if case .transferring(let progress) =
+                            engine.state {
+                            ProgressView(value: progress)
+                                .progressViewStyle(.linear)
+                        }
+                        Text(statusText)
+                            .font(.headline)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false,
+                                       vertical: true)
+                        Text(explanationText)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false,
+                                       vertical: true)
+                        if engine.canConnectNow {
+                            Button {
+                                engine.connectNow()
+                            } label: {
+                                Label(
+                                    CL("今すぐ接続", "Connect Now",
+                                       "立即连接", "Conectar ahora"),
+                                    systemImage:
+                                        "antenna.radiowaves.left.and.right")
+                            }
+                            .secondaryAction()
+                        }
                     }
-                    .secondaryAction()
+                    .padding(20)
+                    .frame(maxWidth: 560)
+                    .glassEffect(
+                        .regular,
+                        in: RoundedRectangle(
+                            cornerRadius: 28, style: .continuous))
                 }
-                Spacer(minLength: 0)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
             }
-            .padding()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(CL("閉じる", "Close", "关闭", "Cerrar")) {
@@ -1231,7 +1165,6 @@ struct Pudd1eShareSenderView: View {
                 }
             }
         }
-        .presentationDetents([.large])
     }
     private func handleSound(
         from oldState: NearbyShareEngine.State,
@@ -1258,7 +1191,7 @@ struct Pudd1eShareSenderView: View {
     }
 }
 
-// MARK: - Receiving sheet (opens by itself)
+// MARK: - Receiving screen (opens by itself)
 
 /// Shown automatically on the receiving iPhone when a
 /// Pudd1eShare sender is brought close. The grains stream
@@ -1315,66 +1248,105 @@ struct Pudd1eShareReceiverView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 24) {
-                Pudd1eShareFrame(
-                    isActive: presentationState != .failed) {
-                    ParticleSphereView(
-                        particles: [], code: "",
-                        transferPhase: transferPhase,
-                        transferDirection: .outward)
-                        .accessibilityLabel(CL(
-                            "青い粒子の球",
-                            "Sphere of blue particles",
-                            "蓝色粒子球",
-                            "Esfera de partículas azules"))
-                }
-                if case .transferring(let progress) =
-                    presentationState {
-                    ProgressView(value: progress)
-                        .progressViewStyle(.linear)
-                }
-                Text(statusText)
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                if presentationState == .received {
-                    Text(CL("復元は予約として積まれます。適用するまでは変わりません。",
-                            "Restoration is staged and does not change anything until it is applied.",
-                            "恢复只会暂存，在应用之前不会更改任何内容。",
-                            "La restauración queda en espera y no cambia nada hasta aplicarla."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button {
-                        receiver.confirmStage()
-                        onStage()
-                    } label: {
-                        Label(CL("復元を予約", "Stage Restoration",
-                                 "暂存恢复", "Preparar restauración"),
-                              systemImage: "checkmark.circle.fill")
-                            .frame(maxWidth: .infinity)
+            ZStack {
+                // No frame or card: the whole pictured
+                // screen opens outward from the centre as
+                // the grains stream in across the display.
+                ParticleSphereView(
+                    particles: [], code: "",
+                    transferPhase: transferPhase,
+                    transferDirection: .outward,
+                    fillsScreen: true)
+                    .accessibilityLabel(CL(
+                        "青い粒子の球",
+                        "Sphere of blue particles",
+                        "蓝色粒子球",
+                        "Esfera de partículas azules"))
+                    .animation(
+                        .easeInOut(duration: 0.38),
+                        value: transferPhase)
+                VStack(spacing: 14) {
+                    Spacer(minLength: 0)
+                    VStack(spacing: 14) {
+                        if case .transferring(let progress) =
+                            presentationState {
+                            ProgressView(value: progress)
+                                .progressViewStyle(.linear)
+                        }
+                        Text(statusText)
+                            .font(.headline)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false,
+                                       vertical: true)
+                        if presentationState == .received {
+                            Text(CL("復元は予約として積まれます。適用するまでは変わりません。",
+                                    "Restoration is staged and does not change anything until it is applied.",
+                                    "恢复只会暂存，在应用之前不会更改任何内容。",
+                                    "La restauración queda en espera y no cambia nada hasta aplicarla."))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false,
+                                           vertical: true)
+                            Button {
+                                receiver.confirmStage()
+                                onStage()
+                            } label: {
+                                Label(
+                                    CL("復元を予約",
+                                       "Stage Restoration",
+                                       "暂存恢复",
+                                       "Preparar restauración"),
+                                    systemImage:
+                                        "checkmark.circle.fill")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .primaryAction()
+                            .controlSize(.large)
+                            .disabled(
+                                receiver.presentation?.code == nil)
+                            Button(CL("キャンセル", "Cancel",
+                                      "取消", "Cancelar"),
+                                   role: .cancel) {
+                                receiver.cancel()
+                            }
+                            .secondaryAction()
+                        } else if presentationState == .failed {
+                            Button(CL("閉じる", "Close",
+                                      "关闭", "Cerrar")) {
+                                receiver.cancel()
+                            }
+                            .secondaryAction()
+                        }
                     }
-                    .primaryAction()
-                    .controlSize(.large)
-                    .disabled(receiver.presentation?.code == nil)
-                    Button(CL("キャンセル", "Cancel",
-                              "取消", "Cancelar"),
-                           role: .cancel) {
-                        receiver.cancel()
-                    }
-                    .secondaryAction()
-                } else if presentationState == .failed {
-                    Button(CL("閉じる", "Close", "关闭", "Cerrar")) {
-                        receiver.cancel()
-                    }
-                    .secondaryAction()
+                    .padding(20)
+                    .frame(maxWidth: 560)
+                    .glassEffect(
+                        .regular,
+                        in: RoundedRectangle(
+                            cornerRadius: 28, style: .continuous))
                 }
-                Spacer(minLength: 0)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
             }
-            .padding()
             .navigationTitle("Pudd1eShare")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                // The full-screen receiving screen cannot be
+                // swiped away like the old sheet, so closing
+                // stays available while it connects or moves
+                // settings. Received settings still stage
+                // only after the confirmation below.
+                if presentationState != .received {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(CL("閉じる", "Close",
+                                  "关闭", "Cerrar")) {
+                            receiver.cancel()
+                        }
+                    }
+                }
+            }
             .onAppear {
                 handleSound(to: presentationState)
             }
@@ -1385,7 +1357,6 @@ struct Pudd1eShareReceiverView: View {
                 Pudd1eShareSoundPlayer.shared.stopTransfer()
             }
         }
-        .presentationDetents([.large])
     }
 
     private func handleSound(

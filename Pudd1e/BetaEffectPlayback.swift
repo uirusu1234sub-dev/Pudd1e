@@ -3,7 +3,8 @@
 // at hand, the Pudd1eShare sending and receiving effects
 // and the camera-read effect cannot be seen in their real
 // moments, so beta builds can play each of them on purpose,
-// with the same blue grains, large frame and synthesized
+// over the whole display and with the same blue grains,
+// screen warp, ease-in-out motion and natural sampled
 // sounds as the real screens. The individual sounds can
 // also be played on their own. Nothing is shared, read or
 // changed here. Every entry point is gated by the beta
@@ -38,23 +39,24 @@ enum BetaEffectKind: String, CaseIterable, Identifiable {
         }
     }
 
-    var detail: String {
+    var detail: String? {
         switch self {
         case .pudd1eShareSender:
-            return CL("青い粒が中心へ吸い込まれます",
-                      "Blue grains are sucked into the centre",
-                      "蓝色粒子被吸入中心",
-                      "Los granos azules son absorbidos hacia el centro")
+            // No explanatory caption in the app itself. The
+            // wording that described this effect belongs to
+            // the preview video only, so neither the list row
+            // nor its accessibility hint carries it.
+            return nil
         case .pudd1eShareReceiver:
-            return CL("青い粒が入ってきて球になります",
-                      "Blue grains stream in and form the sphere",
-                      "蓝色粒子流入并形成球体",
-                      "Los granos azules entran y forman la esfera")
+            return CL("画面全体が外へ開きながら青い粒が入ってきます",
+                      "The whole display opens outward as blue grains stream in",
+                      "整个画面向外展开，蓝色粒子流入",
+                      "Toda la pantalla se abre hacia fuera mientras entran los granos azules")
         case .cameraRead:
-            return CL("青い粒が入ってきて球になり、完了します",
-                      "Blue grains stream in, form the sphere and finish",
-                      "蓝色粒子流入、形成球体并完成",
-                      "Los granos azules entran, forman la esfera y terminan")
+            return CL("画面全体が外へ開きながら青い粒が入ってきて完了します",
+                      "The whole display opens outward as blue grains stream in and finish",
+                      "整个画面向外展开，蓝色粒子流入并完成",
+                      "Toda la pantalla se abre hacia fuera mientras entran los granos azules y termina")
         }
     }
 
@@ -171,24 +173,30 @@ enum BetaEffectSoundKind: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .connect:
-            return CL("短い上昇音", "A short rising sound",
-                      "短促的上升音", "Un sonido ascendente corto")
+            return CL("ガラスの風鈴のような短い音",
+                      "A short sound like glass wind chimes",
+                      "如玻璃风铃般的短音",
+                      "Un sonido corto como campanillas de cristal")
         case .inward:
-            return CL("下降する音が繰り返されます",
-                      "A falling sound repeats",
-                      "下降音会重复播放",
-                      "Un sonido descendente se repite")
+            return CL("風が中心へ吸い込まれるような音が繰り返されます",
+                      "Air being drawn into the centre repeats",
+                      "如空气被吸入中心的声音会重复播放",
+                      "Se repite un sonido de aire absorbido hacia el centro")
         case .outward:
-            return CL("上昇する音が繰り返されます",
-                      "A rising sound repeats",
-                      "上升音会重复播放",
-                      "Un sonido ascendente se repite")
+            return CL("風とガラスが外へ広がるような音が繰り返されます",
+                      "Air and glass opening outward repeats",
+                      "如风与玻璃向外展开的声音会重复播放",
+                      "Se repite un sonido de aire y cristal abriéndose hacia fuera")
         case .success:
-            return CL("明るい4音", "Four bright notes",
-                      "明亮的四个音", "Cuatro notas brillantes")
+            return CL("シャンパングラスと風鈴の澄んだ音",
+                      "A clear champagne flute and wind chimes",
+                      "香槟杯与风铃的清澈声音",
+                      "Una copa de champán y campanillas cristalinas")
         case .failure:
-            return CL("低い2音", "Two low notes",
-                      "低沉的两个音", "Dos notas graves")
+            return CL("低く柔らかい衝撃音",
+                      "A soft, low thud",
+                      "低沉柔和的撞击声",
+                      "Un golpe suave y grave")
         }
     }
 
@@ -212,9 +220,9 @@ enum BetaEffectSoundKind: String, CaseIterable, Identifiable {
     /// loop until stopped and have no fixed length.
     var oneShotDuration: Double? {
         switch self {
-        case .connect: return 0.55
-        case .success: return 1.2
-        case .failure: return 0.75
+        case .connect: return 0.95
+        case .success: return 1.5
+        case .failure: return 0.95
         case .inward, .outward: return nil
         }
     }
@@ -279,27 +287,11 @@ struct BetaEffectPlaybackView: View {
         }
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
-        .overlay {
-            // The camera effect is the real overlay card,
-            // not just the preview sphere, so what plays
-            // here is what a camera read shows.
-            if activeEffect == .cameraRead {
-                CameraReadEffectView(
-                    particles: Self.particles,
-                    phase: phase,
-                    message: CL(
-                        "エフェクト再生です。設定は変更されません。",
-                        "Effect playback. Settings are not changed.",
-                        "这是效果播放。不会更改设置。",
-                        "Reproducción de efectos. No se cambian los ajustes.")) {
-                    stopPlayback()
-                }
-                .transition(.opacity.combined(
-                    with: .scale(scale: 0.96)))
-            }
+        .fullScreenCover(isPresented: Binding(
+            get: { activeEffect != nil },
+            set: { if !$0 { stopPlayback() } })) {
+            fullScreenEffect
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.86),
-                   value: activeEffect == .cameraRead)
         .onDisappear { stopPlayback() }
     }
 
@@ -307,20 +299,13 @@ struct BetaEffectPlaybackView: View {
         List {
             Section {
                 VStack(spacing: 16) {
-                    Pudd1eShareFrame(
-                        isActive: phase != .idle
-                            && activeEffect != .cameraRead) {
-                        ParticleSphereView(
-                            particles: Self.particles, code: "",
-                            transferPhase: activeEffect == .cameraRead
-                                ? .idle : phase,
-                            transferDirection: direction)
-                            .accessibilityLabel(CL(
-                                "青い粒子の球",
-                                "Sphere of blue particles",
-                                "蓝色粒子球",
-                                "Esfera de partículas azules"))
-                    }
+                    ParticleSphereView(
+                        particles: Self.particles, code: "")
+                        .accessibilityLabel(CL(
+                            "青い粒子の球",
+                            "Sphere of blue particles",
+                            "蓝色粒子球",
+                            "Esfera de partículas azules"))
                     .frame(maxWidth: 340)
                     if case .transferring(let progress) = phase {
                         ProgressView(value: progress)
@@ -407,7 +392,7 @@ struct BetaEffectPlaybackView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint(kind.detail)
+                    .accessibilityHint(kind.detail ?? "")
                 }
             } header: {
                 Text(CL("エフェクト", "Effects",
@@ -450,6 +435,81 @@ struct BetaEffectPlaybackView: View {
         .listStyle(.insetGrouped)
     }
 
+    /// Playback itself is not confined to the preview in
+    /// the list. Every effect takes over the whole display,
+    /// with the pictured screen warping into or out of the
+    /// centre exactly as on the real sending, receiving and
+    /// camera-read screens. Only the title, status, progress
+    /// and stop control float above it.
+    @ViewBuilder
+    private var fullScreenEffect: some View {
+        if activeEffect == .cameraRead {
+            CameraReadEffectView(
+                particles: Self.particles,
+                phase: phase,
+                message: CL(
+                    "エフェクト再生です。設定は変更されません。",
+                    "Effect playback. Settings are not changed.",
+                    "这是效果播放。不会更改设置。",
+                    "Reproducción de efectos. No se cambian los ajustes.")) {
+                stopPlayback()
+            }
+        } else if let activeEffect {
+            ZStack {
+                ParticleSphereView(
+                    particles: Self.particles, code: "",
+                    transferPhase: phase,
+                    transferDirection: direction,
+                    fillsScreen: true)
+                    .accessibilityLabel(CL(
+                        "青い粒子の球",
+                        "Sphere of blue particles",
+                        "蓝色粒子球",
+                        "Esfera de partículas azules"))
+                    .animation(.easeInOut(duration: 0.18),
+                               value: phase)
+                VStack(spacing: 14) {
+                    Spacer(minLength: 0)
+                    VStack(spacing: 14) {
+                        Text(activeEffect.title)
+                            .font(.title3.bold())
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false,
+                                       vertical: true)
+                        if case .transferring(let progress) =
+                            phase {
+                            ProgressView(value: progress)
+                                .progressViewStyle(.linear)
+                        }
+                        Text(statusText)
+                            .font(.headline)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false,
+                                       vertical: true)
+                        Button {
+                            stopPlayback()
+                        } label: {
+                            Label(CL("停止", "Stop",
+                                     "停止", "Detener"),
+                                  systemImage: "stop.circle.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .secondaryAction()
+                        .controlSize(.large)
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 560)
+                    .glassEffect(
+                        .regular,
+                        in: RoundedRectangle(
+                            cornerRadius: 28, style: .continuous))
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
+            }
+        }
+    }
+
     private var statusText: String {
         if let activeEffect {
             return activeEffect.statusText(for: phase)
@@ -468,6 +528,9 @@ struct BetaEffectPlaybackView: View {
     private func play(_ kind: BetaEffectKind) {
         guard BetaBuild.isBeta else { return }
         stopPlayback()
+        activeEffect = kind
+        direction = kind.direction
+        phase = .gathering(0.85)
         generation += 1
         let current = generation
         playbackTask = Task { @MainActor in
@@ -481,6 +544,11 @@ struct BetaEffectPlaybackView: View {
     private func playAll() {
         guard BetaBuild.isBeta else { return }
         stopPlayback()
+        if let first = BetaEffectKind.allCases.first {
+            activeEffect = first
+            direction = first.direction
+            phase = .gathering(0.85)
+        }
         generation += 1
         let current = generation
         playingAll = true
@@ -512,15 +580,25 @@ struct BetaEffectPlaybackView: View {
         phase = .gathering(0.85)
         let sound = Pudd1eShareSoundPlayer.shared
         sound.playConnect()
-        guard await sleep(milliseconds: 450) else { return false }
+        guard await sleep(milliseconds: 550) else { return false }
         phase = .transferring(0)
         sound.startTransfer(direction: kind.soundDirection)
-        for step in 1...16 {
-            guard await sleep(milliseconds: 100) else {
+        // Display-paced updates. Progress itself is even;
+        // ParticleSphereView applies the ease-in-out curve
+        // to the visible motion, so it is slow at the start
+        // and end and faster in the middle, with no visible
+        // steps between phases.
+        let startedAt = Date()
+        while true {
+            guard await sleep(milliseconds: 16) else {
                 return false
             }
-            phase = .transferring(Double(step) / 16)
+            let elapsed = Date().timeIntervalSince(startedAt)
+            if elapsed >= 1.6 { break }
+            phase = .transferring(elapsed / 1.6)
         }
+        phase = .transferring(1)
+        guard await sleep(milliseconds: 80) else { return false }
         phase = .complete
         sound.playSuccess()
         if kind == .cameraRead {
