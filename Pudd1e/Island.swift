@@ -111,9 +111,14 @@ enum IslandRender {
                 throw NSError(domain: "Pudd1e", code: -10, userInfo: [
                     NSLocalizedDescriptionKey: L("編集後の内容が正しいplistにならなかったため、書き込んでいません。")])
             }
-            let data = try PropertyListSerialization.data(
-                fromPropertyList: dict, format: .binary, options: 0)
-            try data.write(to: URL(fileURLWithPath: path))
+            let data: Data
+            do {
+                data = try PropertyListSerialization.data(
+                    fromPropertyList: dict, format: .binary, options: 0)
+                try data.write(to: URL(fileURLWithPath: path))
+            } catch {
+                throw writeFailure()
+            }
             flush()
             let check = (readDictionary()[key] as? NSNumber)?.boolValue ?? false
             guard check == on else {
@@ -143,9 +148,24 @@ enum IslandRender {
                 throw NSError(domain: "Pudd1e", code: -13, userInfo: [
                     NSLocalizedDescriptionKey: L("バックアップが読み取れなかったため、何も変更していません。")])
             }
-            try data.write(to: URL(fileURLWithPath: path))
+            do {
+                try data.write(to: URL(fileURLWithPath: path))
+            } catch {
+                throw writeFailure()
+            }
             flush()
         }
+    }
+
+    /// Plain sentence in the selected language instead of
+    /// Foundation's English permission message.
+    private static func writeFailure() -> NSError {
+        NSError(domain: "Pudd1e", code: -14, userInfo: [
+            NSLocalizedDescriptionKey: CL(
+                "設定ファイルに書き込めなかったため、変更を適用できませんでした。元の状態に戻しました。",
+                "The settings file could not be written, so the change was not applied. The previous state has been restored.",
+                "无法写入设置文件，因此未应用更改。已恢复原状。",
+                "No se pudo escribir el archivo de ajustes, así que no se aplicó el cambio. Se restauró el estado anterior.")])
     }
 }
 

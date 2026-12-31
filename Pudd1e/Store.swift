@@ -89,7 +89,22 @@ final class Store: ObservableObject {
     }
 
     nonisolated func withAccessPath<T>(_ dir: String, _ body: () throws -> T) throws -> T {
-        let handle = GXCustomizationAccess.acquirePath(dir)
+        // Acquire the Library root itself for anything under it,
+        // exactly as IslandRender does for
+        // .GlobalPreferences.plist. Acquiring a subdirectory
+        // such as Library/Preferences succeeds but yields a
+        // scope that can read yet is refused on write
+        // ("You don't have permission to save the file
+        // \".GlobalPreferences.plist\" in the folder
+        // \"Preferences\"."), so every toggle screen writing a
+        // preference plist failed on Apply while Dynamic Island
+        // always-render, which acquires the root, worked. The
+        // Library root is also one of the access layer's helper
+        // roots.
+        let libraryRoot = "/private/var/mobile/Library"
+        let target = dir == libraryRoot
+            || dir.hasPrefix(libraryRoot + "/") ? libraryRoot : dir
+        let handle = GXCustomizationAccess.acquirePath(target)
         guard handle >= 0 else {
             if handle == GXMGTokenError.protectedGroup.rawValue {
                 throw NSError(domain: "Pudd1e", code: Int(handle), userInfo: [

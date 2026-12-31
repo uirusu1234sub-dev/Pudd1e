@@ -198,6 +198,28 @@ enum CandidateFiles {
                 userInfo: [NSLocalizedDescriptionKey: CL(ja, en, zh, es)])
     }
 
+    /// Foundation file errors arrive as English system
+    /// sentences ("You don't have permission to save the
+    /// file ..."). Never show those raw: keep our own
+    /// already-localised errors, and turn anything else
+    /// into a plain sentence in the selected language.
+    static func localizedFailure(_ error: Error,
+                                 restored: Bool) -> Error {
+        if (error as NSError).domain == "Pudd1e" { return error }
+        if restored {
+            return self.error(
+                "設定ファイルに書き込めなかったため、変更を適用できませんでした。元の状態に戻しました。",
+                "The settings file could not be written, so the change was not applied. The previous state has been restored.",
+                "无法写入设置文件，因此未应用更改。已恢复原状。",
+                "No se pudo escribir el archivo de ajustes, así que no se aplicó el cambio. Se restauró el estado anterior.")
+        }
+        return self.error(
+            "設定ファイルに書き込めなかったため、元に戻せませんでした。下の「変更前の状態に戻す」を試してください。",
+            "The settings file could not be written, so it could not be restored. Try “Restore the Previous State” below.",
+            "无法写入设置文件，因此未能恢复。请尝试下方的“恢复更改前的状态”。",
+            "No se pudo escribir el archivo de ajustes, así que no se pudo restaurar. Prueba «Restaurar el estado anterior» abajo.")
+    }
+
     static func checkPath(_ path: String) throws {
         guard path.hasPrefix("/private/var/mobile/")
                 || path.hasPrefix("/private/var/containers/")
@@ -306,8 +328,9 @@ enum CandidateFiles {
         do {
             try restoreEntries(store: store, record: record)
         } catch {
-            _ = try? restoreEntries(store: store, record: safety)
-            throw error
+            let restored = (try? restoreEntries(
+                store: store, record: safety)) != nil
+            throw localizedFailure(error, restored: restored)
         }
         return record.entries.count
     }
@@ -413,7 +436,7 @@ enum CandidateFiles {
                     PreferencesCache.flush(path: path)
                 }
             }
-            throw error
+            throw localizedFailure(error, restored: true)
         }
     }
 
@@ -458,8 +481,12 @@ enum CandidateFiles {
                             "编辑后的内容不是有效的 plist，因此未写入。",
                             "El contenido editado no era un plist válido, así que no se escribió.")
             }
-            files.append((path, try PropertyListSerialization.data(
-                fromPropertyList: dict, format: .binary, options: 0)))
+            do {
+                files.append((path, try PropertyListSerialization.data(
+                    fromPropertyList: dict, format: .binary, options: 0)))
+            } catch {
+                throw localizedFailure(error, restored: true)
+            }
         }
         try writeMany(store: store, feature: feature, files: files)
     }
@@ -2418,9 +2445,13 @@ struct HiddenSettingsCandidateView: View {
     private func finished() {
         if awaitingApply && runner.lastSucceeded {
             appliedStates = states
-        } else {
+        } else if !awaitingApply {
             load()
         }
+        // A failed Apply keeps the staged selection on screen
+        // instead of reloading from disk and silently turning
+        // every switch back off; the error is shown in the bar
+        // and Apply can simply be tapped again.
         awaitingApply = false
     }
 
@@ -2562,9 +2593,13 @@ struct AirDropCandidateView: View {
     private func finished() {
         if awaitingApply && runner.lastSucceeded {
             appliedAlwaysEveryone = alwaysEveryone
-        } else {
+        } else if !awaitingApply {
             load()
         }
+        // A failed Apply keeps the staged selection on screen
+        // instead of reloading from disk and silently turning
+        // every switch back off; the error is shown in the bar
+        // and Apply can simply be tapped again.
         awaitingApply = false
     }
 
@@ -3197,9 +3232,13 @@ struct ProfileSwitchesCandidateView: View {
             // the MobileAsset file; refresh only that list,
             // not the switch state.
             loadProfilesOnly()
-        } else {
+        } else if !awaitingApply {
             load()
         }
+        // A failed Apply keeps the staged selection on screen
+        // instead of reloading from disk and silently turning
+        // every switch back off; the error is shown in the bar
+        // and Apply can simply be tapped again.
         awaitingApply = false
     }
 
@@ -3619,9 +3658,13 @@ struct LiquidGlassCandidateView: View {
     private func finished() {
         if awaitingApply && runner.lastSucceeded {
             appliedStates = states
-        } else {
+        } else if !awaitingApply {
             load()
         }
+        // A failed Apply keeps the staged selection on screen
+        // instead of reloading from disk and silently turning
+        // every switch back off; the error is shown in the bar
+        // and Apply can simply be tapped again.
         awaitingApply = false
     }
 
