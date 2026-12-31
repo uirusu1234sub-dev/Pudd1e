@@ -16,6 +16,10 @@ jobs:
           latest=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
           if [ -n "$latest" ]; then sudo xcode-select -s "$latest"; fi
           xcodebuild -version
+      # ScreenWarp.metal needs the Metal compiler, which is a
+      # separate downloadable component on newer Xcode.
+      - name: Install Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
