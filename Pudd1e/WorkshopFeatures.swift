@@ -1344,9 +1344,9 @@ struct WorkshopAlternateIconView: View {
     private func title(_ key: String) -> String {
         switch key {
         case "blue":
-            return CL("青", "Blue", "蓝色", "Azul")
+            return CL("紫", "Purple", "紫色", "Morado")
         case "pink":
-            return CL("桃色", "Pink", "粉色", "Rosa")
+            return CL("黄色", "Yellow", "黄色", "Amarillo")
         default:
             return CL("標準", "Standard", "标准", "Estándar")
         }
@@ -1363,7 +1363,10 @@ struct WorkshopAlternateIconView: View {
                     } label: {
                         HStack(spacing: DS.rowSpacing) {
                             RowLabel(title: title(choice.1),
-                                     symbol: "app.fill", color: .blue)
+                                     symbol: "app.fill",
+                                     color: choice.1 == "blue" ? .purple
+                                         : choice.1 == "pink" ? .yellow
+                                         : .blue)
                             Spacer()
                             if current == choice.0 {
                                 Text(CL("現在", "Current",

@@ -4613,7 +4613,7 @@ enum MoreDynamicIslandChoice: String, AppEnum {
             .subtype2436: "サブタイプ 2436（iPhone Xと同じ・ホームバー）",
             .subtype2556: "サブタイプ 2556（iPhone 14 Proと同じ）",
             .subtype2622: "サブタイプ 2622（iPhone 16 Proと同じ）",
-            .subtype2670: "サブタイプ 2670",
+            .subtype2670: "サブタイプ 2670（対応機種名は未確認）",
             .subtype2736: "サブタイプ 2736（iPhone Airと同じ）",
             .subtype2796: "サブタイプ 2796（iPhone 14 Pro Maxと同じ）",
             .subtype2868: "サブタイプ 2868（iPhone 16 Pro Maxと同じ）",

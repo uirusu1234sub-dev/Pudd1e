@@ -78,7 +78,10 @@ struct SpoofView: View {
         (2976, L("2976（iPhone 15 Pro Maxと同じ）")),
         (2622, L("2622（iPhone 16 Proと同じ）")),
         (2868, L("2868（iPhone 16 Pro Maxと同じ）")),
-        (2670, L("2670（Dynamic Island系）")),
+        (2670, CL("2670（対応機種名は未確認）",
+                      "2670 (model not confirmed)",
+                      "2670（机型未确认）",
+                      "2670 (modelo sin confirmar)")),
     ]
 
     var body: some View {

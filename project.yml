@@ -16,7 +16,7 @@ targets:
         # No app extensions: one App ID is enough.
         PRODUCT_BUNDLE_IDENTIFIER: com.poth0le.app
         PRODUCT_NAME: Pudd1e
-        MARKETING_VERSION: "27 Beta 12"
+        MARKETING_VERSION: "27 Beta 13"
         CURRENT_PROJECT_VERSION: "15"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -38,7 +38,7 @@ targets:
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Wi-Fiファイル共有で、同じWi-Fiのパソコンとファイルをやり取りするために使います。"
         INFOPLIST_KEY_UIFileSharingEnabled: YES
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "写真ライブラリの原本監査と書き出しのために使います。"
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "設定コードの写真や動画の保存と読み込み、写真ライブラリの原本監査と書き出しのために使います。"
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "センサー工房で騒音レベルを測るために使います。"
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "センサー工房でGPS座標・速度・コンパスの方位を表示するために使います。"
         INFOPLIST_KEY_NSMotionUsageDescription: "センサー工房で水準器、コンパス、振動を表示するために使います。"

@@ -136,11 +136,25 @@ struct ToolsView: View {
                              "full checklist beta check problems",
                              "全项目 测试 测试版 确认 检查 问题",
                              "lista completa beta comprobación problemas"))
+            let autoItem = Item(
+                route: .betaAutoTest, section: L("その他"),
+                title: CL("自動テスト", "Automatic Tests",
+                          "自动测试", "Pruebas automáticas"),
+                symbol: "checkmark.shield.fill", color: .green,
+                detail: CL("ベータ版のみ。アプリ自身が全項目を自動で確認します",
+                           "Beta only. The app checks every item automatically",
+                           "仅限测试版。应用自动确认全部项目",
+                           "Solo beta. La app comprueba cada elemento automáticamente"),
+                keywords: CL("自動 テスト ベータ 全項目 確認 不具合",
+                             "automatic tests beta full checklist check problems",
+                             "自动 测试 测试版 全项目 确认 问题",
+                             "pruebas automáticas beta lista completa comprobación problemas"))
             if let position = list.firstIndex(
                 where: { $0.route == .languageFeedback }) {
-                list.insert(betaItem, at: position + 1)
+                list.insert(contentsOf: [betaItem, autoItem],
+                            at: position + 1)
             } else {
-                list.append(betaItem)
+                list.append(contentsOf: [betaItem, autoItem])
             }
         }
         return list
@@ -232,6 +246,7 @@ struct ToolsView: View {
                 case .feedback: FeedbackView()
                 case .languageFeedback: LanguageFeedbackView()
                 case .betaChecklist: BetaChecklistView()
+                case .betaAutoTest: BetaAutoTestView()
                 case .individualSettings: IndividualSettingsView()
                 case .files: FileBrowserView()
                 case .apps: AppsView()
@@ -288,6 +303,7 @@ struct ProfilesAndCodeView: View {
     @State private var exportPNGData: Data?
     @State private var showingCamera = false
     @State private var generatingVideo = false
+    @State private var saveNeedsSettings = false
 
     private var loadFailureText: String {
         CL("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真または動画のいずれかを確認してください。",
@@ -319,7 +335,11 @@ struct ProfilesAndCodeView: View {
                 .disabled(store.shareableProfile(profile).values.isEmpty)
             }
         } label: {
-            Label(L("共有"), systemImage: "square.and.arrow.up")
+            HStack(spacing: 6) {
+                Image(systemName: "square.and.arrow.up")
+                Text(L("共有")).lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
         }
         .secondaryAction()
         .fixedSize(horizontal: true, vertical: false)
@@ -472,12 +492,15 @@ struct ProfilesAndCodeView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if !hasShareableContent {
-                    Label(CL("オンになっているプリセットも、予約中の変更もありません。共有する内容がないため、共有は無効です。",
-                             "No preset is on and no change is staged. There is nothing to share, so sharing is disabled.",
-                             "没有开启的预设，也没有待应用的更改。没有可分享的内容，因此已禁用分享。",
-                             "Ningún preajuste está activado ni hay cambios en espera. No hay nada que compartir, así que compartir está desactivado."),
-                          systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(.orange)
+                    // An all-off code is still a valid code:
+                    // saving and sharing stay available, so the
+                    // photo and video can always be saved.
+                    Label(CL("オンになっているプリセットも、予約中の変更もありません。このまま保存すると、すべてオフの状態として保存されます。",
+                             "No preset is on and no change is staged. Saving now saves the all-off state.",
+                             "没有开启的预设，也没有待应用的更改。现在保存将保存为全部关闭的状态。",
+                             "Ningún preajuste está activado ni hay cambios en espera. Si guardas ahora, se guarda el estado con todo desactivado."),
+                          systemImage: "info.circle.fill")
+                        .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if particleImage != nil {
@@ -506,14 +529,14 @@ struct ProfilesAndCodeView: View {
                     } label: {
                         Label(L("写真に保存"), systemImage: "photo.badge.plus.fill")
                     }
-                    .disabled(!hasShareableContent || generatingVideo)
+                    .disabled(generatingVideo)
                     Button {
                         exportPNGData = particlePNGData
                         exportingPhotoFile = exportPNGData != nil
                     } label: {
                         Label(L("ファイルに保存"), systemImage: "folder.badge.plus")
                     }
-                    .disabled(!hasShareableContent || generatingVideo)
+                    .disabled(generatingVideo)
                     Button { saveVideo() } label: {
                         if generatingVideo {
                             HStack {
@@ -529,7 +552,7 @@ struct ProfilesAndCodeView: View {
                                   systemImage: "video.badge.plus.fill")
                         }
                     }
-                    .disabled(!hasShareableContent || generatingVideo)
+                    .disabled(generatingVideo)
                 }
                 Text(currentCode)
                     .font(.system(.footnote, design: .monospaced))
@@ -537,20 +560,26 @@ struct ProfilesAndCodeView: View {
                 ShareLink(item: currentCode) {
                     Label(L("設定コードを共有"), systemImage: "square.and.arrow.up")
                 }
-                .disabled(!hasShareableContent)
                 ShareLink(item: currentJSON) {
                     Label(L("JSONを共有"), systemImage: "square.and.arrow.up")
                 }
-                .disabled(!hasShareableContent)
                 Button {
                     UIPasteboard.general.string = currentCode
                     saveResultText = L("コピーしました。")
                 } label: {
                     Label(L("コピー"), systemImage: "doc.on.doc.fill")
                 }
-                .disabled(!hasShareableContent)
                 if !saveResultText.isEmpty {
                     Text(saveResultText).font(.footnote).foregroundStyle(.secondary)
+                }
+                if saveNeedsSettings {
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        Label(L("設定アプリを開く"), systemImage: "gearshape.fill")
+                    }
                 }
             } header: {
                 Text(L("保存と共有"))
@@ -935,9 +964,24 @@ struct ProfilesAndCodeView: View {
             + L("\(stagedCount)件のプリセット変更を予約しました。")
     }
 
+    /// Photo access for saving and reading back settings
+    /// codes. Read/write is requested, not add-only, so the
+    /// saved photo or video can also be read from the library.
+    /// If full access is declined but adding was already
+    /// allowed, saving still goes ahead.
+    private func requestPhotoAccess() async -> Bool {
+        let status = await PHPhotoLibrary.requestAuthorization(
+            for: .readWrite)
+        if status == .authorized || status == .limited {
+            return true
+        }
+        let addOnly = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        return addOnly == .authorized || addOnly == .limited
+    }
+
     private func saveToPhotos(_ data: Data) async {
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else {
+        guard await requestPhotoAccess() else {
+            saveNeedsSettings = true
             saveResultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
             return
         }
@@ -947,10 +991,15 @@ struct ProfilesAndCodeView: View {
                 // unified string, so the one photo restores both
                 // the preset state and the profile values.
                 let request = PHAssetCreationRequest.forAsset()
-                request.addResource(with: .photo, data: data, options: nil)
+                let options = PHAssetResourceCreationOptions()
+                options.originalFilename = "Pudd1e-Setup-Code.png"
+                request.addResource(with: .photo, data: data,
+                                    options: options)
             }
+            saveNeedsSettings = false
             saveResultText = L("写真に保存しました。")
         } catch {
+            saveNeedsSettings = true
             saveResultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
         }
     }
@@ -987,9 +1036,8 @@ struct ProfilesAndCodeView: View {
                     "No se pudo guardar el video. Permite el acceso a Fotos.")
                 return
             }
-            let status = await PHPhotoLibrary.requestAuthorization(
-                for: .addOnly)
-            guard status == .authorized || status == .limited else {
+            guard await requestPhotoAccess() else {
+                saveNeedsSettings = true
                 saveResultText = CL(
                     "動画を保存できませんでした。写真へのアクセスを許可してください。",
                     "Could not save the video. Allow access to Photos.",
@@ -1000,14 +1048,19 @@ struct ProfilesAndCodeView: View {
             do {
                 try await PHPhotoLibrary.shared().performChanges {
                     let request = PHAssetCreationRequest.forAsset()
+                    let options = PHAssetResourceCreationOptions()
+                    options.originalFilename = "Pudd1e-Setup-Code.mp4"
+                    options.shouldMoveFile = false
                     request.addResource(with: .video, fileURL: url,
-                                        options: nil)
+                                        options: options)
                 }
+                saveNeedsSettings = false
                 saveResultText = CL("動画を写真に保存しました。",
                                     "Saved the video to Photos.",
                                     "已将视频保存到照片。",
                                     "Video guardado en Fotos.")
             } catch {
+                saveNeedsSettings = true
                 saveResultText = CL(
                     "動画を保存できませんでした。写真へのアクセスを許可してください。",
                     "Could not save the video. Allow access to Photos.",
@@ -1188,9 +1241,18 @@ struct BackupsView: View {
     @ViewBuilder
     private func exportButton(_ backup: BackupInfo) -> some View {
         ShareLink(item: store.backupURL(for: backup)) {
-            Label(L("書き出す"), systemImage: "square.and.arrow.up")
+            // Icon and title spelled out: a Label inside a
+            // bordered capsule in a list row collapsed to the
+            // icon alone on device, losing the title text.
+            HStack(spacing: 6) {
+                Image(systemName: "square.and.arrow.up")
+                Text(L("書き出す")).lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(1)
         }
         .secondaryAction()
+        .labelStyle(.titleAndIcon)
         .fixedSize(horizontal: true, vertical: false)
     }
 
@@ -1680,6 +1742,9 @@ struct FeedbackView: View {
     /// Beta-only full-checklist records, attached the same
     /// way in beta builds. Never present in a release.
     @AppStorage("poth0le.betaChecklist") private var rawBetaChecklist = "{}"
+    /// Beta-only automatic-test records, attached the same way.
+    @AppStorage(BetaAutoTest.storageKey)
+    private var rawBetaAutoTest = "{}"
     @State private var name = ""
     @State private var message = ""
     @State private var includeDiagnostics = true
@@ -1787,6 +1852,16 @@ struct FeedbackView: View {
                                        "Solo beta. Comprueba cada problema informado, uno a uno"),
                             symbol: "list.number", color: .purple)
                     }
+                    NavigationLink(destination: BetaAutoTestView()) {
+                        RowLabel(
+                            title: CL("自動テスト", "Automatic Tests",
+                                      "自动测试", "Pruebas automáticas"),
+                            detail: CL("ベータ版のみ。アプリ自身が全項目を自動で確認します",
+                                       "Beta only. The app checks every item automatically",
+                                       "仅限测试版。应用自动确认全部项目",
+                                       "Solo beta. La app comprueba cada elemento automáticamente"),
+                            symbol: "checkmark.shield.fill", color: .green)
+                    }
                 }
             } header: {
                 Text(CL("機能テスト", "Feature Tests",
@@ -1818,6 +1893,9 @@ struct FeedbackView: View {
     private var includesBetaChecklist: Bool {
         BetaChecklist.hasResults(rawRecords: rawBetaChecklist)
     }
+    private var includesBetaAutoTest: Bool {
+        BetaAutoTest.hasResults(rawRecords: rawBetaAutoTest)
+    }
 
     @MainActor
     private func composedMessage() -> String {
@@ -1829,6 +1907,10 @@ struct FeedbackView: View {
         if includesBetaChecklist {
             message += "\n\n---\n"
                 + BetaChecklist.text(rawRecords: rawBetaChecklist)
+        }
+        if includesBetaAutoTest {
+            message += "\n\n---\n"
+                + BetaAutoTest.text(rawRecords: rawBetaAutoTest)
         }
         return FeedbackDiagnostics.compose(
             message: message, store: store,
@@ -1843,7 +1925,8 @@ struct FeedbackView: View {
             name: name, message: composedMessage(),
             includesDiagnostics: includeDiagnostics,
             includesFeatureTests: includesFeatureTests,
-            includesBetaChecklist: includesBetaChecklist)
+            includesBetaChecklist: includesBetaChecklist,
+            includesBetaAutoTest: includesBetaAutoTest)
     }
 
     @MainActor
@@ -2133,6 +2216,7 @@ struct FeedbackReview: Identifiable {
     let includesDiagnostics: Bool
     let includesFeatureTests: Bool
     var includesBetaChecklist = false
+    var includesBetaAutoTest = false
 }
 
 /// Review-before-send sheet: the exact name and text that
@@ -2177,6 +2261,17 @@ struct FeedbackReviewSheet: View {
                             CL("全項目テストの結果", "Full Checklist Results",
                                "全项目测试结果",
                                "Resultados de la lista completa"),
+                            value: CL("一緒に送信されます", "Sent along",
+                                      "一并发送", "Se envían también"))
+                    }
+                }
+                if item.includesBetaAutoTest {
+                    Section {
+                        LabeledContent(
+                            CL("自動テストの結果",
+                               "Automatic Test Results",
+                               "自动测试结果",
+                               "Resultados de la prueba automática"),
                             value: CL("一緒に送信されます", "Sent along",
                                       "一并发送", "Se envían también"))
                     }
@@ -3958,6 +4053,10 @@ enum ParticleVideoCode {
 
 /// Camera capture with a circular guide, for reading a blue
 /// particle pattern shown on another screen or printed out.
+/// The system controls are hidden and the preview is scaled
+/// to fill the screen, so there is no black margin under the
+/// picture; cancel, shutter and camera-switch buttons float
+/// over the preview instead, as in Apple's own camera.
 struct CameraPicker: UIViewControllerRepresentable {
     @Binding var isPresented: Bool
     var onCapture: (UIImage) -> Void
@@ -3967,9 +4066,36 @@ struct CameraPicker: UIViewControllerRepresentable {
         picker.sourceType = .camera
         picker.allowsEditing = false
         picker.delegate = context.coordinator
-        let overlay = CameraOverlayView(frame: UIScreen.main.bounds)
+        picker.showsCameraControls = false
+        // The preview is 4:3; on a taller screen it leaves a
+        // black margin below. Scale it to fill the screen,
+        // cropping the sides, like the stock camera does.
+        let bounds = UIScreen.main.bounds
+        let scale: CGFloat
+        if bounds.height >= bounds.width {
+            scale = max(1, bounds.height / (bounds.width * 4 / 3))
+        } else {
+            scale = max(1, bounds.width / (bounds.height * 4 / 3))
+        }
+        picker.cameraViewTransform = CGAffineTransform(
+            scaleX: scale, y: scale)
+        let overlay = CameraOverlayView(frame: bounds)
         overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        overlay.isUserInteractionEnabled = false
+        overlay.onCancel = { [weak picker] in
+            guard let picker else { return }
+            context.coordinator.imagePickerControllerDidCancel(picker)
+        }
+        overlay.onShutter = { [weak picker] in
+            picker?.takePicture()
+        }
+        overlay.onFlip = { [weak picker] in
+            guard let picker else { return }
+            let next: UIImagePickerController.CameraDevice =
+                picker.cameraDevice == .rear ? .front : .rear
+            if UIImagePickerController.isCameraDeviceAvailable(next) {
+                picker.cameraDevice = next
+            }
+        }
         picker.cameraOverlayView = overlay
         return picker
     }
@@ -4002,8 +4128,15 @@ struct CameraPicker: UIViewControllerRepresentable {
 }
 
 final class CameraOverlayView: UIView {
+    var onCancel: (() -> Void)?
+    var onShutter: (() -> Void)?
+    var onFlip: (() -> Void)?
+
     private let circle = CAShapeLayer()
     private let label = UILabel()
+    private let cancelButton = UIButton(type: .system)
+    private let shutterButton = UIButton(type: .custom)
+    private let flipButton = UIButton(type: .system)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -4023,30 +4156,84 @@ final class CameraOverlayView: UIView {
         label.shadowColor = .black
         label.shadowOffset = CGSize(width: 0, height: 1)
         addSubview(label)
+
+        for (button, symbol, title) in [
+            (cancelButton, "xmark", L("キャンセル")),
+            (flipButton, "arrow.triangle.2.circlepath",
+             CL("カメラを切り替える", "Switch Camera",
+                "切换相机", "Cambiar de cámara")),
+        ] {
+            button.setImage(UIImage(systemName: symbol), for: .normal)
+            button.tintColor = .white
+            button.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+            button.layer.cornerRadius = 26
+            button.accessibilityLabel = title
+            addSubview(button)
+        }
+        cancelButton.addTarget(self, action: #selector(cancelTapped),
+                               for: .touchUpInside)
+        flipButton.addTarget(self, action: #selector(flipTapped),
+                             for: .touchUpInside)
+        shutterButton.backgroundColor = .white
+        shutterButton.layer.shadowColor = UIColor.black.cgColor
+        shutterButton.layer.shadowOpacity = 0.35
+        shutterButton.layer.shadowRadius = 6
+        shutterButton.layer.shadowOffset = .zero
+        shutterButton.layer.cornerRadius = 36
+        shutterButton.layer.borderWidth = 4
+        shutterButton.layer.borderColor =
+            UIColor.white.withAlphaComponent(0.6).cgColor
+        shutterButton.accessibilityLabel = CL(
+            "撮影する", "Take Photo", "拍照", "Hacer foto")
+        shutterButton.addTarget(self, action: #selector(shutterTapped),
+                                for: .touchUpInside)
+        addSubview(shutterButton)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
+    @objc private func cancelTapped() { onCancel?() }
+    @objc private func shutterTapped() { onShutter?() }
+    @objc private func flipTapped() { onFlip?() }
+
+    /// Only the buttons take touches; the rest of the overlay
+    /// lets taps through to the preview (tap to focus).
+    override func hitTest(_ point: CGPoint,
+                          with event: UIEvent?) -> UIView? {
+        for button in [cancelButton, shutterButton, flipButton]
+        where button.frame.contains(point) {
+            return button
+        }
+        return nil
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        // The system camera controls (shutter button, mode picker,
-        // cancel and camera-switch buttons) occupy the bottom of
-        // the picker, and the preview does not extend behind them.
-        // Keep the guide circle inside the preview area above those
-        // controls instead of centering it on the whole screen,
-        // where it overlapped the shutter button.
-        let isLandscape = bounds.width > bounds.height
-        let topReserved = max(safeAreaInsets.top, isLandscape ? 24 : 44)
-            + (isLandscape ? 48 : 72)
-        let bottomReserved: CGFloat = isLandscape ? 110 : 200
-        let availableHeight = max(0, bounds.height - topReserved - bottomReserved)
-        let side = min(bounds.width * 0.80, availableHeight)
+        // The preview fills the whole screen now, so the guide
+        // circle sits between the instruction and the floating
+        // controls, overlapping neither.
+        let controlsHeight: CGFloat = 72
+        let bottom = bounds.height - safeAreaInsets.bottom - 24
+        shutterButton.frame = CGRect(
+            x: (bounds.width - controlsHeight) / 2,
+            y: bottom - controlsHeight,
+            width: controlsHeight, height: controlsHeight)
+        let side: CGFloat = 52
+        let sideY = bottom - controlsHeight + (controlsHeight - side) / 2
+        cancelButton.frame = CGRect(x: 28, y: sideY,
+                                    width: side, height: side)
+        flipButton.frame = CGRect(x: bounds.width - 28 - side, y: sideY,
+                                  width: side, height: side)
+        let topReserved = safeAreaInsets.top + 72
+        let availableHeight = max(
+            0, shutterButton.frame.minY - 24 - topReserved)
+        let diameter = min(bounds.width * 0.80, availableHeight)
         let centerY = topReserved + availableHeight / 2
-        circle.frame = CGRect(x: (bounds.width - side) / 2,
-                              y: centerY - side / 2,
-                              width: side, height: side)
+        circle.frame = CGRect(x: (bounds.width - diameter) / 2,
+                              y: centerY - diameter / 2,
+                              width: diameter, height: diameter)
         circle.path = UIBezierPath(ovalIn: circle.bounds).cgPath
         label.frame = CGRect(x: 24,
                              y: max(safeAreaInsets.top + 8,

@@ -335,8 +335,15 @@ enum Presets {
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": NSNumber(value: 2868)]],
                caution: true, merge: true),
-        Preset(id: "subtype2670", category: L("ディスプレイ"), title: L("サブタイプ 2670"),
-               detail: L("ArtworkDeviceSubTypeを2670にします。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "subtype2670", category: L("ディスプレイ"),
+               title: CL("サブタイプ 2670（対応機種名は未確認）",
+                         "Subtype 2670 (model not confirmed)",
+                         "子类型 2670（机型未确认）",
+                         "Subtipo 2670 (modelo sin confirmar)"),
+               detail: CL("ArtworkDeviceSubTypeを2670にします。対応する機種名は確認できていません。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。",
+                          "Sets ArtworkDeviceSubType to 2670. No corresponding model name has been confirmed. The placement of Dynamic Island may change. If there are display issues, turn it back off.",
+                          "将 ArtworkDeviceSubType 设置为 2670。尚未确认对应的机型名称。Dynamic Island 的位置可能会改变。如显示出现问题，请将其关闭。",
+                          "Establece ArtworkDeviceSubType en 2670. No se ha confirmado el nombre del modelo correspondiente. La posición de Dynamic Island puede cambiar. Si hay problemas de visualización, vuelve a desactivarlo."),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": NSNumber(value: 2670)]],
                caution: true, merge: true),
@@ -418,7 +425,8 @@ extension Preset {
         case "subtype2622": return L("iPhone 16 Proと同じ値")
         case "subtype2868": return L("iPhone 16 Pro Maxと同じ値")
         case "subtype2670":
-            return L("Dynamic Island向けサブタイプ")
+            return CL("対応機種名は未確認", "Model not confirmed",
+                      "机型未确认", "Modelo sin confirmar")
         case "internalSettings": return L("内部設定を表示")
         case "storeDemoMode": return L("展示機として扱う")
         default: return ""

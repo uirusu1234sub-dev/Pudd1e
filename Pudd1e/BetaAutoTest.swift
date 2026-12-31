@@ -1,0 +1,1582 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Pudd1e — beta-only automatic checks. The app runs every
+// check that can be decided safely on the device itself:
+// catalogue and state logic in isolated stores, synthetic
+// feedback text, and in-memory or temporary-file round trips
+// for the settings code. It never applies a device change,
+// sends feedback, starts sharing, or saves to Photos. Items
+// that need eyes, a keyboard, another computer, a respring,
+// Photos permission, or a real network state are reported as
+// needing a manual check instead of being marked as passing.
+// Like the full checklist, every entry point is gated by the
+// beta version name, so release builds never show this mode.
+import Photos
+import SwiftUI
+import UIKit
+
+enum BetaAutoTestOutcome: String, Codable {
+    case passed, failed, manual
+
+    var title: String {
+        switch self {
+        case .passed:
+            return CL("問題なし", "Works", "没有问题", "Funciona")
+        case .failed:
+            return CL("問題あり", "Problem", "有问题", "Con problemas")
+        case .manual:
+            return CL("手動確認が必要", "Manual check needed",
+                      "需要手动确认", "Comprobación manual necesaria")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .passed: return "checkmark.circle.fill"
+        case .failed: return "exclamationmark.circle.fill"
+        case .manual: return "hand.raised.circle.fill"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .passed: return .green
+        case .failed: return .orange
+        case .manual: return .secondary
+        }
+    }
+}
+
+struct BetaAutoTestRecord: Codable {
+    var outcome: BetaAutoTestOutcome
+    var evidence: String
+}
+
+struct BetaAutoTestEvidence {
+    var outcome: BetaAutoTestOutcome
+    var detail: String
+}
+
+@MainActor
+final class BetaAutoTestContext {
+    var photoRoundTrip: Bool?
+    var videoRoundTrip: Bool?
+}
+
+struct BetaAutoTestDefinition: Identifiable {
+    let id: String
+    let title: String
+    let detail: String
+    let run: @MainActor (BetaAutoTestContext) async
+        -> BetaAutoTestEvidence
+}
+
+enum BetaAutoTest {
+    static let storageKey = "poth0le.betaAutoTest"
+
+    static func load(_ raw: String) -> [String: BetaAutoTestRecord] {
+        guard let data = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(
+                [String: BetaAutoTestRecord].self, from: data)
+        else { return [:] }
+        return decoded
+    }
+
+    static func save(_ records: [String: BetaAutoTestRecord]) -> String {
+        guard let data = try? JSONEncoder().encode(records),
+              let text = String(data: data, encoding: .utf8)
+        else { return "{}" }
+        return text
+    }
+
+    static func hasResults(rawRecords: String) -> Bool {
+        BetaBuild.isBeta && !load(rawRecords).isEmpty
+    }
+
+    @MainActor
+    static func progress(rawRecords: String) -> String {
+        let records = load(rawRecords)
+        let definitions = BetaAutoTestCatalogue.definitions
+        let passed = definitions.filter {
+            records[$0.id]?.outcome == .passed
+        }.count
+        let failed = definitions.filter {
+            records[$0.id]?.outcome == .failed
+        }.count
+        let manual = definitions.filter {
+            records[$0.id]?.outcome == .manual
+        }.count
+        return CL("\(definitions.count)件中、問題なし \(passed)件、問題あり \(failed)件、手動確認が必要 \(manual)件",
+                  "\(passed) of \(definitions.count) work, \(failed) with problems, \(manual) need a manual check",
+                  "共 \(definitions.count) 项，没有问题 \(passed) 项，有问题 \(failed) 项，需要手动确认 \(manual) 项",
+                  "\(passed) de \(definitions.count) funcionan, \(failed) con problemas, \(manual) necesitan comprobación manual")
+    }
+
+    @MainActor
+    static func text(rawRecords: String) -> String {
+        let records = load(rawRecords)
+        var lines = [
+            CL("自動テスト結果", "Automatic Test Results",
+               "自动测试结果", "Resultados de la prueba automática"),
+            progress(rawRecords: rawRecords), "",
+        ]
+        for (index, definition) in
+            BetaAutoTestCatalogue.definitions.enumerated() {
+            if let record = records[definition.id] {
+                lines.append(
+                    "\(index + 1). \(record.outcome.title): "
+                    + "\(definition.title) — \(record.evidence)")
+            } else {
+                lines.append(
+                    "\(index + 1). "
+                    + CL("未確認", "Not checked", "未确认",
+                         "Sin comprobar")
+                    + ": \(definition.title)")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
+struct BetaAutoTestView: View {
+    @AppStorage(BetaAutoTest.storageKey) private var rawRecords = "{}"
+    @State private var running = false
+    @State private var currentID: String?
+    @State private var runTask: Task<Void, Never>?
+    @State private var confirmingReset = false
+
+    private var definitions: [BetaAutoTestDefinition] {
+        BetaAutoTestCatalogue.definitions
+    }
+    private var records: [String: BetaAutoTestRecord] {
+        BetaAutoTest.load(rawRecords)
+    }
+    private var completedCount: Int {
+        definitions.filter { records[$0.id] != nil }.count
+    }
+
+    var body: some View {
+        Group {
+            if BetaBuild.isBeta {
+                content
+            } else {
+                ContentUnavailableView(
+                    CL("ベータ版のみ", "Beta Only",
+                       "仅限测试版", "Solo beta"),
+                    systemImage: "checkmark.shield",
+                    description: Text(CL(
+                        "自動テストは正式版では表示されません。",
+                        "Automatic tests do not appear in release versions.",
+                        "正式版不显示自动测试。",
+                        "Las pruebas automáticas no aparecen en versiones finales.")))
+            }
+        }
+        .navigationTitle(CL("自動テスト", "Automatic Tests",
+                            "自动测试", "Pruebas automáticas"))
+        .navigationBarTitleDisplayMode(.inline)
+        .onDisappear {
+            runTask?.cancel()
+            running = false
+            currentID = nil
+        }
+    }
+
+    private var content: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(BetaAutoTest.progress(rawRecords: rawRecords))
+                        .font(.headline)
+                    ProgressView(
+                        value: Double(completedCount),
+                        total: Double(max(1, definitions.count)))
+                    Text(CL("アプリ自身が安全に判定できる項目を自動で確認します。端末の設定を適用したり、フィードバックを送信したり、写真へ保存したりはしません。目視、キーボード、パソコン、リスプリング、写真へのアクセス許可、実際の通信状態が必要な項目は「手動確認が必要」と表示します。",
+                            "The app automatically checks everything it can decide safely. It does not apply device changes, send feedback or save to Photos. Items needing eyes, a keyboard, a computer, a respring, Photos permission or a real network state are shown as needing a manual check.",
+                            "应用会自动确认可以安全判定的项目。不会应用设备更改、发送反馈或保存到照片。需要目视、键盘、电脑、注销、照片访问权限或实际网络状态的项目会显示为需要手动确认。",
+                            "La app comprueba automáticamente lo que puede decidir con seguridad. No aplica cambios al dispositivo, no envía comentarios ni guarda en Fotos. Lo que necesita ojos, teclado, ordenador, respring, permiso de Fotos o un estado de red real se muestra como comprobación manual necesaria."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if running {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("確認しています…", "Checking…",
+                                "正在确认…", "Comprobando…"))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(CL("停止", "Stop", "停止", "Detener"),
+                               role: .cancel) {
+                            runTask?.cancel()
+                        }
+                    }
+                } else {
+                    Button {
+                        start()
+                    } label: {
+                        Label(CL("自動テストを開始",
+                                 "Start Automatic Tests",
+                                 "开始自动测试",
+                                 "Iniciar pruebas automáticas"),
+                              systemImage: "play.circle.fill")
+                    }
+                    .primaryAction()
+                }
+                if !records.isEmpty {
+                    ShareLink(item: BetaAutoTest.text(
+                        rawRecords: rawRecords)) {
+                        RowLabel(
+                            title: CL("結果を共有", "Share Results",
+                                      "分享结果", "Compartir resultados"),
+                            detail: CL("番号付きで全ての結果と根拠を書き出します",
+                                       "Export every numbered result and its evidence",
+                                       "导出全部编号结果与依据",
+                                       "Exporta cada resultado numerado y su evidencia"),
+                            symbol: "square.and.arrow.up.fill",
+                            color: .blue)
+                    }
+                    Button(role: .destructive) {
+                        confirmingReset = true
+                    } label: {
+                        RowLabel(
+                            title: CL("結果をすべて消す",
+                                      "Clear All Results",
+                                      "清除全部结果",
+                                      "Borrar todos los resultados"),
+                            detail: CL("自動テストの結果だけを消します",
+                                       "Clears only automatic-test results",
+                                       "只清除自动测试结果",
+                                       "Borra solo los resultados automáticos"),
+                            symbol: "trash.fill", color: .red)
+                    }
+                    .disabled(running)
+                }
+            } header: {
+                Text(CL("進み具合", "Progress", "进度", "Progreso"))
+            }
+
+            Section {
+                ForEach(Array(definitions.enumerated()),
+                        id: \.element.id) { index, definition in
+                    resultRow(index: index, definition: definition)
+                }
+            } header: {
+                Text(CL("全項目", "All Items",
+                        "全部项目", "Todos los elementos"))
+            }
+        }
+        .listStyle(.insetGrouped)
+        .confirmationDialog(
+            CL("結果をすべて消しますか？", "Clear all results?",
+               "清除全部结果吗？", "¿Borrar todos los resultados?"),
+            isPresented: $confirmingReset,
+            titleVisibility: .visible) {
+            Button(CL("すべて消す", "Clear All",
+                      "全部清除", "Borrar todo"),
+                   role: .destructive) {
+                rawRecords = "{}"
+            }
+            Button(L("キャンセル"), role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder
+    private func resultRow(index: Int,
+                           definition: BetaAutoTestDefinition)
+        -> some View {
+        let record = records[definition.id]
+        DisclosureGroup {
+            Text(definition.detail)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let record {
+                Text(record.evidence)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } label: {
+            HStack(spacing: DS.rowSpacing) {
+                Text("\(index + 1)")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 28, alignment: .trailing)
+                VStack(alignment: .leading, spacing: DS.textSpacing) {
+                    Text(definition.title)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(currentID == definition.id
+                         ? CL("確認しています…", "Checking…",
+                              "正在确认…", "Comprobando…")
+                         : record?.outcome.title
+                            ?? CL("未確認", "Not checked",
+                                  "未确认", "Sin comprobar"))
+                        .font(.footnote)
+                        .foregroundStyle(record?.outcome.color
+                                         ?? .secondary)
+                }
+                Spacer(minLength: 0)
+                if currentID == definition.id {
+                    ProgressView()
+                } else if let record {
+                    Image(systemName: record.outcome.symbol)
+                        .foregroundStyle(record.outcome.color)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func start() {
+        guard BetaBuild.isBeta, !running else { return }
+        running = true
+        rawRecords = "{}"
+        let definitions = definitions
+        runTask = Task { @MainActor in
+            let context = BetaAutoTestContext()
+            var collected: [String: BetaAutoTestRecord] = [:]
+            for definition in definitions {
+                if Task.isCancelled { break }
+                currentID = definition.id
+                let evidence = await definition.run(context)
+                if Task.isCancelled { break }
+                collected[definition.id] = BetaAutoTestRecord(
+                    outcome: evidence.outcome,
+                    evidence: evidence.detail)
+                rawRecords = BetaAutoTest.save(collected)
+                await Task.yield()
+            }
+            currentID = nil
+            running = false
+        }
+    }
+}
+
+@MainActor
+enum BetaAutoTestCatalogue {
+    static var definitions: [BetaAutoTestDefinition] {
+        let checks = reportedChecks
+        var list = BetaChecklist.items.map { item in
+            BetaAutoTestDefinition(
+                id: item.id, title: item.title, detail: item.detail,
+                run: checks[item.id] ?? { _ in
+                    fail("missing automatic check: \(item.id)")
+                })
+        }
+        list += additionalDefinitions
+        return list
+    }
+
+    private typealias Check = @MainActor (BetaAutoTestContext) async
+        -> BetaAutoTestEvidence
+
+    private static func pass(_ metric: String = "")
+        -> BetaAutoTestEvidence {
+        BetaAutoTestEvidence(
+            outcome: .passed,
+            detail: CL("自動確認で条件を満たしました。",
+                       "The automatic check met its condition.",
+                       "自动确认满足条件。",
+                       "La comprobación automática cumplió su condición.")
+                + (metric.isEmpty ? "" : " \(metric)"))
+    }
+    private static func fail(_ metric: String = "")
+        -> BetaAutoTestEvidence {
+        BetaAutoTestEvidence(
+            outcome: .failed,
+            detail: CL("自動確認で条件を満たしませんでした。",
+                       "The automatic check did not meet its condition.",
+                       "自动确认不满足条件。",
+                       "La comprobación automática no cumplió su condición.")
+                + (metric.isEmpty ? "" : " \(metric)"))
+    }
+    private static func manual(_ metric: String = "")
+        -> BetaAutoTestEvidence {
+        BetaAutoTestEvidence(
+            outcome: .manual,
+            detail: CL("自動確認だけでは判定できないため、手動確認が必要です。",
+                       "This cannot be decided automatically, so a manual check is needed.",
+                       "无法仅靠自动确认判定，需要手动确认。",
+                       "No se puede decidir automáticamente; hace falta una comprobación manual.")
+                + (metric.isEmpty ? "" : " \(metric)"))
+    }
+    private static func verdict(_ condition: Bool, _ metric: String = "")
+        -> BetaAutoTestEvidence {
+        condition ? pass(metric) : fail(metric)
+    }
+
+    /// Every user-facing catalogue that can be enumerated
+    /// without opening screens. The beta checklist itself is
+    /// deliberately excluded: it names deleted items only to
+    /// say they must be absent.
+    private static var catalogueText: String {
+        var parts: [String] = []
+        parts += FeatureTestCatalogue.items.flatMap {
+            [$0.section, $0.title, $0.detail]
+        }
+        parts += CandidateFeature.allCases.flatMap {
+            [$0.title, $0.detail, $0.section]
+        }
+        parts += MoreFeature.allCases.flatMap {
+            [$0.title, $0.detail, $0.section]
+        }
+        parts += WorkshopFeature.allCases.flatMap {
+            [$0.title, $0.detail]
+        }
+        parts += Presets.all.flatMap {
+            [$0.category, $0.title, $0.subtitle, $0.detail]
+        }
+        parts += KnownKeys.names.values
+        return parts.joined(separator: "\n")
+    }
+
+    private static func containsAny(_ text: String,
+                                    _ terms: [String]) -> Bool {
+        terms.contains {
+            text.localizedCaseInsensitiveContains($0)
+        }
+    }
+
+    private static func isolatedStore(
+        extra: [String: Any] = [:]) -> Store {
+        let store = Store()
+        store.loaded = true
+        store.extra = extra
+        return store
+    }
+
+    /// Runs a synchronous check that must flip an app-internal
+    /// default, restoring the previous value before returning.
+    /// No await happens in between, so the interface never
+    /// settles into the temporary state.
+    private static func withDefaults<T>(
+        _ keys: [String], _ body: () -> T) -> T {
+        let defaults = UserDefaults.standard
+        let saved = keys.map { ($0, defaults.object(forKey: $0)) }
+        defer {
+            for (key, value) in saved {
+                if let value {
+                    defaults.set(value, forKey: key)
+                } else {
+                    defaults.removeObject(forKey: key)
+                }
+            }
+        }
+        return body()
+    }
+
+    private static func syntheticDiagnostics() -> String {
+        let store = isolatedStore(extra: [
+            "oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": 2556],
+        ])
+        store.profiles = [Profile(
+            name: "Private Profile Name", date: Date(), values: [:])]
+        store.log = [
+            "mail person@example.com path /private/var/mobile/secret.plist "
+                + "id 12345678-1234-1234-1234-123456789abc "
+                + "model iPhone15,2 profile Private Profile Name",
+        ]
+        store.history = [HistoryEntry(
+            date: Date(), title: "Private Profile Name",
+            detail: "https://example.com/private")]
+        return FeedbackDiagnostics.attachment(store: store)
+    }
+
+    private static func diagnosticsAreRedacted(_ text: String) -> Bool {
+        !containsAny(text, [
+            "person@example.com", "/private/var/mobile",
+            "secret.plist", "12345678-1234-1234-1234-123456789abc",
+            "iPhone15,2", "Private Profile Name",
+            "https://example.com/private",
+        ]) && text.count <= 12_500
+    }
+
+    private static func subtypePresets() -> [Preset] {
+        let ids = ["homeBar2436", "subtype2556", "subtype2736",
+                   "subtype2796", "subtype2976", "subtype2622",
+                   "subtype2868", "subtype2670"]
+        return ids.compactMap { id in
+            Presets.all.first { $0.id == id }
+        }
+    }
+
+    private static func subtypeValue(_ preset: Preset) -> Int? {
+        guard let traits = preset.values["oPeik/9e8lQWMszEjbPzng"]
+                as? [String: Any],
+              let number = traits["ArtworkDeviceSubType"] as? NSNumber
+        else { return nil }
+        return number.intValue
+    }
+
+    private static func photoRoundTrip(
+        _ context: BetaAutoTestContext) async -> Bool {
+        if let cached = context.photoRoundTrip { return cached }
+        let ids = Presets.all.map(\.id)
+        let on: Set<Int> = [0, 3, 17, 42]
+        let hash = ParticleCode.listHash(ids)
+        let code = "pudd1e-auto-test-設定コード"
+        let result = await Task.detached(priority: .userInitiated) {
+            () -> Bool in
+            guard let image = ParticleCode.render(
+                    onIndices: on, count: ids.count,
+                    listHash: hash, dark: false),
+                  let embedded = InvisiblePixelCode.embed(
+                    code, in: image),
+                  let png = embedded.pngData(),
+                  InvisiblePixelCode.extract(from: png) == code,
+                  let decoded = ParticleCode.decode(image)
+            else { return false }
+            return Set(decoded.indices) == on
+                && decoded.count == ids.count
+                && decoded.listHash == hash
+        }.value
+        context.photoRoundTrip = result
+        return result
+    }
+
+    private static func videoRoundTrip(
+        _ context: BetaAutoTestContext) async -> Bool {
+        if let cached = context.videoRoundTrip { return cached }
+        let ids = Presets.all.map(\.id)
+        let hash = ParticleCode.listHash(ids)
+        let code = "pudd1e-auto-test-video-設定コード"
+        let result = await Task.detached(priority: .userInitiated) {
+            () -> Bool in
+            // makeVideo writes one fixed temporary name. Keep
+            // whatever was there and put it back afterwards.
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Pudd1e-Setup-Code.mp4")
+            let previous = try? Data(contentsOf: url)
+            defer {
+                if let previous {
+                    try? previous.write(to: url)
+                } else {
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }
+            guard let made = ParticleVideoCode.makeVideo(
+                    code: code, onIndices: [0, 3, 17, 42],
+                    count: ids.count, listHash: hash, dark: false),
+                  let data = try? Data(contentsOf: made),
+                  ParticleVideoCode.isVideo(data)
+            else { return false }
+            return ParticleVideoCode.decode(data: data) == code
+        }.value
+        context.videoRoundTrip = result
+        return result
+    }
+
+    private static func temporalRoundTrip() -> Bool {
+        let long = String(repeating: "設定コード0123456789", count: 260)
+        let chunks = TemporalPixelCode.chunks(for: long)
+        var collected: [Int: [UInt8]] = [:]
+        for chunk in chunks {
+            guard let decoded = TemporalPixelCode.chunk(
+                    fromBits: TemporalPixelCode.bits(for: chunk),
+                    grid: TemporalPixelCode.grid)
+            else { return false }
+            collected[decoded.index] = decoded.data
+        }
+        guard TemporalPixelCode.grid == 120,
+              TemporalPixelCode.dataCapacity == 1789,
+              TemporalPixelCode.assemble(
+                collected, count: chunks.count) == long
+        else { return false }
+
+        // A legacy 45 by 45 chunk, framed the old way.
+        let legacyText = "legacy"
+        var legacy: [UInt8] = [0x50, 0x56, 0, 0, 0, 1,
+                               UInt8(legacyText.utf8.count)]
+        legacy += [UInt8](legacyText.utf8)
+        let crc = ParticleCode.crc16(legacy)
+        legacy += [UInt8(crc >> 8), UInt8(crc & 0xFF)]
+        legacy += [UInt8](
+            repeating: 0,
+            count: 45 * 45 / 8 - legacy.count)
+        var bits: [Bool] = []
+        for byte in legacy {
+            for shift in stride(from: 7, through: 0, by: -1) {
+                bits.append(byte >> UInt8(shift) & 1 == 1)
+            }
+        }
+        guard let old = TemporalPixelCode.chunk(
+                fromBits: bits, grid: TemporalPixelCode.legacyGrid)
+        else { return false }
+        return TemporalPixelCode.assemble(
+            [old.index: old.data], count: old.count) == legacyText
+    }
+
+    private static var reportedChecks: [String: Check] { [
+        "watch-absent-tools": { _ in
+            verdict(!containsAny(catalogueText, [
+                "Watch文字盤", "文字盤ファイルの取り込み",
+                "Watch Faces", "watch-face file import",
+                "Watch 表盘", "esferas de Watch",
+            ]) && !ToolRoute.allCases.contains {
+                $0.rawValue.localizedCaseInsensitiveContains("watch")
+            })
+        },
+        "watch-search-absent": { _ in
+            verdict(!containsAny(catalogueText, [
+                "Watch文字盤", "文字盤", "Watch Faces",
+                "watch face", "Watch 表盘", "esferas de Watch",
+            ]))
+        },
+        "feedback-review": { _ in
+            let item = FeedbackReview(
+                title: "T", name: "N", message: "exact text",
+                includesDiagnostics: true,
+                includesFeatureTests: true,
+                includesBetaChecklist: true)
+            return manual(item.message == "exact text"
+                          ? "review-model: exact" : "review-model: mismatch")
+        },
+        "feedback-feature-results": { _ in
+            let raw = FeatureTestStore.save([
+                "home": FeatureTestRecord(
+                    result: FeatureTestResult.passed.rawValue,
+                    memo: "auto memo"),
+            ])
+            let text = FeatureTestSummary.text(rawRecords: raw)
+            return verdict(
+                FeatureTestSummary.hasResults(rawRecords: raw)
+                    && text.contains("auto memo"))
+        },
+        "feedback-diagnostics": { _ in
+            verdict(diagnosticsAreRedacted(syntheticDiagnostics()))
+        },
+        "language-feedback-independent": { _ in
+            let ids = FeatureTestCatalogue.items.map(\.id)
+            return verdict(ids.contains("feedback")
+                           && ids.contains("languageFeedback")
+                           && ToolRoute.allCases.contains(.feedback)
+                           && ToolRoute.allCases.contains(.languageFeedback))
+        },
+        "keyboard-minimize": { _ in manual("keyboard: visual") },
+        "keyboard-scroll": { _ in manual("keyboard: scroll") },
+        "wifi-share-intuitive": { _ in
+            manual(MoreFeature.wifiShare.title)
+        },
+        "wifi-share-safety": { _ in
+            let server = MoreWiFiServer()
+            return manual(server.pin.isEmpty
+                          ? "server: stopped, PIN empty"
+                          : "server: unexpected PIN")
+        },
+        "file-browser-editor": { _ in
+            let ids = FeatureTestCatalogue.items.map(\.id)
+            return verdict(ids.contains("files")
+                           && !ids.contains("more.fileEditor")
+                           && !MoreFeature.fileEditor.listedInMoreTools)
+        },
+        "file-editor-safety": { _ in
+            manual(MoreFeature.fileEditor.dangerous
+                   ? "dangerous: locked" : "dangerous: unlocked")
+        },
+        "apply-bar-hidden": { _ in
+            let store = isolatedStore()
+            return manual("staged: \(store.stagedCount)")
+        },
+        "toggle-revert-bar": { _ in
+            let store = isolatedStore(extra: ["key": NSNumber(value: 0)])
+            store.setStaged(.set(NSNumber(value: 1)), for: "key")
+            let staged = store.stagedCount
+            store.setStaged(.set(NSNumber(value: 0)), for: "key")
+            return verdict(staged == 1 && store.stagedCount == 0,
+                           "1 -> \(store.stagedCount)")
+        },
+        "preset-no-scroll-jump": { _ in manual("scroll: visual") },
+        "preset-revert-count": { _ in
+            withDefaults(["poth0le.presetOriginals"]) {
+                let store = isolatedStore()
+                guard let preset = Presets.all.first(
+                    where: { $0.id == "dynamicIsland" })
+                else { return fail("preset: missing") }
+                store.togglePreset(preset)
+                let staged = store.stagedCount
+                store.togglePreset(preset)
+                return verdict(staged > 0 && store.stagedCount == 0,
+                               "\(staged) -> \(store.stagedCount)")
+            }
+        },
+        "candidate-bar-selected": { _ in
+            manual("candidate-bar: visual")
+        },
+        "locked-bar-hidden": { _ in manual("locked-bar: visual") },
+        "liquid-glass-apply": { _ in
+            manual(CandidateFeature.liquidGlassApps.title)
+        },
+        "liquid-glass-respring": { _ in manual("respring: visual") },
+        "subtype-labels": { _ in
+            let presets = subtypePresets()
+            let labelsOK = presets.allSatisfy {
+                !$0.title.isEmpty && !$0.subtitle.isEmpty
+            }
+            let unknown = presets.first { $0.id == "subtype2670" }
+            return verdict(
+                presets.count == 8 && labelsOK
+                    && (unknown?.detail.count ?? 0) > 20,
+                "subtypes: \(presets.count)")
+        },
+        "subtype-explanations": { _ in
+            let presets = subtypePresets()
+            let homeBar = presets.filter {
+                $0.detail.localizedCaseInsensitiveContains("ホームバー")
+                    || $0.detail.localizedCaseInsensitiveContains("home bar")
+                    || $0.detail.contains("主屏幕条")
+                    || $0.detail.localizedCaseInsensitiveContains(
+                        "barra de inicio")
+            }
+            return verdict(
+                presets.count == 8
+                    && homeBar.map(\.id) == ["homeBar2436"]
+                    && presets.allSatisfy { !$0.detail.isEmpty })
+        },
+        "subtype-applies": { _ in
+            let values = subtypePresets().compactMap(subtypeValue)
+            return manual("ArtworkDeviceSubType: \(values)")
+        },
+        "subtype-old-code": { _ in
+            let normalized = Store.normalizingLegacySubtypeSpelling(
+                ["ArtworkDeviceSubtype": NSNumber(value: 2556)],
+                for: "oPeik/9e8lQWMszEjbPzng") as? [String: Any]
+            let spellingOK =
+                (normalized?["ArtworkDeviceSubType"] as? NSNumber)?
+                    .intValue == 2556
+                && normalized?["ArtworkDeviceSubtype"] == nil
+            let status = PHPhotoLibrary.authorizationStatus(
+                for: .readWrite)
+            if !spellingOK { return fail("legacy subtype: mismatch") }
+            switch status {
+            case .authorized, .limited:
+                return pass("Photos: \(status.rawValue)")
+            case .denied, .restricted:
+                return fail("Photos: \(status.rawValue)")
+            default:
+                return manual("Photos: \(status.rawValue)")
+            }
+        },
+        "island-always-render": { _ in
+            let store = isolatedStore()
+            store.stagedIslandRender = true
+            let staged = store.stagedCount
+            store.stagedIslandRender = nil
+            return manual(
+                "\(IslandRender.key): \(staged) -> \(store.stagedCount)")
+        },
+        "toggle-not-revert": { _ in
+            let store = isolatedStore(extra: ["key": NSNumber(value: 0)])
+            store.setStaged(.set(NSNumber(value: 1)), for: "key")
+            return manual(store.isKeyOn("key")
+                          ? "staged value: on" : "staged value: off")
+        },
+        "dangerous-lock-restore": { _ in
+            let locked = withDefaults(["poth0le.allowDangerousKeys"]) {
+                UserDefaults.standard.set(
+                    false, forKey: "poth0le.allowDangerousKeys")
+                let store = isolatedStore()
+                return !store.stageField(
+                    key: "key", value: .set(NSNumber(value: 1)))
+                    && store.stagedCount == 0
+            }
+            return locked ? manual("lock: blocked")
+                          : fail("lock: not blocked")
+        },
+        "backup-restore-export": { _ in
+            let object: [String: Any] = [
+                "CacheExtra": ["key": NSNumber(value: 1)],
+            ]
+            let roundTrip = (try? PropertyListSerialization.data(
+                fromPropertyList: object, format: .binary, options: 0))
+                .flatMap {
+                    try? PropertyListSerialization.propertyList(
+                        from: $0, options: [], format: nil)
+                        as? [String: Any]
+                } != nil
+            return manual(roundTrip ? "plist: round trip"
+                                    : "plist: mismatch")
+        },
+        "preset-change-list": { _ in
+            let store = isolatedStore()
+            store.setStaged(.set(NSNumber(value: 1)), for: "a")
+            store.setStaged(.set(NSNumber(value: 1)), for: "b")
+            store.unstage("a")
+            return verdict(store.stagedCount == 1
+                           && store.staged["b"] != nil)
+        },
+        "individual-settings": { _ in
+            let store = isolatedStore(extra: [
+                "known": NSNumber(value: 1),
+            ])
+            return verdict(
+                store.allGestaltKeys.contains("known")
+                    && !KnownKeys.names.isEmpty
+                    && IndividualSettingsView.digitsOnly("a1-2.3")
+                        == "123",
+                "keys: \(store.allGestaltKeys.count)")
+        },
+        "key-editor-types": { _ in
+            let kinds = [
+                Store.valueKind(of: "text"),
+                Store.valueKind(of: NSNumber(value: 3)),
+                Store.valueKind(of: NSNumber(value: true)),
+                Store.valueKind(of: ["a": NSNumber(value: 1)]),
+            ]
+            let plist = GestaltValueText.text(
+                for: ["a": NSNumber(value: 1)])
+            let parsed = GestaltValueText.parse(plist)
+                as? [String: Any]
+            return verdict(
+                kinds == [.string, .number, .boolean, .other]
+                    && (parsed?["a"] as? NSNumber)?.intValue == 1)
+        },
+        "localization-no-mixing": { _ in
+            verdict(localizationTablesAreClean(),
+                    "languages: ja/en/zh/es")
+        },
+        "formal-names-cautions": { _ in
+            let text = catalogueText
+            return verdict(
+                text.contains("Dynamic Island")
+                    && !text.contains("島")
+                    && Presets.all.contains { $0.caution }
+                    && Presets.all.allSatisfy { !$0.detail.isEmpty })
+        },
+        "backup-export-one-line": { _ in
+            let title = L("書き出す")
+            return manual(title.contains("\n")
+                          ? "export title: wraps"
+                          : "export title: \(title)")
+        },
+        "camera-circle": { _ in manual("camera: visual") },
+        "dangerous-name-settings": { _ in
+            verdict(!L("危険な項目の有効化").isEmpty)
+        },
+        "dangerous-name-warnings": { _ in
+            manual(L("危険な項目の有効化"))
+        },
+        "daemon-absent": { _ in
+            verdict(!containsAny(catalogueText, [
+                "デーモン無効化", "daemon disabling",
+                "守护进程禁用", "desactivación de demonios",
+                "thermalmonitord",
+            ]))
+        },
+        "scrolling-smooth": { _ in
+            let start = Date()
+            var count = 0
+            for _ in 0..<200 {
+                count += Presets.all.count
+                count += FeatureTestCatalogue.items.count
+                count += BetaChecklist.items.count
+            }
+            let elapsed = Date().timeIntervalSince(start)
+            return manual(String(
+                format: "catalogues: %d in %.3fs", count, elapsed))
+        },
+        "appearance-checkmark": { _ in
+            manual("accent: \(AccentChoice.allCases.count)")
+        },
+        "language-checkmark": { _ in
+            manual("languages: \(AppLanguage.allCases.count)")
+        },
+        "particle-sphere": { _ in
+            let particles = ParticleCode.displayParticles(
+                onIndices: [0, 3, 17, 42],
+                count: Presets.all.count,
+                listHash: ParticleCode.listHash(Presets.all.map(\.id)))
+            let inside = particles.allSatisfy {
+                $0.x * $0.x + $0.y * $0.y <= 1.01
+            }
+            return manual(
+                "data grains: \(particles.count), inside: \(inside)")
+        },
+        "particle-uniform": { _ in
+            verdict(ParticleCode.uniformRadius > 0,
+                    "radius: \(ParticleCode.uniformRadius)")
+        },
+        "particle-photo": { context in
+            let ok = await photoRoundTrip(context)
+            return ok ? manual("photo data: round trip")
+                      : fail("photo data: mismatch")
+        },
+        "particle-video": { context in
+            let ok = await videoRoundTrip(context)
+            return ok ? manual("video data: round trip")
+                      : fail("video data: mismatch")
+        },
+        "particle-old-photo": { context in
+            let ok = await photoRoundTrip(context)
+            return ok ? manual("flat format: round trip")
+                      : fail("flat format: mismatch")
+        },
+        "particle-invisible-pixels": { _ in
+            temporalRoundTrip()
+                ? manual("120x120 / 1789, legacy 45x45")
+                : fail("temporal pixels: mismatch")
+        },
+        "profile-code-unified": { _ in
+            let store = isolatedStore()
+            let identity = Store.identityKeys.first ?? "identity"
+            let profile = Profile(
+                name: "P", date: Date(),
+                values: [identity: .string("secret"),
+                         "changed": .int(1)])
+            let shared = store.shareableProfile(profile)
+            let encoded = try? JSONEncoder().encode(shared)
+            let decoded = encoded.flatMap {
+                try? JSONDecoder().decode(Profile.self, from: $0)
+            }
+            return manual(
+                shared.values[identity] == nil
+                    && decoded?.values["changed"] != nil
+                    ? "profile JSON: changed values only"
+                    : "profile JSON: mismatch")
+        },
+        "code-import-detect": { context in
+            let photo = await photoRoundTrip(context)
+            let video = await videoRoundTrip(context)
+            return manual("photo: \(photo), video: \(video)")
+        },
+        "offline-normal": { _ in
+            let store = isolatedStore()
+            store.setStaged(.set(NSNumber(value: 1)), for: "key")
+            return NetworkStatus.shared.isOfflineNow
+                ? verdict(store.stagedCount == 1
+                          && !Presets.all.isEmpty)
+                : manual("network: online")
+        },
+        "offline-feedback": { _ in
+            NetworkStatus.shared.isOfflineNow
+                ? verdict(!NetworkStatus.offlineMessage.isEmpty)
+                : manual("network: online")
+        },
+        "offline-update-diagnostics": { _ in
+            NetworkStatus.shared.isOfflineNow
+                ? verdict(!NetworkStatus.offlineMessage.isEmpty)
+                : manual("network: online")
+        },
+        "result-message-fit": { _ in manual("result: visual") },
+        "settings-gear": { _ in manual("settings button: visual") },
+        "info-values": { _ in
+            let info = Bundle.main.infoDictionary ?? [:]
+            return manual(
+                "version: \(info["CFBundleShortVersionString"] ?? "-")")
+        },
+        "tab-structure": { _ in
+            let targets = FeatureTestCatalogue.items.map(\.id)
+            return manual(
+                ["home", "presets", "tools", "backups", "about",
+                 "packs", "individual", "wallpaper"]
+                    .allSatisfy(targets.contains)
+                    ? "catalogue: complete" : "catalogue: missing")
+        },
+        "deleted-items-absent": { _ in
+            verdict(deletedItemsAreAbsent())
+        },
+        "feature-tests-catalogue": { _ in
+            let ids = FeatureTestCatalogue.items.map(\.id)
+            return verdict(
+                !containsAny(catalogueText, [
+                    "Watch文字盤", "デーモン無効化",
+                ]) && ids.contains("languageFeedback"))
+        },
+        "feature-test-send-review": { _ in
+            let raw = FeatureTestStore.save([
+                "home": FeatureTestRecord(
+                    result: FeatureTestResult.failed.rawValue,
+                    memo: "review memo"),
+            ])
+            return manual(
+                FeatureTestSummary.text(rawRecords: raw)
+                    .contains("review memo")
+                    ? "review text: complete" : "review text: mismatch")
+        },
+        "language-feedback-review": { _ in
+            manual(ToolRoute.allCases.contains(.languageFeedback)
+                   ? "route: separate" : "route: missing")
+        },
+        "icon-appearance": { _ in
+            let info = Bundle.main.infoDictionary ?? [:]
+            let icons = info["CFBundleIcons"] as? [String: Any]
+            let alternates = icons?["CFBundleAlternateIcons"]
+                as? [String: Any] ?? [:]
+            return manual(
+                "alternate icons: \(alternates.keys.sorted()), "
+                + "supported: \(UIApplication.shared.supportsAlternateIcons)")
+        },
+        "reduce-motion-particles": { _ in
+            manual("Reduce Motion: "
+                   + "\(UIAccessibility.isReduceMotionEnabled)")
+        },
+    ] }
+
+    private static func localizationTablesAreClean() -> Bool {
+        func hasKana(_ text: String) -> Bool {
+            text.unicodeScalars.contains {
+                (0x3040...0x30FF).contains(Int($0.value))
+                    || (0x31F0...0x31FF).contains(Int($0.value))
+            }
+        }
+        for language in ["en", "zh", "es"] {
+            let table = L10nTables.table(language)
+            guard table.count > 100,
+                  table.allSatisfy({
+                      !$0.key.isEmpty && !$0.value.isEmpty
+                          && !$0.value.contains("\u{FFFD}")
+                          && !hasKana($0.value)
+                  })
+            else { return false }
+        }
+        return AppLanguage.allCases.map(\.rawValue)
+            == ["system", "ja", "en", "zh", "es"]
+    }
+
+    private static func deletedItemsAreAbsent() -> Bool {
+        !containsAny(catalogueText, [
+            "Watch文字盤", "文字盤ファイルの取り込み",
+            "デーモン無効化", "thermalmonitord",
+            "おすすめの設定", "AOD低更新モード",
+            "PosterBoard", "Live Activity",
+            "アイコンメーカー", "icon maker",
+            "受信箱と「ファイル」アプリ公開", "スキャン工房",
+            "画像とPDFの工房", "テキストとクリップボード工房",
+            "連絡相手とのやり取り履歴",
+            "連絡先とカレンダーの書き出し",
+            "IPA事前スキャンと検査", "平文シークレット露出監査",
+            "アカウントと構成プロファイルの棚卸し",
+            "アプリのスナップショット点検と削除",
+            "SLM",
+        ])
+    }
+
+    private static func definition(
+        _ id: String,
+        _ ja: String, _ en: String, _ zh: String, _ es: String,
+        _ detailJa: String, _ detailEn: String,
+        _ detailZh: String, _ detailEs: String,
+        run: @escaping Check) -> BetaAutoTestDefinition {
+        BetaAutoTestDefinition(
+            id: id, title: CL(ja, en, zh, es),
+            detail: CL(detailJa, detailEn, detailZh, detailEs),
+            run: run)
+    }
+
+    private static var additionalDefinitions: [BetaAutoTestDefinition] { [
+        definition(
+            "auto-beta-gate",
+            "ベータ版だけに表示される", "Shown only in beta builds",
+            "仅在测试版显示", "Solo se muestra en betas",
+            "正式版のバージョン名では自動テストと全項目テストが出ず、ベータ版では出ることを確認します。",
+            "Confirm automatic tests and the full checklist are hidden for release version names and shown for beta names.",
+            "确认正式版版本号不显示自动测试和全项目测试，测试版则显示。",
+            "Confirma que las pruebas automáticas y la lista completa se ocultan en versiones finales y se muestran en betas."
+        ) { _ in
+            verdict(BetaBuild.isBeta
+                    && BetaBuild.isBeta(version: "27 Beta 12")
+                    && BetaBuild.isBeta(version: "27.2.3 Beta 4")
+                    && !BetaBuild.isBeta(version: "27")
+                    && !BetaBuild.isBeta(version: "27.2.3"),
+                    BetaBuild.version)
+        },
+        definition(
+            "auto-identity",
+            "名前、Bundle ID、対応OS、拡張機能",
+            "Name, bundle ID, supported OS and extensions",
+            "名称、Bundle ID、支持系统与扩展",
+            "Nombre, ID de paquete, sistema y extensiones",
+            "Pudd1e、com.poth0le.app、iOS 26以降で、アプリ拡張が入っていないことを確認します。",
+            "Confirm Pudd1e, com.poth0le.app, iOS 26 or later, and no app extensions.",
+            "确认 Pudd1e、com.poth0le.app、iOS 26 或更高版本，且没有应用扩展。",
+            "Confirma Pudd1e, com.poth0le.app, iOS 26 o posterior y sin extensiones."
+        ) { _ in
+            let info = Bundle.main.infoDictionary ?? [:]
+            let minimum = Double(
+                info["MinimumOSVersion"] as? String ?? "") ?? 0
+            let plugIns = Bundle.main.bundleURL
+                .appendingPathComponent("PlugIns")
+            let hasPlugIns = FileManager.default.fileExists(
+                atPath: plugIns.path)
+            return verdict(
+                info["CFBundleDisplayName"] as? String == "Pudd1e"
+                    && Bundle.main.bundleIdentifier == "com.poth0le.app"
+                    && minimum >= 26 && !hasPlugIns,
+                "\(Bundle.main.bundleIdentifier ?? "-"), iOS \(minimum)")
+        },
+        definition(
+            "auto-preset-catalogue",
+            "プリセット一覧の完全性", "Preset catalogue completeness",
+            "预设列表完整性", "Integridad del catálogo de preajustes",
+            "64件のプリセットに重複がなく、分類、説明、記号、値がそろっていることを確認します。",
+            "Confirm 64 presets with no duplicates and complete categories, explanations, symbols and values.",
+            "确认 64 个预设无重复，分类、说明、符号和值完整。",
+            "Confirma 64 preajustes sin duplicados, con categorías, explicaciones, símbolos y valores completos."
+        ) { _ in
+            let presets = Presets.all
+            return verdict(
+                presets.count == 64
+                    && Set(presets.map(\.id)).count == presets.count
+                    && presets.allSatisfy {
+                        !$0.category.isEmpty && !$0.title.isEmpty
+                            && !$0.detail.isEmpty && !$0.values.isEmpty
+                            && UIImage(systemName: $0.symbol) != nil
+                    },
+                "presets: \(presets.count)")
+        },
+        definition(
+            "auto-choice-groups",
+            "排他的な選択項目", "Mutually exclusive choices",
+            "互斥选择项目", "Opciones mutuamente excluyentes",
+            "地域コード、サブタイプ、フリップブック件数が選択式のまとまりになっていることを確認します。",
+            "Confirm region codes, subtypes and flipbook counts form exclusive choice groups.",
+            "确认地区代码、子类型和翻页数量为互斥选择组。",
+            "Confirma que códigos regionales, subtipos y cantidades forman grupos exclusivos."
+        ) { _ in
+            var counts: [String: Int] = [:]
+            for preset in Presets.all {
+                if let group = preset.group {
+                    counts[group, default: 0] += 1
+                }
+            }
+            return verdict(counts.count >= 3
+                           && counts.values.allSatisfy { $0 > 1 },
+                           "groups: \(counts.count)")
+        },
+        definition(
+            "auto-gestalt-catalogue",
+            "Gestalt項目と分類", "Gestalt items and categories",
+            "Gestalt 项目与分类", "Elementos y categorías de Gestalt",
+            "既知の項目、プリセットのキー、予約中のキーが個別設定とキー編集の対象になることを確認します。",
+            "Confirm known items, preset keys and staged keys are covered by Individual Settings and the key editor.",
+            "确认已知项目、预设键和暂存键都在个别设置与键编辑范围内。",
+            "Confirma que elementos conocidos, claves de preajustes y claves en espera están en Ajustes individuales y el editor."
+        ) { _ in
+            let store = isolatedStore(extra: ["present": NSNumber(value: 1)])
+            store.setStaged(.set(NSNumber(value: 1)), for: "staged")
+            let keys = Set(store.allGestaltKeys)
+            let presetKeys = Set(Presets.all.flatMap { $0.values.keys })
+            return verdict(
+                keys.contains("present") && keys.contains("staged")
+                    && presetKeys.isSubset(of: keys)
+                    && KnownKeys.names.keys.allSatisfy(keys.contains),
+                "keys: \(keys.count)")
+        },
+        definition(
+            "auto-profile-values",
+            "全ての値の種類を保存できる",
+            "Every value kind can be saved",
+            "可保存全部值类型", "Se puede guardar cada tipo de valor",
+            "真偽、整数、符号なし整数、小数、文字列、配列、辞書、データ、日付、削除が往復することを確認します。",
+            "Confirm boolean, integer, unsigned, double, string, array, dictionary, data, date and removal round-trip.",
+            "确认布尔、整数、无符号整数、小数、字符串、数组、字典、数据、日期和删除可往返。",
+            "Confirma que booleano, entero, sin signo, decimal, texto, matriz, diccionario, datos, fecha y eliminación hacen ida y vuelta."
+        ) { _ in
+            let profile = Profile(name: "P", date: Date(), values: [
+                "bool": .bool(true), "int": .int(-3),
+                "uint": .uint(9), "double": .double(1.5),
+                "string": .string("text"), "ints": .ints([1, 2]),
+                "array": .array([.string("a"), .int(2)]),
+                "dictionary": .dictionary(["a": .bool(false)]),
+                "data": .data(Data([1, 2, 3])),
+                "date": .date(Date(timeIntervalSince1970: 1000)),
+                "remove": .remove,
+            ])
+            let decoded = (try? JSONEncoder().encode(profile)).flatMap {
+                try? JSONDecoder().decode(Profile.self, from: $0)
+            }
+            return verdict(decoded?.values.count == 11,
+                           "values: \(decoded?.values.count ?? 0)")
+        },
+        definition(
+            "auto-share-privacy",
+            "共有では識別子を除き変更だけを送る",
+            "Sharing removes identifiers and sends changes only",
+            "分享时移除标识符且只发送更改",
+            "Compartir quita identificadores y envía solo cambios",
+            "共有用プロファイルから端末識別子が除かれ、変更した値だけが残ることを確認します。",
+            "Confirm shared profiles remove device identifiers and keep only changed values.",
+            "确认分享用配置文件移除设备标识符，只保留更改过的值。",
+            "Confirma que los perfiles compartidos quitan identificadores y conservan solo cambios."
+        ) { _ in
+            let store = isolatedStore()
+            var values: [String: ProfileValue] = ["changed": .int(1)]
+            for key in Store.identityKeys {
+                values[key] = .string("secret")
+            }
+            let shared = store.shareableProfile(Profile(
+                name: "P", date: Date(), values: values))
+            return verdict(shared.values.count == 1
+                           && shared.values["changed"] != nil)
+        },
+        definition(
+            "auto-feedback-privacy",
+            "フィードバックの匿名性と上限",
+            "Feedback anonymity and size limit",
+            "反馈匿名性与大小上限",
+            "Anonimato y límite de comentarios",
+            "診断情報にメールアドレス、パス、識別子、プロファイル名が残らず、長さが上限内であることを確認します。",
+            "Confirm diagnostics contain no email address, path, identifier or profile name and stay within the limit.",
+            "确认诊断信息不含邮箱、路径、标识符或配置文件名称，且在上限内。",
+            "Confirma que el diagnóstico no contiene correo, ruta, identificador ni nombre de perfil y respeta el límite."
+        ) { _ in
+            let text = syntheticDiagnostics()
+            return verdict(diagnosticsAreRedacted(text),
+                           "characters: \(text.count)")
+        },
+        definition(
+            "auto-languages",
+            "言語は5種類で混じらない",
+            "Five language choices without mixing",
+            "五种语言选择且不混杂",
+            "Cinco idiomas sin mezcla",
+            "システム、日本語、English、简体中文、Españolだけがあり、翻訳表に未訳や仮名の混入がないことを確認します。",
+            "Confirm only System, Japanese, English, Simplified Chinese and Spanish, with complete tables and no kana mixing.",
+            "确认只有系统、日语、English、简体中文、Español，翻译表完整且无假名混入。",
+            "Confirma solo Sistema, japonés, English, 简体中文 y Español, con tablas completas y sin kana mezclado."
+        ) { _ in
+            verdict(localizationTablesAreClean())
+        },
+        definition(
+            "auto-catalogue-coverage",
+            "全機能が機能テストに載っている",
+            "Every feature is in Feature Tests",
+            "全部功能都在功能测试中",
+            "Cada función está en la prueba de funciones",
+            "カスタマイズ、その他のツール、工房と監査の全項目が機能テストにあり、記号が有効であることを確認します。",
+            "Confirm every Customization, More Tools and Workshops item is in Feature Tests and every symbol is valid.",
+            "确认自定义、更多工具、工坊与审计的全部项目都在功能测试中，且符号有效。",
+            "Confirma que cada elemento de Personalización, Más herramientas y Talleres está en la prueba y que los símbolos son válidos."
+        ) { _ in
+            let ids = Set(FeatureTestCatalogue.items.map(\.id))
+            let candidateOK = CandidateFeature.allCases.allSatisfy {
+                ids.contains("candidate.\($0.rawValue)")
+            }
+            let moreOK = MoreFeature.allCases
+                .filter { $0 != .fileEditor }
+                .allSatisfy { ids.contains("more.\($0.rawValue)") }
+            let workshopOK = WorkshopFeature.allCases.allSatisfy {
+                ids.contains("workshop.\($0.rawValue)")
+            }
+            let symbols = FeatureTestCatalogue.items.map(\.symbol)
+                + CandidateFeature.allCases.map(\.symbol)
+                + MoreFeature.allCases.map(\.symbol)
+                + WorkshopFeature.allCases.map(\.symbol)
+            return verdict(
+                candidateOK && moreOK && workshopOK
+                    && ids.count == FeatureTestCatalogue.items.count
+                    && symbols.allSatisfy {
+                        UIImage(systemName: $0) != nil
+                    },
+                "feature tests: \(ids.count)")
+        },
+        definition(
+            "auto-deleted-items",
+            "削除済み項目が戻っていない",
+            "Deleted items have not returned",
+            "已删除项目没有恢复",
+            "Los elementos eliminados no han vuelto",
+            "Watch文字盤、デーモン無効化、削除済みの工房項目などが一覧に戻っていないことを確認します。",
+            "Confirm Watch Faces, daemon disabling and deleted workshop items have not returned to any catalogue.",
+            "确认 Watch 表盘、守护进程禁用和已删除工坊项目没有回到任何列表。",
+            "Confirma que esferas de Watch, desactivación de demonios y talleres eliminados no han vuelto."
+        ) { _ in verdict(deletedItemsAreAbsent()) },
+        definition(
+            "auto-formal-general-wording",
+            "正式名称と一般向けの文言",
+            "Formal names and general wording",
+            "正式名称与通用措辞",
+            "Nombres formales y redacción general",
+            "Dynamic Islandなどの正式名称を使い、個人名や略称が一覧に混じらないことを確認します。",
+            "Confirm formal names such as Dynamic Island and no personal names or abbreviations in catalogues.",
+            "确认使用 Dynamic Island 等正式名称，列表中无个人名称或缩略说法。",
+            "Confirma nombres formales como Dynamic Island y sin nombres personales ni abreviaturas en los catálogos."
+        ) { _ in
+            let text = catalogueText
+            return verdict(
+                text.contains("Dynamic Island")
+                    && !text.contains("島")
+                    && !containsAny(text, ["あらた", "石山", "uirusu"]))
+        },
+        definition(
+            "auto-update-rules",
+            "バージョン比較と更新情報",
+            "Version comparison and update data",
+            "版本比较与更新数据",
+            "Comparación de versiones y datos de actualización",
+            "正式版が同じ番号のベータ版より新しく、更新情報とIPAのURLを判別できることを確認します。",
+            "Confirm a release is newer than the same beta and update data and IPA URLs are recognized.",
+            "确认正式版比相同编号测试版新，且可判别更新数据与 IPA URL。",
+            "Confirma que una versión final es más nueva que la beta equivalente y que se reconocen datos e URL de IPA."
+        ) { _ in
+            let manifest = Data("""
+            {"version":"27","build":16,"notes":"n",\
+            "ipaURL":"https://example.com/Pudd1e-27.ipa"}
+            """.utf8)
+            let parsed = (try? UpdateChecker.parse(manifest)) ?? nil
+            return verdict(
+                UpdateChecker.isNewer("27", than: "27 Beta 12")
+                    && UpdateChecker.isNewer(
+                        "27.2.3 Beta 4", than: "27.2.3 Beta 3")
+                    && !UpdateChecker.isNewer("27 Beta 12", than: "27")
+                    && parsed?.version == "27"
+                    && UpdateChecker.isIPAURL(
+                        "https://example.com/Pudd1e-27.ipa")
+                    && !UpdateChecker.isIPAURL(
+                        "https://example.com/Pudd1e-27.zip"))
+        },
+        definition(
+            "auto-particle-data",
+            "粒と画素のデータ形式",
+            "Grain and pixel data formats",
+            "粒子与像素数据格式",
+            "Formatos de granos y píxeles",
+            "均一な粒、120×120の背景画素、旧45×45形式、写真画素への書き込みが往復することを確認します。",
+            "Confirm uniform grains, 120 by 120 background pixels, the legacy 45 by 45 form and photo-pixel embedding round-trip.",
+            "确认均匀粒子、120×120 背景像素、旧 45×45 形式和照片像素写入可往返。",
+            "Confirma granos uniformes, píxeles de fondo 120×120, formato antiguo 45×45 y píxeles de foto."
+        ) { context in
+            let photo = await photoRoundTrip(context)
+            return verdict(photo && temporalRoundTrip()
+                           && ParticleCode.uniformRadius > 0)
+        },
+        definition(
+            "auto-unified-old-code",
+            "統一形式と古い設定コード",
+            "Unified form and old settings codes",
+            "统一形式与旧设置代码",
+            "Forma unificada y códigos antiguos",
+            "プロファイルとプリセットを一緒に保持でき、古いサブタイプ表記を正しい表記へ直せることを確認します。",
+            "Confirm profiles and presets can be held together and the old subtype spelling is corrected.",
+            "确认可同时保存配置文件与预设，并修正旧子类型拼写。",
+            "Confirma que perfil y preajustes van juntos y que la ortografía antigua del subtipo se corrige."
+        ) { _ in
+            let normalized = Store.normalizingLegacySubtypeSpelling(
+                ["ArtworkDeviceSubtype": NSNumber(value: 2436)],
+                for: "oPeik/9e8lQWMszEjbPzng") as? [String: Any]
+            return verdict(
+                (normalized?["ArtworkDeviceSubType"] as? NSNumber)?
+                    .intValue == 2436)
+        },
+        definition(
+            "auto-backup-file",
+            "バックアップファイルの形式",
+            "Backup file format",
+            "备份文件格式", "Formato del archivo de copia",
+            "一時ファイルへplistを書き、同じ内容を読み戻せることを確認します。実際のバックアップは作りません。",
+            "Confirm a plist can be written to a temporary file and read back. No real backup is created.",
+            "确认可将 plist 写入临时文件并读回。不会创建真实备份。",
+            "Confirma que un plist se escribe en un archivo temporal y se lee. No se crea una copia real."
+        ) { _ in
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(
+                    "Pudd1e-AutoTest-\(UUID().uuidString).plist")
+            defer { try? FileManager.default.removeItem(at: url) }
+            let object: [String: Any] = [
+                "CacheExtra": ["key": NSNumber(value: 1)],
+            ]
+            guard let data = try? PropertyListSerialization.data(
+                    fromPropertyList: object, format: .binary,
+                    options: 0),
+                  (try? data.write(to: url)) != nil,
+                  let read = try? Data(contentsOf: url),
+                  let decoded = try? PropertyListSerialization
+                    .propertyList(from: read, options: [], format: nil)
+                    as? [String: Any],
+                  let extra = decoded["CacheExtra"] as? [String: Any]
+            else { return fail("temporary plist: mismatch") }
+            return pass("temporary plist: \(extra.count)")
+        },
+        definition(
+            "auto-wifi-initial-state",
+            "Wi-Fi共有の初期状態", "Wi-Fi sharing initial state",
+            "Wi-Fi 共享初始状态", "Estado inicial de Wi-Fi",
+            "自動テストでは共有を開始せず、停止中でPINが空であることを確認します。",
+            "Confirm sharing is not started by automatic tests, is stopped and has an empty PIN.",
+            "确认自动测试不启动共享，处于停止状态且 PIN 为空。",
+            "Confirma que las pruebas no inician el uso compartido, está detenido y el PIN está vacío."
+        ) { _ in
+            let server = MoreWiFiServer()
+            return verdict(!server.running && server.pin.isEmpty)
+        },
+        definition(
+            "auto-appearance-language-choices",
+            "外観と言語の選択肢", "Appearance and language choices",
+            "外观与语言选项", "Opciones de apariencia e idioma",
+            "アクセントカラーと言語の選択肢に重複や不足がないことを確認します。",
+            "Confirm accent colours and languages have no duplicates or omissions.",
+            "确认强调色与语言选项无重复或缺失。",
+            "Confirma que colores de acento e idiomas no tienen duplicados ni omisiones."
+        ) { _ in
+            verdict(
+                AccentChoice.allCases.count == 5
+                    && Set(AccentChoice.allCases.map(\.rawValue)).count == 5
+                    && AppLanguage.allCases.count == 5
+                    && Set(AppLanguage.allCases.map(\.rawValue)).count == 5)
+        },
+        definition(
+            "auto-icon-metadata",
+            "代替アイコンの登録", "Alternate icon registration",
+            "备用图标注册", "Registro de iconos alternativos",
+            "代替アイコンが2種類登録され、色合い用が含まれていないことを確認します。",
+            "Confirm two alternate icons are registered and no tinted variant is included.",
+            "确认注册了两种备用图标，且不含色调版本。",
+            "Confirma dos iconos alternativos registrados y ninguna variante tintada."
+        ) { _ in
+            let info = Bundle.main.infoDictionary ?? [:]
+            let icons = info["CFBundleIcons"] as? [String: Any]
+            let alternates = icons?["CFBundleAlternateIcons"]
+                as? [String: Any] ?? [:]
+            return verdict(
+                alternates.count == 2
+                    && !alternates.keys.contains {
+                        $0.localizedCaseInsensitiveContains("tinted")
+                    },
+                "alternate icons: \(alternates.keys.sorted())")
+        },
+        definition(
+            "auto-catalogue-performance",
+            "一覧の読み込み速度", "Catalogue loading speed",
+            "列表加载速度", "Velocidad de carga de catálogos",
+            "プリセット、機能テスト、全項目テストの一覧を繰り返し読んでも大きく遅れないことを確認します。",
+            "Confirm repeated catalogue access for presets, feature tests and the full checklist stays fast.",
+            "确认反复读取预设、功能测试和全项目测试列表仍保持快速。",
+            "Confirma que acceder repetidamente a preajustes, prueba de funciones y lista completa sigue siendo rápido."
+        ) { _ in
+            let start = Date()
+            var count = 0
+            for _ in 0..<500 {
+                count += Presets.all.count
+                count += FeatureTestCatalogue.items.count
+                count += BetaChecklist.items.count
+            }
+            let elapsed = Date().timeIntervalSince(start)
+            return verdict(elapsed < 2,
+                           String(format: "%d in %.3fs",
+                                  count, elapsed))
+        },
+        definition(
+            "auto-dangerous-lock",
+            "危険な項目の有効化とロック",
+            "Enable Dangerous Items and its lock",
+            "启用危险项目与锁定",
+            "Activar elementos peligrosos y su bloqueo",
+            "名前が正式な形で、オフの間はキー編集を予約できないことを確認します。",
+            "Confirm the formal name and that key editing cannot be staged while it is off.",
+            "确认正式名称，且关闭时不能暂存键编辑。",
+            "Confirma el nombre formal y que no se puede preparar edición de claves estando desactivado."
+        ) { _ in
+            withDefaults(["poth0le.allowDangerousKeys"]) {
+                UserDefaults.standard.set(
+                    false, forKey: "poth0le.allowDangerousKeys")
+                let store = isolatedStore()
+                return verdict(
+                    !L("危険な項目の有効化").isEmpty
+                        && !store.stageField(
+                            key: "key",
+                            value: .set(NSNumber(value: 1))))
+            }
+        },
+        definition(
+            "auto-staging-model",
+            "予約してから適用する形",
+            "Stage first, apply later",
+            "先暂存后应用", "Primero preparar, después aplicar",
+            "端末を変える項目は予約だけでは適用されず、戻すと予約が消えることを確認します。",
+            "Confirm device-changing items are only staged, not applied, and reverting clears the stage.",
+            "确认更改设备的项目只会暂存而不会应用，还原后暂存消失。",
+            "Confirma que los cambios del dispositivo solo se preparan y al revertir desaparecen."
+        ) { _ in
+            let store = isolatedStore(extra: ["key": NSNumber(value: 0)])
+            store.setStaged(.set(NSNumber(value: 1)), for: "key")
+            let staged = store.stagedCount
+            store.setStaged(.set(NSNumber(value: 0)), for: "key")
+            return verdict(staged == 1 && store.stagedCount == 0)
+        },
+        definition(
+            "auto-offline-model",
+            "オフライン時の案内", "Offline guidance",
+            "离线提示", "Guía sin conexión",
+            "オフラインの文言が全言語で用意され、通常機能の一覧は通信なしで読めることを確認します。",
+            "Confirm offline wording exists and normal catalogues can be read without a network.",
+            "确认离线文案存在，且常用列表无需网络即可读取。",
+            "Confirma que existe el texto sin conexión y que los catálogos normales se leen sin red."
+        ) { _ in
+            verdict(!NetworkStatus.offlineMessage.isEmpty
+                    && !Presets.all.isEmpty
+                    && !FeatureTestCatalogue.items.isEmpty)
+        },
+        definition(
+            "auto-honest-limits",
+            "できないことの表示", "Honest limits",
+            "如实显示限制", "Límites honestos",
+            "CarPlay壁紙、ショートカット、Gestaltの完全性など、実機や外部条件で変わる限界は手動確認として残します。",
+            "Limits depending on the device or external conditions, such as CarPlay wallpaper, Shortcuts and Gestalt completeness, remain manual checks.",
+            "CarPlay 壁纸、快捷指令、Gestalt 完整性等取决于设备或外部条件的限制保留为手动确认。",
+            "Los límites según dispositivo o condiciones externas, como fondo de CarPlay, Atajos e integridad de Gestalt, quedan manuales."
+        ) { _ in
+            manual("CarPlay / Shortcuts / Gestalt")
+        },
+        definition(
+            "auto-visual-accessibility",
+            "見た目と操作感", "Appearance and interaction",
+            "外观与操作感", "Aspecto e interacción",
+            "Liquid Glass、被り、スクロール、キーボード、カメラ、アイコンの色と名前は目視と操作で確認します。",
+            "Liquid Glass, overlaps, scrolling, keyboard, camera and icon colours and names need visual and hands-on checks.",
+            "Liquid Glass、重叠、滚动、键盘、相机以及图标颜色和名称需要目视与实际操作确认。",
+            "Liquid Glass, superposiciones, desplazamiento, teclado, cámara y colores y nombres de iconos necesitan revisión visual y práctica."
+        ) { _ in manual("visual / hands-on") },
+        definition(
+            "auto-checklist-coverage",
+            "報告済み不具合の網羅", "Reported-problem coverage",
+            "已报告问题覆盖", "Cobertura de problemas informados",
+            "全項目テストの62件すべてに自動テストの判定が用意されていることを確認します。",
+            "Confirm all 62 full-checklist items have an automatic-test verdict.",
+            "确认全项目测试 62 项都有自动测试判定。",
+            "Confirma que los 62 elementos de la lista completa tienen veredicto automático."
+        ) { _ in
+            let items = BetaChecklist.items
+            return verdict(
+                items.count == 62
+                    && Set(items.map(\.id)).count == items.count
+                    && items.allSatisfy {
+                        reportedChecks[$0.id] != nil
+                    },
+                "reported: \(items.count)")
+        },
+        definition(
+            "auto-feedback-attachment",
+            "自動テスト結果の添付", "Automatic results attachment",
+            "自动测试结果附件", "Adjunto de resultados automáticos",
+            "自動テストの結果を保存し、番号付きの全文としてフィードバックへ添えられることを確認します。",
+            "Confirm automatic results can be saved and attached to feedback as numbered full text.",
+            "确认自动测试结果可保存，并以编号全文附加到反馈。",
+            "Confirma que los resultados automáticos se guardan y se adjuntan numerados a los comentarios."
+        ) { _ in
+            let raw = BetaAutoTest.save([
+                "auto-beta-gate": BetaAutoTestRecord(
+                    outcome: .passed, evidence: "evidence"),
+            ])
+            return verdict(
+                BetaAutoTest.hasResults(rawRecords: raw)
+                    && BetaAutoTest.text(rawRecords: raw)
+                        .contains("evidence"))
+        },
+        definition(
+            "auto-photo-permission",
+            "写真へのアクセス許可", "Photos permission",
+            "照片访问权限", "Permiso de Fotos",
+            "設定コードの写真と動画を保存・読み込みできる許可状態かを確認します。許可を求める画面は出しません。",
+            "Confirm Photos permission allows saving and loading settings-code photos and videos. No permission prompt is shown.",
+            "确认照片权限允许保存和载入设置代码照片与视频。不会显示权限请求。",
+            "Confirma que el permiso de Fotos permite guardar y cargar fotos y vídeos del código. No se muestra solicitud."
+        ) { _ in
+            let status = PHPhotoLibrary.authorizationStatus(
+                for: .readWrite)
+            switch status {
+            case .authorized, .limited:
+                return pass("Photos: \(status.rawValue)")
+            case .denied, .restricted:
+                return fail("Photos: \(status.rawValue)")
+            default:
+                return manual("Photos: \(status.rawValue)")
+            }
+        },
+    ] }
+}

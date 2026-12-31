@@ -23,31 +23,97 @@ enum DS {
     static let emblem: CGFloat = 64
 }
 
+/// The minimize bar above the keyboard. A SwiftUI keyboard
+/// toolbar attached at the root does not reach text fields in
+/// pushed screens, search fields or sheets, so the bar is a
+/// plain UIKit toolbar that follows the keyboard frame in the
+/// key window instead: it appears above every keyboard in the
+/// app, wherever the field lives, and goes away with it.
+final class KeyboardDismissBar {
+    static let shared = KeyboardDismissBar()
+    private var installed = false
+    private var toolbar: UIToolbar?
+
+    func install() {
+        guard !installed else { return }
+        installed = true
+        let center = NotificationCenter.default
+        center.addObserver(
+            self, selector: #selector(keyboardFrameChanged(_:)),
+            name: UIResponder.keyboardWillShowNotification,
+            object: nil)
+        center.addObserver(
+            self, selector: #selector(keyboardFrameChanged(_:)),
+            name: UIResponder.keyboardWillChangeFrameNotification,
+            object: nil)
+        center.addObserver(
+            self, selector: #selector(keyboardHidden(_:)),
+            name: UIResponder.keyboardWillHideNotification,
+            object: nil)
+    }
+
+    @objc private func keyboardFrameChanged(_ note: Notification) {
+        guard let window = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .flatMap(\.windows)
+                .first(where: \.isKeyWindow),
+              let value = note.userInfo?[
+                UIResponder.keyboardFrameEndUserInfoKey]
+                as? NSValue else { return }
+        let keyboard = window.convert(value.cgRectValue, from: nil)
+        // A hardware keyboard reports a frame with no height
+        // on screen; there is nothing to minimize then.
+        guard keyboard.height > 0,
+              keyboard.minY < window.bounds.height else {
+            toolbar?.removeFromSuperview()
+            toolbar = nil
+            return
+        }
+        let bar = toolbar ?? makeToolbar()
+        if bar.superview !== window { window.addSubview(bar) }
+        let height: CGFloat = 44
+        bar.frame = CGRect(x: 0, y: keyboard.minY - height,
+                           width: window.bounds.width,
+                           height: height)
+        window.bringSubviewToFront(bar)
+    }
+
+    @objc private func keyboardHidden(_ note: Notification) {
+        toolbar?.removeFromSuperview()
+        toolbar = nil
+    }
+
+    private func makeToolbar() -> UIToolbar {
+        let bar = UIToolbar()
+        bar.barStyle = .default
+        let button = UIBarButtonItem(
+            image: UIImage(systemName: "chevron.down"),
+            style: .plain, target: self,
+            action: #selector(dismissKeyboard))
+        button.accessibilityLabel = CL(
+            "キーボードを閉じる", "Hide Keyboard",
+            "隐藏键盘", "Ocultar teclado")
+        bar.items = [.flexibleSpace(), button]
+        toolbar = bar
+        return bar
+    }
+
+    @objc private func dismissKeyboard() {
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder),
+            to: nil, from: nil, for: nil)
+    }
+}
+
 extension View {
     /// A minimize button (down chevron) in the bar above the
     /// keyboard, like Apple's own apps, plus swipe-to-dismiss
-    /// on scroll. Applied once at the root so every text field,
-    /// editor and search field gets it; sheets with text input
-    /// apply it again inside the sheet, since toolbar items do
-    /// not cross into a presentation.
+    /// on scroll. Applied once at the root; the bar itself
+    /// follows the keyboard, so pushed screens, search fields
+    /// and sheets all get it.
     func keyboardDismissBar() -> some View {
         scrollDismissesKeyboard(.interactively)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button {
-                        UIApplication.shared.sendAction(
-                            #selector(UIResponder.resignFirstResponder),
-                            to: nil, from: nil, for: nil)
-                    } label: {
-                        Image(systemName: "chevron.down")
-                            .font(.body.weight(.semibold))
-                    }
-                    .accessibilityLabel(CL(
-                        "キーボードを閉じる", "Hide Keyboard",
-                        "隐藏键盘", "Ocultar teclado"))
-                }
-            }
+            .onAppear { KeyboardDismissBar.shared.install() }
     }
     /// The one primary-action look: prominent capsule. Standalone
     /// calls add .controlSize(.large); in-row calls stay regular,
