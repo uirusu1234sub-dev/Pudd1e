@@ -1341,14 +1341,23 @@ struct WorkshopAlternateIconView: View {
         ("AppIcon-Pink", "pink"),
     ]
 
+    /// Choice names in the current language, for the beta
+    /// automatic tests: the blue-named icon is purple and
+    /// the pink-named one is yellow, and the names say so.
+    static var choiceTitles: [String] {
+        [CL("標準", "Standard", "标准", "Estándar"),
+         CL("紫", "Purple", "紫色", "Morado"),
+         CL("黄色", "Yellow", "黄色", "Amarillo")]
+    }
+
     private func title(_ key: String) -> String {
         switch key {
         case "blue":
-            return CL("紫", "Purple", "紫色", "Morado")
+            return Self.choiceTitles[1]
         case "pink":
-            return CL("黄色", "Yellow", "黄色", "Amarillo")
+            return Self.choiceTitles[2]
         default:
-            return CL("標準", "Standard", "标准", "Estándar")
+            return Self.choiceTitles[0]
         }
     }
 

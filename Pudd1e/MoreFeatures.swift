@@ -2631,6 +2631,8 @@ enum MoreSQLite {
 
 @MainActor
 final class MoreWiFiServer: ObservableObject {
+    /// Sharing always stops itself after ten minutes.
+    static let autoStopInterval: TimeInterval = 600
     @Published var running = false
     @Published var pin = ""
     @Published var address = ""
@@ -2680,10 +2682,12 @@ final class MoreWiFiServer: ObservableObject {
             }
             listener.start(queue: .main)
             // Automatic stop after ten minutes, always.
-            endsAt = Date().addingTimeInterval(600)
+            endsAt = Date().addingTimeInterval(
+                Self.autoStopInterval)
             stopTimer?.invalidate()
             stopTimer = Timer.scheduledTimer(
-                withTimeInterval: 600, repeats: false) { [weak self] _ in
+                withTimeInterval: Self.autoStopInterval,
+                repeats: false) { [weak self] _ in
                 Task { @MainActor in self?.stop() }
             }
         } catch {

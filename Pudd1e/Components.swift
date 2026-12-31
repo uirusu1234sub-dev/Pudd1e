@@ -31,7 +31,8 @@ enum DS {
 /// app, wherever the field lives, and goes away with it.
 final class KeyboardDismissBar {
     static let shared = KeyboardDismissBar()
-    private var installed = false
+    static let barHeight: CGFloat = 44
+    private(set) var installed = false
     private var toolbar: UIToolbar?
 
     func install() {
@@ -71,7 +72,7 @@ final class KeyboardDismissBar {
         }
         let bar = toolbar ?? makeToolbar()
         if bar.superview !== window { window.addSubview(bar) }
-        let height: CGFloat = 44
+        let height = Self.barHeight
         bar.frame = CGRect(x: 0, y: keyboard.minY - height,
                            width: window.bounds.width,
                            height: height)
@@ -83,7 +84,9 @@ final class KeyboardDismissBar {
         toolbar = nil
     }
 
-    private func makeToolbar() -> UIToolbar {
+    /// Internal so the beta automatic tests can build the
+    /// bar and judge its button without a keyboard on screen.
+    func makeToolbar() -> UIToolbar {
         let bar = UIToolbar()
         bar.barStyle = .default
         let button = UIBarButtonItem(

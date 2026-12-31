@@ -3635,6 +3635,10 @@ struct LiquidGlassCandidateView: View {
         appearanceItems + otherAppItems + performanceItems
     }
 
+    /// The six adjustment keys, for the beta automatic
+    /// tests to judge without applying anything.
+    var itemKeys: [String] { items.map(\.key) }
+
     var body: some View {
         List {
             CandidateHeaderSection(feature: .liquidGlassApps, what: CL(

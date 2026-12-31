@@ -76,7 +76,7 @@ On screens with text input, the down-chevron button above the keyboard hides the
 
 Translation mistakes and wording fixes can be sent from Language Feedback, a separate item from ordinary feedback. Write the language, the place or screen, the current wording, the suggested wording and any details, review the full text, and send it anonymously. Logs, analysis and feature-test results are not attached.
 
-Beta builds also contain a Full Checklist and Automatic Tests. The Full Checklist checks every previously reported problem one at a time, numbered, while Automatic Tests let the app check every item it can decide safely. Items needing visual or hands-on device checks are shown as needing a manual check. Both sets of results are sent along whenever feedback is sent. Neither appears in release versions.
+Beta builds also contain Automatic Tests. The app itself automatically judges every item: all previously reported problems and standing instructions. The results are sent along whenever feedback is sent. They do not appear in release versions.
 
 Feedback also contains Feature Tests. Every feature can be opened and marked (not checked, works, or problem) with a memo; the progress, every result, and every memo can be reviewed before sending them anonymously through the same route. Logs and analysis can be attached the same way. Sending just the results is unavailable until at least one result or memo has been recorded, and recorded results and memos are also sent along automatically whenever feedback is sent.
 

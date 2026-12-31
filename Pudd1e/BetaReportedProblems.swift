@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Pudd1e — beta-only full checklist. Every bug reported so
-// far, checked one item at a time: confirm it, mark it, and
-// the next item appears. It is built into beta builds only:
-// the entry points check the version name, so a release
-// version (27, 27.2.3, …) never shows it, while every beta
-// (27 Beta 12, 27.2.3 Beta 4, …) does. Results and memos are
-// kept in this app's defaults, can be shared as text, and
-// ride along with feedback in beta builds, reviewed in full
-// before sending like everything else.
+// Pudd1e — the catalogue of every problem reported so far,
+// numbered, feeding the beta-only automatic tests: the app
+// judges each item itself, so there is no separate manual
+// checklist screen any more. Item details state the
+// condition that must hold. Beta gating is by version
+// name: a release version (27, 27.2.3, …) never shows the
+// automatic tests, while every beta (27 Beta 12,
+// 27.2.3 Beta 4, …) does.
 import SwiftUI
 
 enum BetaBuild {
@@ -21,19 +20,19 @@ enum BetaBuild {
     }
 }
 
-struct BetaCheckItem: Identifiable {
+struct BetaReportedProblem: Identifiable {
     let id: String
     let title: String
     let detail: String
 }
 
-enum BetaChecklist {
+enum BetaReportedProblems {
     /// Built once per language, like the other catalogues:
     /// rebuilding and re-localizing every item on each pass
     /// stuttered while scrolling.
     private static var cachedLanguage = ""
-    private static var cachedItems: [BetaCheckItem] = []
-    static var items: [BetaCheckItem] {
+    private static var cachedItems: [BetaReportedProblem] = []
+    static var items: [BetaReportedProblem] {
         let language = L10n.resolved
         if language != cachedLanguage {
             cachedLanguage = language
@@ -42,10 +41,10 @@ enum BetaChecklist {
         return cachedItems
     }
     private static func item(_ id: String, _ title: String,
-                             _ detail: String) -> BetaCheckItem {
-        BetaCheckItem(id: id, title: title, detail: detail)
+                             _ detail: String) -> BetaReportedProblem {
+        BetaReportedProblem(id: id, title: title, detail: detail)
     }
-    private static func makeItems() -> [BetaCheckItem] { [
+    private static func makeItems() -> [BetaReportedProblem] { [
         item("watch-absent-tools",
              CL("Watch文字盤の項目がない", "No Watch Faces item",
                 "没有 Watch 表盘项目", "Sin elemento de esferas de Watch"),
@@ -482,356 +481,4 @@ enum BetaChecklist {
                 "Activa Reducir movimiento y confirma que la esfera de granos azules y el fondo alternante se detienen.")),
     ] }
 
-    static func load(_ raw: String) -> [String: FeatureTestRecord] {
-        FeatureTestStore.load(raw)
-    }
-    static func result(of item: BetaCheckItem,
-                       in records: [String: FeatureTestRecord])
-        -> FeatureTestResult {
-        FeatureTestResult(rawValue: records[item.id]?.result ?? "")
-            ?? .untested
-    }
-    static func hasResults(rawRecords: String) -> Bool {
-        guard BetaBuild.isBeta else { return false }
-        let records = load(rawRecords)
-        return items.contains {
-            result(of: $0, in: records) != .untested
-                || !(records[$0.id]?.memo ?? "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .isEmpty
-        }
-    }
-    static func progress(rawRecords: String) -> String {
-        let records = load(rawRecords)
-        let passed = items.filter {
-            result(of: $0, in: records) == .passed
-        }.count
-        let failed = items.filter {
-            result(of: $0, in: records) == .failed
-        }.count
-        return CL("\(items.count)件中、問題なし \(passed)件、問題あり \(failed)件",
-                  "\(passed) of \(items.count) work, \(failed) with problems",
-                  "共 \(items.count) 项，没有问题 \(passed) 项，有问题 \(failed) 项",
-                  "\(passed) de \(items.count) funcionan, \(failed) con problemas")
-    }
-    static func text(rawRecords: String) -> String {
-        let records = load(rawRecords)
-        var lines = [CL("全項目テスト結果", "Full Checklist Results",
-                        "全项目测试结果",
-                        "Resultados de la lista completa"),
-                     progress(rawRecords: rawRecords), ""]
-        for (index, item) in items.enumerated() {
-            var line = "\(index + 1). "
-                + "\(result(of: item, in: records).title): \(item.title)"
-            if let memo = records[item.id]?.memo, !memo.isEmpty {
-                line += " — \(memo)"
-            }
-            lines.append(line)
-        }
-        return lines.joined(separator: "\n")
-    }
-}
-
-/// One item at a time. Marking an item records it and moves
-/// to the next; the position is kept, so leaving and coming
-/// back resumes where the check stopped. The full numbered
-/// list is one tap away for jumping around.
-struct BetaChecklistView: View {
-    @AppStorage("poth0le.betaChecklist") private var rawRecords = "{}"
-    @AppStorage("poth0le.betaChecklistIndex") private var index = 0
-    @State private var showingList = false
-    @State private var confirmingReset = false
-
-    private var items: [BetaCheckItem] { BetaChecklist.items }
-    private var records: [String: FeatureTestRecord] {
-        BetaChecklist.load(rawRecords)
-    }
-    private var current: BetaCheckItem? {
-        items.indices.contains(index) ? items[index] : nil
-    }
-    private func record(of item: BetaCheckItem) -> FeatureTestRecord {
-        records[item.id] ?? FeatureTestRecord()
-    }
-    private func update(_ item: BetaCheckItem,
-                        _ change: (inout FeatureTestRecord) -> Void) {
-        var all = records
-        var current = all[item.id] ?? FeatureTestRecord()
-        change(&current)
-        all[item.id] = current
-        rawRecords = FeatureTestStore.save(all)
-    }
-    private func mark(_ result: FeatureTestResult) {
-        guard let item = current else { return }
-        update(item) { $0.result = result.rawValue }
-        withAnimation { index = min(index + 1, items.count) }
-    }
-    private var passedCount: Int {
-        items.filter {
-            BetaChecklist.result(of: $0, in: records) == .passed
-        }.count
-    }
-    private var failedItems: [BetaCheckItem] {
-        items.filter {
-            BetaChecklist.result(of: $0, in: records) == .failed
-        }
-    }
-    private var checkedCount: Int {
-        items.filter {
-            BetaChecklist.result(of: $0, in: records) != .untested
-        }.count
-    }
-
-    var body: some View {
-        List {
-            Section {
-                LabeledContent(
-                    CL("進み具合", "Progress", "进度", "Progreso"),
-                    value: BetaChecklist.progress(rawRecords: rawRecords))
-                ProgressView(value: Double(checkedCount),
-                             total: Double(max(items.count, 1)))
-                    .accessibilityLabel(
-                        BetaChecklist.progress(rawRecords: rawRecords))
-            } footer: {
-                Text(CL("ベータ版だけの確認項目です。今まで報告された不具合を1つずつ確認します。結果とメモはこのアプリの中に保存され、フィードバックを送信すると一緒に送信されます。",
-                        "Beta-only checks. Each previously reported problem is checked one at a time. Results and memos are saved in this app and sent along whenever you send feedback.",
-                        "仅限测试版的确认项目。逐一确认以往报告过的问题。结果与备注保存在本应用内，发送反馈时会一并发送。",
-                        "Comprobaciones solo para betas. Cada problema informado antes se comprueba uno a uno. Los resultados y notas se guardan en esta app y se envían junto con cualquier comentario."))
-            }
-            if let item = current {
-                currentSection(item)
-            } else {
-                finishedSection
-            }
-            Section {
-                SettingsActionRow(
-                    title: CL("全項目の一覧", "All Items",
-                              "全部项目列表", "Lista completa"),
-                    detail: CL("番号付きで全て表示し、選んで移動できます",
-                               "Show every item numbered and jump to one",
-                               "以编号显示全部项目，可选择跳转",
-                               "Muestra todo numerado y salta a un elemento"),
-                    symbol: "list.number", color: .purple,
-                    showChevron: true) { showingList = true }
-                ShareLink(item: BetaChecklist.text(rawRecords: rawRecords)) {
-                    RowLabel(
-                        title: CL("結果を共有", "Share Results",
-                                  "分享结果", "Compartir resultados"),
-                        detail: CL("全ての結果とメモを書き出します",
-                                   "Export every result and memo",
-                                   "导出全部结果与备注",
-                                   "Exportar todos los resultados y notas"),
-                        symbol: "square.and.arrow.up.fill", color: .blue)
-                }
-                SettingsActionRow(
-                    title: CL("結果をすべて消す", "Clear All Results",
-                              "清除全部结果", "Borrar todos los resultados"),
-                    symbol: "trash.fill", color: .red,
-                    role: .destructive) { confirmingReset = true }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(CL("全項目テスト", "Full Checklist",
-                            "全项目测试", "Lista completa"))
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showingList) {
-            BetaChecklistListView(index: $index)
-        }
-        .confirmationDialog(
-            CL("結果をすべて消しますか？", "Clear all results?",
-               "要清除全部结果吗？", "¿Borrar todos los resultados?"),
-            isPresented: $confirmingReset, titleVisibility: .visible) {
-            Button(CL("すべて消す", "Clear All", "全部清除", "Borrar todo"),
-                   role: .destructive) {
-                rawRecords = "{}"
-                index = 0
-            }
-            Button(L("キャンセル"), role: .cancel) {}
-        }
-    }
-
-    @ViewBuilder
-    private func currentSection(_ item: BetaCheckItem) -> some View {
-        let itemResult = BetaChecklist.result(of: item, in: records)
-        Section {
-            VStack(alignment: .leading, spacing: DS.rowSpacing) {
-                HStack(spacing: DS.rowSpacing) {
-                    Text("\(index + 1) / \(items.count)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Image(systemName: itemResult.symbol)
-                        .foregroundStyle(itemResult.color)
-                        .accessibilityLabel(itemResult.title)
-                }
-                Text(item.title)
-                    .font(.headline)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(item.detail)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-            TextField(text: Binding(
-                        get: { record(of: item).memo },
-                        set: { value in
-                            update(item) { $0.memo = value }
-                        }),
-                      axis: .vertical) {
-                Text(CL("メモ", "Memo", "备注", "Nota"))
-            }
-                .lineLimit(1...4)
-            HStack(spacing: DS.rowSpacing) {
-                Button {
-                    mark(.passed)
-                } label: {
-                    Label(FeatureTestResult.passed.title,
-                          systemImage: "checkmark")
-                        .lineLimit(1)
-                }
-                .applyBarPrimary()
-                .frame(maxWidth: .infinity)
-                Button {
-                    mark(.failed)
-                } label: {
-                    Label(FeatureTestResult.failed.title,
-                          systemImage: "exclamationmark")
-                        .lineLimit(1)
-                }
-                .applyBarSecondary()
-                .frame(maxWidth: .infinity)
-            }
-            HStack(spacing: DS.rowSpacing) {
-                Button {
-                    withAnimation { index = max(index - 1, 0) }
-                } label: {
-                    Label(CL("前へ", "Previous", "上一项", "Anterior"),
-                          systemImage: "chevron.left")
-                        .lineLimit(1)
-                }
-                .applyBarSecondary()
-                .disabled(index == 0)
-                Spacer(minLength: 0)
-                Button {
-                    withAnimation {
-                        index = min(index + 1, items.count)
-                    }
-                } label: {
-                    Label(CL("次へ", "Next", "下一项", "Siguiente"),
-                          systemImage: "chevron.right")
-                        .lineLimit(1)
-                }
-                .applyBarSecondary()
-            }
-        } header: {
-            Text(CL("今の項目", "Current Item", "当前项目", "Elemento actual"))
-        } footer: {
-            Text(CL("確認できたら「問題なし」か「問題あり」を押してください。次の項目へ進みます。「次へ」では結果を付けずに進みます。",
-                    "When you have checked it, tap Works or Problem to move to the next item. Next moves on without recording a result.",
-                    "确认后点按“没有问题”或“有问题”进入下一项。“下一项”不记录结果直接前进。",
-                    "Cuando lo hayas comprobado, toca Funciona o Con problemas para pasar al siguiente. Siguiente avanza sin anotar resultado."))
-        }
-    }
-
-    @ViewBuilder
-    private var finishedSection: some View {
-        Section {
-            Label(CL("最後まで確認しました", "You reached the end",
-                     "已确认到最后", "Llegaste al final"),
-                  systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-            LabeledContent(
-                CL("問題なし", "Works", "没有问题", "Funciona"),
-                value: "\(passedCount)")
-            LabeledContent(
-                CL("問題あり", "Problem", "有问题", "Con problemas"),
-                value: "\(failedItems.count)")
-            ForEach(failedItems) { item in
-                SettingsActionRow(
-                    title: item.title, detail: item.detail,
-                    symbol: "exclamationmark.circle.fill",
-                    color: .orange, showChevron: true) {
-                    if let position = items.firstIndex(
-                        where: { $0.id == item.id }) {
-                        withAnimation { index = position }
-                    }
-                }
-            }
-            SettingsActionRow(
-                title: CL("最初から確認する", "Check from the Start",
-                          "从头确认", "Comprobar desde el principio"),
-                symbol: "arrow.counterclockwise", color: .blue,
-                showChevron: true) {
-                withAnimation { index = 0 }
-            }
-        } header: {
-            Text(CL("確認の終わり", "End of the Checklist",
-                    "确认结束", "Fin de la lista"))
-        } footer: {
-            Text(CL("「問題あり」の項目をタップすると、その項目へ戻れます。結果はフィードバックを送信すると一緒に送信されます。",
-                    "Tap a Problem item to return to it. Results are sent along whenever you send feedback.",
-                    "点按“有问题”的项目可回到该项目。发送反馈时结果会一并发送。",
-                    "Toca un elemento con problemas para volver a él. Los resultados se envían junto con cualquier comentario."))
-        }
-    }
-}
-
-/// The whole numbered list, for jumping to any item.
-struct BetaChecklistListView: View {
-    @Binding var index: Int
-    @AppStorage("poth0le.betaChecklist") private var rawRecords = "{}"
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let records = BetaChecklist.load(rawRecords)
-        NavigationStack {
-            List {
-                ForEach(Array(BetaChecklist.items.enumerated()),
-                        id: \.element.id) { position, item in
-                    let itemResult = BetaChecklist.result(
-                        of: item, in: records)
-                    Button {
-                        index = position
-                        dismiss()
-                    } label: {
-                        HStack(spacing: DS.rowSpacing) {
-                            Text("\(position + 1)")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(minWidth: 28, alignment: .trailing)
-                            VStack(alignment: .leading,
-                                   spacing: DS.textSpacing) {
-                                Text(item.title)
-                                    .foregroundStyle(.primary)
-                                    .fixedSize(horizontal: false,
-                                               vertical: true)
-                                Text(item.detail)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false,
-                                               vertical: true)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Image(systemName: itemResult.symbol)
-                                .foregroundStyle(itemResult.color)
-                                .accessibilityLabel(itemResult.title)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(item.detail)
-                }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle(CL("全項目テスト", "Full Checklist",
-                                "全项目测试", "Lista completa"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("キャンセル")) { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.large])
-    }
 }

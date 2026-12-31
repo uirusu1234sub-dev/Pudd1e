@@ -278,6 +278,21 @@ final class Store: ObservableObject {
                     for sub in want.keys { have.removeValue(forKey: sub) }
                     have = removingLegacySubtypeSpelling(have, for: key)
                     setStaged(have.isEmpty ? .remove : .set(have), for: key)
+                } else if staged[key] != nil,
+                          !(extra[key].map {
+                              Self.valuesEqual($0, value)
+                          } ?? false) {
+                    // The preset is on only as a reservation:
+                    // it was never applied, so turning it back
+                    // off simply cancels the reservation and
+                    // returns to what is on the device now.
+                    // Staging the recorded original instead
+                    // left a change behind whenever that record
+                    // came from an earlier cycle (for example
+                    // an original of 0 while the key is absent
+                    // now), so the apply bar stayed on screen
+                    // with a count that changed nothing back.
+                    staged.removeValue(forKey: key)
                 } else if let original = originals[key], let any = original.anyValue {
                     setStaged(.set(any), for: key)
                 } else {
@@ -286,18 +301,21 @@ final class Store: ObservableObject {
             }
             appendLog(L("プリセットを外す予約：") + preset.title)
         } else {
-            // Record what was there before, once.
+            // Record what is on the device now, every time
+            // the preset is turned on from off. Keeping the
+            // first record forever meant a later cycle could
+            // restore a value from an earlier state of the
+            // device instead of the one this cycle started
+            // from.
             var all = presetOriginals
-            if all[preset.id] == nil {
-                var recorded: [String: ProfileValue] = [:]
-                for key in preset.values.keys {
-                    if let current = extra[key], let pv = ProfileValue(current) {
-                        recorded[key] = pv
-                    }
+            var recorded: [String: ProfileValue] = [:]
+            for key in preset.values.keys {
+                if let current = extra[key], let pv = ProfileValue(current) {
+                    recorded[key] = pv
                 }
-                all[preset.id] = recorded
-                presetOriginals = all
             }
+            all[preset.id] = recorded
+            presetOriginals = all
             for (key, value) in preset.values {
                 if preset.merge, let want = value as? [String: Any] {
                     var have = currentValue(for: key) as? [String: Any] ?? [:]

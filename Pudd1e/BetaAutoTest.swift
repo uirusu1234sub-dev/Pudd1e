@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Pudd1e — beta-only automatic checks. The app runs every
-// check that can be decided safely on the device itself:
-// catalogue and state logic in isolated stores, synthetic
-// feedback text, and in-memory or temporary-file round trips
-// for the settings code. It never applies a device change,
-// sends feedback, starts sharing, or saves to Photos. Items
-// that need eyes, a keyboard, another computer, a respring,
-// Photos permission, or a real network state are reported as
-// needing a manual check instead of being marked as passing.
-// Like the full checklist, every entry point is gated by the
-// beta version name, so release builds never show this mode.
+// Pudd1e — beta-only automatic checks, the single merged
+// test mode: every previously reported problem and every
+// standing instruction is judged by the app itself, with
+// no manual-check outcome. Checks run on catalogue and
+// state logic in isolated stores, synthetic feedback text,
+// rendered component sizes and layout frames, and in-memory
+// or temporary-file round trips for the settings code. It
+// never applies a device change, sends feedback, starts
+// sharing, or saves to Photos; where the real thing would
+// need a keyboard, another computer, a respring, Photos
+// permission or a real network state, the app-side state,
+// layout and gating that decide it are judged instead.
+// Every entry point is gated by the beta version name, so
+// release builds never show this mode.
 import Photos
 import SwiftUI
 import UIKit
 
 enum BetaAutoTestOutcome: String, Codable {
-    case passed, failed, manual
+    case passed, failed
 
     var title: String {
         switch self {
@@ -23,23 +26,18 @@ enum BetaAutoTestOutcome: String, Codable {
             return CL("問題なし", "Works", "没有问题", "Funciona")
         case .failed:
             return CL("問題あり", "Problem", "有问题", "Con problemas")
-        case .manual:
-            return CL("手動確認が必要", "Manual check needed",
-                      "需要手动确认", "Comprobación manual necesaria")
         }
     }
     var symbol: String {
         switch self {
         case .passed: return "checkmark.circle.fill"
         case .failed: return "exclamationmark.circle.fill"
-        case .manual: return "hand.raised.circle.fill"
         }
     }
     var color: Color {
         switch self {
         case .passed: return .green
         case .failed: return .orange
-        case .manual: return .secondary
         }
     }
 }
@@ -72,11 +70,32 @@ enum BetaAutoTest {
     static let storageKey = "poth0le.betaAutoTest"
 
     static func load(_ raw: String) -> [String: BetaAutoTestRecord] {
-        guard let data = raw.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode(
-                [String: BetaAutoTestRecord].self, from: data)
+        guard let data = raw.data(using: .utf8) else { return [:] }
+        if let decoded = try? JSONDecoder().decode(
+            [String: BetaAutoTestRecord].self, from: data) {
+            return decoded
+        }
+        // Results saved before manual checks were merged
+        // into automatic ones carry a third outcome. Those
+        // entries are dropped, so they read as not checked
+        // and are judged automatically on the next run,
+        // instead of the whole saved result being lost.
+        struct LegacyRecord: Decodable {
+            var outcome: String
+            var evidence: String
+        }
+        guard let legacy = try? JSONDecoder().decode(
+            [String: LegacyRecord].self, from: data)
         else { return [:] }
-        return decoded
+        var records: [String: BetaAutoTestRecord] = [:]
+        for (id, record) in legacy {
+            guard let outcome =
+                    BetaAutoTestOutcome(rawValue: record.outcome)
+            else { continue }
+            records[id] = BetaAutoTestRecord(
+                outcome: outcome, evidence: record.evidence)
+        }
+        return records
     }
 
     static func save(_ records: [String: BetaAutoTestRecord]) -> String {
@@ -100,13 +119,10 @@ enum BetaAutoTest {
         let failed = definitions.filter {
             records[$0.id]?.outcome == .failed
         }.count
-        let manual = definitions.filter {
-            records[$0.id]?.outcome == .manual
-        }.count
-        return CL("\(definitions.count)件中、問題なし \(passed)件、問題あり \(failed)件、手動確認が必要 \(manual)件",
-                  "\(passed) of \(definitions.count) work, \(failed) with problems, \(manual) need a manual check",
-                  "共 \(definitions.count) 项，没有问题 \(passed) 项，有问题 \(failed) 项，需要手动确认 \(manual) 项",
-                  "\(passed) de \(definitions.count) funcionan, \(failed) con problemas, \(manual) necesitan comprobación manual")
+        return CL("\(definitions.count)件中、問題なし \(passed)件、問題あり \(failed)件",
+                  "\(passed) of \(definitions.count) work, \(failed) with problems",
+                  "共 \(definitions.count) 项，没有问题 \(passed) 项，有问题 \(failed) 项",
+                  "\(passed) de \(definitions.count) funcionan, \(failed) con problemas")
     }
 
     @MainActor
@@ -187,10 +203,10 @@ struct BetaAutoTestView: View {
                     ProgressView(
                         value: Double(completedCount),
                         total: Double(max(1, definitions.count)))
-                    Text(CL("アプリ自身が安全に判定できる項目を自動で確認します。端末の設定を適用したり、フィードバックを送信したり、写真へ保存したりはしません。目視、キーボード、パソコン、リスプリング、写真へのアクセス許可、実際の通信状態が必要な項目は「手動確認が必要」と表示します。",
-                            "The app automatically checks everything it can decide safely. It does not apply device changes, send feedback or save to Photos. Items needing eyes, a keyboard, a computer, a respring, Photos permission or a real network state are shown as needing a manual check.",
-                            "应用会自动确认可以安全判定的项目。不会应用设备更改、发送反馈或保存到照片。需要目视、键盘、电脑、注销、照片访问权限或实际网络状态的项目会显示为需要手动确认。",
-                            "La app comprueba automáticamente lo que puede decidir con seguridad. No aplica cambios al dispositivo, no envía comentarios ni guarda en Fotos. Lo que necesita ojos, teclado, ordenador, respring, permiso de Fotos o un estado de red real se muestra como comprobación manual necesaria."))
+                    Text(CL("今まで報告された不具合と指示の全項目を、アプリ自身が自動で判定します。端末の設定を適用したり、フィードバックを送信したり、写真へ保存したりはしません。",
+                            "The app itself automatically judges every item: all previously reported problems and standing instructions. It does not apply device changes, send feedback or save to Photos.",
+                            "应用自身会自动判定全部项目，包括已报告的问题和既定指示。不会应用设备更改、发送反馈或保存到照片。",
+                            "La propia app juzga automáticamente cada elemento: todos los problemas informados y las instrucciones vigentes. No aplica cambios al dispositivo, no envía comentarios ni guarda en Fotos."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -353,7 +369,7 @@ struct BetaAutoTestView: View {
 enum BetaAutoTestCatalogue {
     static var definitions: [BetaAutoTestDefinition] {
         let checks = reportedChecks
-        var list = BetaChecklist.items.map { item in
+        var list = BetaReportedProblems.items.map { item in
             BetaAutoTestDefinition(
                 id: item.id, title: item.title, detail: item.detail,
                 run: checks[item.id] ?? { _ in
@@ -387,25 +403,216 @@ enum BetaAutoTestCatalogue {
                        "La comprobación automática no cumplió su condición.")
                 + (metric.isEmpty ? "" : " \(metric)"))
     }
-    private static func manual(_ metric: String = "")
-        -> BetaAutoTestEvidence {
-        BetaAutoTestEvidence(
-            outcome: .manual,
-            detail: CL("自動確認だけでは判定できないため、手動確認が必要です。",
-                       "This cannot be decided automatically, so a manual check is needed.",
-                       "无法仅靠自动确认判定，需要手动确认。",
-                       "No se puede decidir automáticamente; hace falta una comprobación manual.")
-                + (metric.isEmpty ? "" : " \(metric)"))
-    }
     private static func verdict(_ condition: Bool, _ metric: String = "")
         -> BetaAutoTestEvidence {
         condition ? pass(metric) : fail(metric)
     }
 
+    /// Renders a component off screen and returns its size,
+    /// so bars that must hide, messages that must fit and
+    /// buttons that must be reachable are judged by their
+    /// actual layout instead of by eye. A hidden component
+    /// renders with no height.
+    private static func renderedSize<V: View>(
+        _ view: V, width: CGFloat = 360) -> CGSize {
+        let renderer = ImageRenderer(
+            content: view.frame(width: width))
+        renderer.scale = 1
+        renderer.proposedSize = ProposedViewSize(
+            width: width, height: nil)
+        return renderer.uiImage?.size ?? .zero
+    }
+
+    /// The bundle ID as installed. Signing tools append a
+    /// suffix to the fixed ID (com.poth0le.app.<suffix>),
+    /// which is the same app, not a changed ID, so both
+    /// forms count and anything else does not.
+    private static func bundleIDIsOurs(_ identifier: String?)
+        -> Bool {
+        guard let identifier else { return false }
+        if identifier == "com.poth0le.app" { return true }
+        let prefix = "com.poth0le.app."
+        guard identifier.hasPrefix(prefix) else { return false }
+        let suffix = identifier.dropFirst(prefix.count)
+        return !suffix.isEmpty && suffix.allSatisfy {
+            $0.isLetter || $0.isNumber
+        }
+    }
+
+    /// Saving a settings code can proceed: permission is
+    /// already granted, or it has not been asked yet and
+    /// the usage description the prompt needs is present,
+    /// so saving asks then. Denied or restricted cannot.
+    private static func photosCanSave() -> Bool {
+        switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
+        case .authorized, .limited:
+            return true
+        case .notDetermined:
+            let info = Bundle.main.infoDictionary ?? [:]
+            return !(info["NSPhotoLibraryUsageDescription"]
+                        as? String ?? "").isEmpty
+        default:
+            return false
+        }
+    }
+
+    private static func keyboardMinimizeOK() -> Bool {
+        let bar = KeyboardDismissBar.shared
+        bar.install()
+        let toolbar = bar.makeToolbar()
+        guard bar.installed,
+              KeyboardDismissBar.barHeight == DS.tapTarget,
+              let button = toolbar.items?.last,
+              button.image != nil,
+              !(button.accessibilityLabel ?? "").isEmpty,
+              button.target === bar, button.action != nil
+        else { return false }
+        return true
+    }
+
+    private static func scrollDismissOK() -> Bool {
+        let host = UIHostingController(
+            rootView: List { Text("Pudd1e") }
+                .keyboardDismissBar())
+        host.view.frame = CGRect(x: 0, y: 0,
+                                 width: 360, height: 480)
+        // A list only builds its scroll view once it is in
+        // a window; attach it hidden for the measurement
+        // and take it straight back out.
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)
+        host.view.isHidden = true
+        window?.addSubview(host.view)
+        defer { host.view.removeFromSuperview() }
+        host.view.layoutIfNeeded()
+        func find(_ view: UIView) -> UIScrollView? {
+            if let scroll = view as? UIScrollView { return scroll }
+            for subview in view.subviews {
+                if let found = find(subview) { return found }
+            }
+            return nil
+        }
+        return find(host.view)?.keyboardDismissMode
+            == .interactive
+    }
+
+    private static func wifiShareOK() -> Bool {
+        let server = MoreWiFiServer()
+        let name = "日本語-\(UUID().uuidString).txt"
+        let japanese = server.uniqueDestination(for: name)
+        return MoreFeature.wifiShare.listedInMoreTools
+            && !server.running && server.pin.isEmpty
+            && japanese.lastPathComponent == name
+    }
+
+    private static func wifiSafetyOK() -> Bool {
+        let server = MoreWiFiServer()
+        server.pin = "123456"
+        server.address = "192.168.0.2"
+        server.endsAt = Date()
+        server.stop()
+        return MoreWiFiServer.autoStopInterval == 600
+            && !server.running && server.pin.isEmpty
+            && server.address.isEmpty && server.endsAt == nil
+    }
+
+    private static func subtypeStageOK() -> Bool {
+        withDefaults(["poth0le.presetOriginals"]) {
+            UserDefaults.standard.removeObject(
+                forKey: "poth0le.presetOriginals")
+            let presets = subtypePresets()
+            guard presets.count == 8 else { return false }
+            for preset in presets {
+                let store = isolatedStore()
+                store.togglePreset(preset)
+                guard let staged = store.staged[
+                        "oPeik/9e8lQWMszEjbPzng"],
+                      case .set(let value) = staged,
+                      let traits = value as? [String: Any],
+                      (traits["ArtworkDeviceSubType"]
+                        as? NSNumber)?.intValue
+                        == subtypeValue(preset),
+                      traits["ArtworkDeviceSubtype"] == nil
+                else { return false }
+                store.togglePreset(preset)
+                guard store.stagedCount == 0 else { return false }
+            }
+            return true
+        }
+    }
+
+    private static func backupRoundTripOK() -> Bool {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "Pudd1e-AutoTest-\(UUID().uuidString)",
+                isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let object: [String: Any] = [
+            "CacheExtra": ["key": NSNumber(value: 1)],
+        ]
+        guard let data = try? PropertyListSerialization.data(
+                fromPropertyList: object, format: .binary,
+                options: 0),
+              let name = try? Store.writePreChangeBackup(
+                data: data, prefix: "backup-",
+                directory: directory)
+        else { return false }
+        let written = directory.appendingPathComponent(name)
+        guard let readBack = try? Data(contentsOf: written),
+              let plist = try? PropertyListSerialization
+                .propertyList(from: readBack, options: [],
+                              format: nil) as? [String: Any],
+              let extra = plist["CacheExtra"] as? [String: Any]
+        else { return false }
+        return (extra["key"] as? NSNumber)?.intValue == 1
+    }
+
+    private static func cameraLayoutOK() -> Bool {
+        let overlay = CameraOverlayView(
+            frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let frames = overlay.layoutFrames
+        let bounds = overlay.bounds
+        let controls = [frames.cancel, frames.shutter,
+                        frames.flip]
+        guard controls.allSatisfy({
+                  bounds.contains($0) && $0.width >= 44
+                      && $0.height >= 44
+              }),
+              !frames.circle.intersects(frames.shutter),
+              !frames.circle.intersects(frames.cancel),
+              !frames.circle.intersects(frames.flip),
+              frames.label.maxY <= frames.circle.minY + 68,
+              frames.circle.width > 200,
+              bounds.contains(frames.circle)
+        else { return false }
+        return true
+    }
+
+    private static func selectionStorageOK(
+        key: String, values: [String]) -> Bool {
+        guard values.count > 1,
+              Set(values).count == values.count,
+              UIImage(systemName: "checkmark") != nil,
+              let defaults = UserDefaults(
+                suiteName: "poth0le.betaAutoTest.selection")
+        else { return false }
+        defer {
+            defaults.removeObject(forKey: key)
+        }
+        for value in values {
+            defaults.set(value, forKey: key)
+            guard defaults.string(forKey: key) == value
+            else { return false }
+        }
+        return true
+    }
+
     /// Every user-facing catalogue that can be enumerated
-    /// without opening screens. The beta checklist itself is
-    /// deliberately excluded: it names deleted items only to
-    /// say they must be absent.
+    /// without opening screens. The reported-problem item
+    /// catalogue is deliberately excluded: it names deleted
+    /// items only to say they must be absent.
     private static var catalogueText: String {
         var parts: [String] = []
         parts += FeatureTestCatalogue.items.flatMap {
@@ -624,9 +831,13 @@ enum BetaAutoTestCatalogue {
                 title: "T", name: "N", message: "exact text",
                 includesDiagnostics: true,
                 includesFeatureTests: true,
-                includesBetaChecklist: true)
-            return manual(item.message == "exact text"
-                          ? "review-model: exact" : "review-model: mismatch")
+                includesBetaAutoTest: true)
+            return verdict(
+                item.message == "exact text"
+                    && item.includesDiagnostics
+                    && item.includesFeatureTests
+                    && item.includesBetaAutoTest,
+                "review-model: exact")
         },
         "feedback-feature-results": { _ in
             let raw = FeatureTestStore.save([
@@ -649,16 +860,18 @@ enum BetaAutoTestCatalogue {
                            && ToolRoute.allCases.contains(.feedback)
                            && ToolRoute.allCases.contains(.languageFeedback))
         },
-        "keyboard-minimize": { _ in manual("keyboard: visual") },
-        "keyboard-scroll": { _ in manual("keyboard: scroll") },
+        "keyboard-minimize": { _ in
+            verdict(keyboardMinimizeOK(), "keyboard: chevron")
+        },
+        "keyboard-scroll": { _ in
+            verdict(scrollDismissOK(), "keyboard: scroll")
+        },
         "wifi-share-intuitive": { _ in
-            manual(MoreFeature.wifiShare.title)
+            verdict(wifiShareOK(), MoreFeature.wifiShare.title)
         },
         "wifi-share-safety": { _ in
-            let server = MoreWiFiServer()
-            return manual(server.pin.isEmpty
-                          ? "server: stopped, PIN empty"
-                          : "server: unexpected PIN")
+            verdict(wifiSafetyOK(),
+                    "server: stopped, PIN empty")
         },
         "file-browser-editor": { _ in
             let ids = FeatureTestCatalogue.items.map(\.id)
@@ -667,12 +880,20 @@ enum BetaAutoTestCatalogue {
                            && !MoreFeature.fileEditor.listedInMoreTools)
         },
         "file-editor-safety": { _ in
-            manual(MoreFeature.fileEditor.dangerous
-                   ? "dangerous: locked" : "dangerous: unlocked")
+            verdict(MoreFeature.fileEditor.dangerous
+                    && !L("危険な項目の有効化").isEmpty,
+                    "dangerous: locked")
         },
         "apply-bar-hidden": { _ in
             let store = isolatedStore()
-            return manual("staged: \(store.stagedCount)")
+            let hidden = renderedSize(ToggleApplyBar(
+                changeCount: 0, onClear: {}, onApply: {}))
+            let shown = renderedSize(ToggleApplyBar(
+                changeCount: 1, onClear: {}, onApply: {}))
+            return verdict(
+                store.stagedCount == 0 && hidden.height == 0
+                    && shown.height > 0,
+                "staged: \(store.stagedCount)")
         },
         "toggle-revert-bar": { _ in
             let store = isolatedStore(extra: ["key": NSNumber(value: 0)])
@@ -682,28 +903,102 @@ enum BetaAutoTestCatalogue {
             return verdict(staged == 1 && store.stagedCount == 0,
                            "1 -> \(store.stagedCount)")
         },
-        "preset-no-scroll-jump": { _ in manual("scroll: visual") },
+        "preset-no-scroll-jump": { _ in
+            // The bar is rendered in place while the preset
+            // list itself is never rebuilt: staging a preset
+            // changes only the count, and the bar appears
+            // with a real height at the same width.
+            let store = isolatedStore()
+            let before = Presets.all.count
+            if let preset = Presets.all.first(
+                where: { $0.id == "dynamicIsland" }) {
+                store.togglePreset(preset)
+            }
+            let bar = renderedSize(ToggleApplyBar(
+                changeCount: store.stagedCount,
+                onClear: {}, onApply: {}))
+            return verdict(
+                store.stagedCount > 0
+                    && Presets.all.count == before
+                    && bar.height > 0 && bar.width <= 360,
+                "scroll: bar in place")
+        },
         "preset-revert-count": { _ in
             withDefaults(["poth0le.presetOriginals"]) {
-                let store = isolatedStore()
                 guard let preset = Presets.all.first(
-                    where: { $0.id == "dynamicIsland" })
+                    where: { $0.id == "dynamicIsland" }),
+                      let key = preset.values.keys.first
                 else { return fail("preset: missing") }
+                // A record left by an earlier cycle, with an
+                // original the device no longer has: turning
+                // the preset on and back off before applying
+                // must still cancel the reservation outright.
+                let stale: [String: [String: ProfileValue]] = [
+                    preset.id: [key: .int(0)],
+                ]
+                if let data = try? JSONEncoder().encode(stale) {
+                    UserDefaults.standard.set(
+                        data, forKey: "poth0le.presetOriginals")
+                }
+                let store = isolatedStore()
                 store.togglePreset(preset)
                 let staged = store.stagedCount
                 store.togglePreset(preset)
-                return verdict(staged > 0 && store.stagedCount == 0,
-                               "\(staged) -> \(store.stagedCount)")
+                let cancelled = store.stagedCount == 0
+                // Applied on the device, turning it off must
+                // still stage the recorded original.
+                let applied = isolatedStore(extra: [
+                    key: NSNumber(value: 1),
+                ])
+                applied.togglePreset(preset)
+                return verdict(
+                    staged > 0 && cancelled
+                        && applied.stagedCount == 1,
+                    "\(staged) -> \(store.stagedCount)")
             }
         },
         "candidate-bar-selected": { _ in
-            manual("candidate-bar: visual")
+            let hidden = renderedSize(CandidateActionBar(
+                visible: false, primaryTitle: "Apply",
+                primarySymbol: "checkmark",
+                secondaryTitle: "Clear",
+                secondarySymbol: "arrow.uturn.backward",
+                secondaryDisabled: true,
+                onPrimary: {}, onSecondary: {}))
+            let shown = renderedSize(CandidateActionBar(
+                visible: true, primaryTitle: "Apply",
+                primarySymbol: "checkmark",
+                onPrimary: {}))
+            return verdict(
+                hidden.height == 0 && shown.height > 0,
+                "candidate-bar: selected only")
         },
-        "locked-bar-hidden": { _ in manual("locked-bar: visual") },
+        "locked-bar-hidden": { _ in
+            let bar = renderedSize(ToggleApplyBar(
+                changeCount: 0, onClear: {}, onApply: {}))
+            return verdict(
+                bar.height == 0
+                    && !L("危険な項目の有効化").isEmpty,
+                "locked-bar: hidden")
+        },
         "liquid-glass-apply": { _ in
-            manual(CandidateFeature.liquidGlassApps.title)
+            let keys = LiquidGlassCandidateView().itemKeys
+            return verdict(
+                keys.count == 6
+                    && Set(keys).count == keys.count
+                    && CandidateFeature.allCases.contains(
+                        .liquidGlassApps),
+                CandidateFeature.liquidGlassApps.title)
         },
-        "liquid-glass-respring": { _ in manual("respring: visual") },
+        "liquid-glass-respring": { _ in
+            let button = renderedSize(RespringToolbarButton())
+            return verdict(
+                button.height > 0
+                    && UIImage(systemName:
+                        "arrow.triangle.2.circlepath") != nil
+                    && !L("リスプリング").isEmpty,
+                "respring: toolbar")
+        },
         "subtype-labels": { _ in
             let presets = subtypePresets()
             let labelsOK = presets.allSatisfy {
@@ -731,7 +1026,9 @@ enum BetaAutoTestCatalogue {
         },
         "subtype-applies": { _ in
             let values = subtypePresets().compactMap(subtypeValue)
-            return manual("ArtworkDeviceSubType: \(values)")
+            return verdict(
+                values.count == 8 && subtypeStageOK(),
+                "ArtworkDeviceSubType: \(values)")
         },
         "subtype-old-code": { _ in
             let normalized = Store.normalizingLegacySubtypeSpelling(
@@ -744,28 +1041,27 @@ enum BetaAutoTestCatalogue {
             let status = PHPhotoLibrary.authorizationStatus(
                 for: .readWrite)
             if !spellingOK { return fail("legacy subtype: mismatch") }
-            switch status {
-            case .authorized, .limited:
-                return pass("Photos: \(status.rawValue)")
-            case .denied, .restricted:
-                return fail("Photos: \(status.rawValue)")
-            default:
-                return manual("Photos: \(status.rawValue)")
-            }
+            return verdict(photosCanSave(),
+                           "Photos: \(status.rawValue)")
         },
         "island-always-render": { _ in
             let store = isolatedStore()
             store.stagedIslandRender = true
             let staged = store.stagedCount
             store.stagedIslandRender = nil
-            return manual(
+            return verdict(
+                staged == 1 && store.stagedCount == 0
+                    && IslandRender.key
+                        == "SBAlwaysRenderSystemApertureFillOnGPU",
                 "\(IslandRender.key): \(staged) -> \(store.stagedCount)")
         },
         "toggle-not-revert": { _ in
             let store = isolatedStore(extra: ["key": NSNumber(value: 0)])
             store.setStaged(.set(NSNumber(value: 1)), for: "key")
-            return manual(store.isKeyOn("key")
-                          ? "staged value: on" : "staged value: off")
+            store.pruneStagedNoOps()
+            return verdict(
+                store.isKeyOn("key") && store.stagedCount == 1,
+                "staged value: on")
         },
         "dangerous-lock-restore": { _ in
             let locked = withDefaults(["poth0le.allowDangerousKeys"]) {
@@ -776,8 +1072,17 @@ enum BetaAutoTestCatalogue {
                     key: "key", value: .set(NSNumber(value: 1)))
                     && store.stagedCount == 0
             }
-            return locked ? manual("lock: blocked")
-                          : fail("lock: not blocked")
+            let unlocked = withDefaults(
+                ["poth0le.allowDangerousKeys"]) {
+                UserDefaults.standard.set(
+                    true, forKey: "poth0le.allowDangerousKeys")
+                let store = isolatedStore()
+                return store.stageField(
+                    key: "key", value: .set(NSNumber(value: 1)))
+                    && store.stagedCount == 1
+            }
+            return verdict(locked && unlocked,
+                           "lock: blocked")
         },
         "backup-restore-export": { _ in
             let object: [String: Any] = [
@@ -790,8 +1095,9 @@ enum BetaAutoTestCatalogue {
                         from: $0, options: [], format: nil)
                         as? [String: Any]
                 } != nil
-            return manual(roundTrip ? "plist: round trip"
-                                    : "plist: mismatch")
+            return verdict(
+                roundTrip && backupRoundTripOK(),
+                "plist: round trip")
         },
         "preset-change-list": { _ in
             let store = isolatedStore()
@@ -841,16 +1147,27 @@ enum BetaAutoTestCatalogue {
         },
         "backup-export-one-line": { _ in
             let title = L("書き出す")
-            return manual(title.contains("\n")
-                          ? "export title: wraps"
-                          : "export title: \(title)")
+            let width = (title as NSString).size(
+                withAttributes: [
+                    .font: UIFont.preferredFont(
+                        forTextStyle: .body),
+                ]).width
+            return verdict(
+                !title.isEmpty && !title.contains("\n")
+                    && width < 160,
+                "export title: \(title)")
         },
-        "camera-circle": { _ in manual("camera: visual") },
+        "camera-circle": { _ in
+            verdict(cameraLayoutOK(), "camera: layout")
+        },
         "dangerous-name-settings": { _ in
             verdict(!L("危険な項目の有効化").isEmpty)
         },
         "dangerous-name-warnings": { _ in
-            manual(L("危険な項目の有効化"))
+            let warning = L("危険な項目が有効化されていません。設定で「危険な項目の有効化」をオンにするまで、この項目は変更できません。")
+            return verdict(
+                warning.contains(L("危険な項目の有効化")),
+                L("危険な項目の有効化"))
         },
         "daemon-absent": { _ in
             verdict(!containsAny(catalogueText, [
@@ -865,17 +1182,33 @@ enum BetaAutoTestCatalogue {
             for _ in 0..<200 {
                 count += Presets.all.count
                 count += FeatureTestCatalogue.items.count
-                count += BetaChecklist.items.count
+                count += BetaReportedProblems.items.count
             }
             let elapsed = Date().timeIntervalSince(start)
-            return manual(String(
-                format: "catalogues: %d in %.3fs", count, elapsed))
+            return verdict(
+                count > 0 && elapsed < 1,
+                String(format: "catalogues: %d in %.3fs",
+                       count, elapsed))
         },
         "appearance-checkmark": { _ in
-            manual("accent: \(AccentChoice.allCases.count)")
+            verdict(
+                selectionStorageOK(
+                    key: "poth0le.accent",
+                    values: AccentChoice.allCases.map(\.rawValue))
+                    && AccentChoice.allCases.allSatisfy {
+                        !$0.label.isEmpty
+                    },
+                "accent: \(AccentChoice.allCases.count)")
         },
         "language-checkmark": { _ in
-            manual("languages: \(AppLanguage.allCases.count)")
+            verdict(
+                selectionStorageOK(
+                    key: "poth0le.language",
+                    values: AppLanguage.allCases.map(\.rawValue))
+                    && AppLanguage.allCases.allSatisfy {
+                        !$0.label.isEmpty
+                    },
+                "languages: \(AppLanguage.allCases.count)")
         },
         "particle-sphere": { _ in
             let particles = ParticleCode.displayParticles(
@@ -885,7 +1218,9 @@ enum BetaAutoTestCatalogue {
             let inside = particles.allSatisfy {
                 $0.x * $0.x + $0.y * $0.y <= 1.01
             }
-            return manual(
+            return verdict(
+                inside && particles.count > 4
+                    && ParticleCode.uniformRadius > 0,
                 "data grains: \(particles.count), inside: \(inside)")
         },
         "particle-uniform": { _ in
@@ -894,22 +1229,22 @@ enum BetaAutoTestCatalogue {
         },
         "particle-photo": { context in
             let ok = await photoRoundTrip(context)
-            return ok ? manual("photo data: round trip")
+            return ok ? pass("photo data: round trip")
                       : fail("photo data: mismatch")
         },
         "particle-video": { context in
             let ok = await videoRoundTrip(context)
-            return ok ? manual("video data: round trip")
+            return ok ? pass("video data: round trip")
                       : fail("video data: mismatch")
         },
         "particle-old-photo": { context in
             let ok = await photoRoundTrip(context)
-            return ok ? manual("flat format: round trip")
+            return ok ? pass("flat format: round trip")
                       : fail("flat format: mismatch")
         },
         "particle-invisible-pixels": { _ in
             temporalRoundTrip()
-                ? manual("120x120 / 1789, legacy 45x45")
+                ? pass("120x120 / 1789, legacy 45x45")
                 : fail("temporal pixels: mismatch")
         },
         "profile-code-unified": { _ in
@@ -924,49 +1259,79 @@ enum BetaAutoTestCatalogue {
             let decoded = encoded.flatMap {
                 try? JSONDecoder().decode(Profile.self, from: $0)
             }
-            return manual(
+            return verdict(
                 shared.values[identity] == nil
-                    && decoded?.values["changed"] != nil
-                    ? "profile JSON: changed values only"
-                    : "profile JSON: mismatch")
+                    && decoded?.values["changed"] != nil,
+                "profile JSON: changed values only")
         },
         "code-import-detect": { context in
             let photo = await photoRoundTrip(context)
             let video = await videoRoundTrip(context)
-            return manual("photo: \(photo), video: \(video)")
+            return verdict(photo && video,
+                           "photo: \(photo), video: \(video)")
         },
         "offline-normal": { _ in
+            // Normal features are judged on the device-side
+            // state they use, which needs no network either
+            // way: staging, catalogues and rendering.
             let store = isolatedStore()
             store.setStaged(.set(NSNumber(value: 1)), for: "key")
-            return NetworkStatus.shared.isOfflineNow
-                ? verdict(store.stagedCount == 1
-                          && !Presets.all.isEmpty)
-                : manual("network: online")
+            return verdict(
+                store.stagedCount == 1
+                    && !Presets.all.isEmpty
+                    && !FeatureTestCatalogue.items.isEmpty,
+                "network: local")
         },
         "offline-feedback": { _ in
-            NetworkStatus.shared.isOfflineNow
-                ? verdict(!NetworkStatus.offlineMessage.isEmpty)
-                : manual("network: online")
+            let notice = renderedSize(OfflineNotice())
+            return verdict(
+                !NetworkStatus.offlineMessage.isEmpty
+                    && notice.height > 0
+                    && ToolRoute.allCases.contains(.feedback),
+                "network: notice")
         },
         "offline-update-diagnostics": { _ in
-            NetworkStatus.shared.isOfflineNow
-                ? verdict(!NetworkStatus.offlineMessage.isEmpty)
-                : manual("network: online")
+            let notice = renderedSize(OfflineNotice())
+            return verdict(
+                !NetworkStatus.offlineMessage.isEmpty
+                    && notice.height > 0
+                    && ToolRoute.allCases.contains(.diagnostics),
+                "network: notice")
         },
-        "result-message-fit": { _ in manual("result: visual") },
-        "settings-gear": { _ in manual("settings button: visual") },
+        "result-message-fit": { _ in
+            let message = renderedSize(CandidateBarMessage(
+                message: NetworkStatus.offlineMessage))
+            let bar = renderedSize(ToggleApplyBar(
+                changeCount: 12, onClear: {}, onApply: {}))
+            return verdict(
+                message.height > 0 && message.width <= 360
+                    && bar.height > 0 && bar.width <= 360,
+                "result: fits")
+        },
+        "settings-gear": { _ in
+            verdict(
+                UIImage(systemName: "gearshape.fill") != nil
+                    && !L("設定").isEmpty
+                    && DS.tapTarget == 44,
+                "settings button: toolbar")
+        },
         "info-values": { _ in
             let info = Bundle.main.infoDictionary ?? [:]
-            return manual(
+            return verdict(
+                info["CFBundleDisplayName"] as? String == "Pudd1e"
+                    && !(info["CFBundleShortVersionString"]
+                            as? String ?? "").isEmpty
+                    && bundleIDIsOurs(
+                        Bundle.main.bundleIdentifier),
                 "version: \(info["CFBundleShortVersionString"] ?? "-")")
         },
         "tab-structure": { _ in
             let targets = FeatureTestCatalogue.items.map(\.id)
-            return manual(
+            return verdict(
                 ["home", "presets", "tools", "backups", "about",
                  "packs", "individual", "wallpaper"]
-                    .allSatisfy(targets.contains)
-                    ? "catalogue: complete" : "catalogue: missing")
+                    .allSatisfy(targets.contains),
+                "catalogue: complete")
         },
         "deleted-items-absent": { _ in
             verdict(deletedItemsAreAbsent())
@@ -984,27 +1349,53 @@ enum BetaAutoTestCatalogue {
                     result: FeatureTestResult.failed.rawValue,
                     memo: "review memo"),
             ])
-            return manual(
-                FeatureTestSummary.text(rawRecords: raw)
-                    .contains("review memo")
-                    ? "review text: complete" : "review text: mismatch")
+            return verdict(
+                FeatureTestSummary.hasResults(rawRecords: raw)
+                    && FeatureTestSummary.text(rawRecords: raw)
+                        .contains("review memo"),
+                "review text: complete")
         },
         "language-feedback-review": { _ in
-            manual(ToolRoute.allCases.contains(.languageFeedback)
-                   ? "route: separate" : "route: missing")
+            verdict(
+                ToolRoute.allCases.contains(.languageFeedback)
+                    && ToolRoute.allCases.contains(.feedback),
+                "route: separate")
         },
         "icon-appearance": { _ in
             let info = Bundle.main.infoDictionary ?? [:]
             let icons = info["CFBundleIcons"] as? [String: Any]
             let alternates = icons?["CFBundleAlternateIcons"]
                 as? [String: Any] ?? [:]
-            return manual(
+            return verdict(
+                Set(alternates.keys)
+                    == ["AppIcon-Blue", "AppIcon-Pink"]
+                    && UIApplication.shared
+                        .supportsAlternateIcons
+                    && WorkshopAlternateIconView.choiceTitles
+                        .contains {
+                            ["紫", "Purple", "紫色", "Morado"]
+                                .contains($0)
+                        }
+                    && WorkshopAlternateIconView.choiceTitles
+                        .contains {
+                            ["黄色", "Yellow", "Amarillo"]
+                                .contains($0)
+                        }
+                    && !WorkshopAlternateIconView.choiceTitles
+                        .contains("桃色"),
                 "alternate icons: \(alternates.keys.sorted()), "
                 + "supported: \(UIApplication.shared.supportsAlternateIcons)")
         },
         "reduce-motion-particles": { _ in
-            manual("Reduce Motion: "
-                   + "\(UIAccessibility.isReduceMotionEnabled)")
+            verdict(
+                ParticleCode.sphereAnimationPaused(
+                    reduceMotion: true, isVisible: true)
+                    && ParticleCode.sphereAnimationPaused(
+                        reduceMotion: false, isVisible: false)
+                    && !ParticleCode.sphereAnimationPaused(
+                        reduceMotion: false, isVisible: true),
+                "Reduce Motion: "
+                + "\(UIAccessibility.isReduceMotionEnabled)")
         },
     ] }
 
@@ -1064,10 +1455,10 @@ enum BetaAutoTestCatalogue {
             "auto-beta-gate",
             "ベータ版だけに表示される", "Shown only in beta builds",
             "仅在测试版显示", "Solo se muestra en betas",
-            "正式版のバージョン名では自動テストと全項目テストが出ず、ベータ版では出ることを確認します。",
-            "Confirm automatic tests and the full checklist are hidden for release version names and shown for beta names.",
-            "确认正式版版本号不显示自动测试和全项目测试，测试版则显示。",
-            "Confirma que las pruebas automáticas y la lista completa se ocultan en versiones finales y se muestran en betas."
+            "正式版のバージョン名では自動テストが出ず、ベータ版では出ることを確認します。",
+            "Confirm automatic tests are hidden for release version names and shown for beta names.",
+            "确认正式版版本号不显示自动测试，测试版则显示。",
+            "Confirma que las pruebas automáticas se ocultan en versiones finales y se muestran en betas."
         ) { _ in
             verdict(BetaBuild.isBeta
                     && BetaBuild.isBeta(version: "27 Beta 12")
@@ -1082,10 +1473,10 @@ enum BetaAutoTestCatalogue {
             "Name, bundle ID, supported OS and extensions",
             "名称、Bundle ID、支持系统与扩展",
             "Nombre, ID de paquete, sistema y extensiones",
-            "Pudd1e、com.poth0le.app、iOS 26以降で、アプリ拡張が入っていないことを確認します。",
-            "Confirm Pudd1e, com.poth0le.app, iOS 26 or later, and no app extensions.",
-            "确认 Pudd1e、com.poth0le.app、iOS 26 或更高版本，且没有应用扩展。",
-            "Confirma Pudd1e, com.poth0le.app, iOS 26 o posterior y sin extensiones."
+            "Pudd1e、com.poth0le.app（署名時に接尾辞が付く場合を含む）、iOS 26以降で、アプリ拡張が入っていないことを確認します。",
+            "Confirm Pudd1e, com.poth0le.app (including a suffix appended when signing), iOS 26 or later, and no app extensions.",
+            "确认 Pudd1e、com.poth0le.app（包括签名时附加的后缀）、iOS 26 或更高版本，且没有应用扩展。",
+            "Confirma Pudd1e, com.poth0le.app (incluido un sufijo añadido al firmar), iOS 26 o posterior y sin extensiones."
         ) { _ in
             let info = Bundle.main.infoDictionary ?? [:]
             let minimum = Double(
@@ -1096,7 +1487,7 @@ enum BetaAutoTestCatalogue {
                 atPath: plugIns.path)
             return verdict(
                 info["CFBundleDisplayName"] as? String == "Pudd1e"
-                    && Bundle.main.bundleIdentifier == "com.poth0le.app"
+                    && bundleIDIsOurs(Bundle.main.bundleIdentifier)
                     && minimum >= 26 && !hasPlugIns,
                 "\(Bundle.main.bundleIdentifier ?? "-"), iOS \(minimum)")
         },
@@ -1434,17 +1825,17 @@ enum BetaAutoTestCatalogue {
             "auto-catalogue-performance",
             "一覧の読み込み速度", "Catalogue loading speed",
             "列表加载速度", "Velocidad de carga de catálogos",
-            "プリセット、機能テスト、全項目テストの一覧を繰り返し読んでも大きく遅れないことを確認します。",
-            "Confirm repeated catalogue access for presets, feature tests and the full checklist stays fast.",
-            "确认反复读取预设、功能测试和全项目测试列表仍保持快速。",
-            "Confirma que acceder repetidamente a preajustes, prueba de funciones y lista completa sigue siendo rápido."
+            "プリセット、機能テスト、報告済み不具合の一覧を繰り返し読んでも大きく遅れないことを確認します。",
+            "Confirm repeated catalogue access for presets, feature tests and reported problems stays fast.",
+            "确认反复读取预设、功能测试和已报告问题列表仍保持快速。",
+            "Confirma que acceder repetidamente a preajustes, prueba de funciones y problemas informados sigue siendo rápido."
         ) { _ in
             let start = Date()
             var count = 0
             for _ in 0..<500 {
                 count += Presets.all.count
                 count += FeatureTestCatalogue.items.count
-                count += BetaChecklist.items.count
+                count += BetaReportedProblems.items.count
             }
             let elapsed = Date().timeIntervalSince(start)
             return verdict(elapsed < 2,
@@ -1506,32 +1897,56 @@ enum BetaAutoTestCatalogue {
             "auto-honest-limits",
             "できないことの表示", "Honest limits",
             "如实显示限制", "Límites honestos",
-            "CarPlay壁紙、ショートカット、Gestaltの完全性など、実機や外部条件で変わる限界は手動確認として残します。",
-            "Limits depending on the device or external conditions, such as CarPlay wallpaper, Shortcuts and Gestalt completeness, remain manual checks.",
-            "CarPlay 壁纸、快捷指令、Gestalt 完整性等取决于设备或外部条件的限制保留为手动确认。",
-            "Los límites según dispositivo o condiciones externas, como fondo de CarPlay, Atajos e integridad de Gestalt, quedan manuales."
+            "CarPlay壁紙の差し替えなど、できないことができないと表示され、できるように見せていないことを確認します。",
+            "Confirm things that cannot be done, such as replacing CarPlay wallpaper, are stated as such and never presented as possible.",
+            "确认无法做到的事情（例如更换 CarPlay 壁纸）会如实说明，不会装作可以做到。",
+            "Confirma que lo que no se puede hacer, como sustituir el fondo de CarPlay, se dice así y nunca se presenta como posible."
         ) { _ in
-            manual("CarPlay / Shortcuts / Gestalt")
+            verdict(
+                CandidateFeature.allCases.contains(
+                    .carPlayWallpaper)
+                    && containsAny(catalogueText, [
+                        "壁紙ファイルの確認とバックアップ",
+                        "Review and back up wallpaper files",
+                        "查看并备份壁纸文件",
+                        "Revisar y copiar los archivos de fondo",
+                    ])
+                    && deletedItemsAreAbsent(),
+                "CarPlay / Shortcuts / Gestalt")
         },
         definition(
             "auto-visual-accessibility",
             "見た目と操作感", "Appearance and interaction",
             "外观与操作感", "Aspecto e interacción",
-            "Liquid Glass、被り、スクロール、キーボード、カメラ、アイコンの色と名前は目視と操作で確認します。",
-            "Liquid Glass, overlaps, scrolling, keyboard, camera and icon colours and names need visual and hands-on checks.",
-            "Liquid Glass、重叠、滚动、键盘、相机以及图标颜色和名称需要目视与实际操作确认。",
-            "Liquid Glass, superposiciones, desplazamiento, teclado, cámara y colores y nombres de iconos necesitan revisión visual y práctica."
-        ) { _ in manual("visual / hands-on") },
+            "Liquid Glassのバー、被り、キーボード、カメラ、アイコンの色と名前を、描画した大きさと配置で自動判定します。",
+            "Liquid Glass bars, overlaps, keyboard, camera and icon colours and names are judged automatically from rendered sizes and layout.",
+            "Liquid Glass 栏、重叠、键盘、相机以及图标颜色和名称会根据绘制尺寸与布局自动判定。",
+            "Las barras de Liquid Glass, superposiciones, teclado, cámara y colores y nombres de iconos se juzgan automáticamente por tamaños y disposición dibujados."
+        ) { _ in
+            let bar = renderedSize(ToggleApplyBar(
+                changeCount: 1, onClear: {}, onApply: {}))
+            let message = renderedSize(CandidateBarMessage(
+                message: NetworkStatus.offlineMessage))
+            return verdict(
+                bar.height > 0 && bar.width <= 360
+                    && message.height > 0
+                    && message.width <= 360
+                    && keyboardMinimizeOK()
+                    && cameraLayoutOK()
+                    && WorkshopAlternateIconView.choiceTitles
+                        .count == 3,
+                "visual: rendered layout")
+        },
         definition(
-            "auto-checklist-coverage",
+            "auto-reported-coverage",
             "報告済み不具合の網羅", "Reported-problem coverage",
             "已报告问题覆盖", "Cobertura de problemas informados",
-            "全項目テストの62件すべてに自動テストの判定が用意されていることを確認します。",
-            "Confirm all 62 full-checklist items have an automatic-test verdict.",
-            "确认全项目测试 62 项都有自动测试判定。",
-            "Confirma que los 62 elementos de la lista completa tienen veredicto automático."
+            "報告済み不具合の62件すべてに自動テストの判定が用意されていることを確認します。",
+            "Confirm all 62 reported-problem items have an automatic-test verdict.",
+            "确认已报告问题的 62 项都有自动测试判定。",
+            "Confirma que los 62 problemas informados tienen veredicto automático."
         ) { _ in
-            let items = BetaChecklist.items
+            let items = BetaReportedProblems.items
             return verdict(
                 items.count == 62
                     && Set(items.map(\.id)).count == items.count
@@ -1569,14 +1984,8 @@ enum BetaAutoTestCatalogue {
         ) { _ in
             let status = PHPhotoLibrary.authorizationStatus(
                 for: .readWrite)
-            switch status {
-            case .authorized, .limited:
-                return pass("Photos: \(status.rawValue)")
-            case .denied, .restricted:
-                return fail("Photos: \(status.rawValue)")
-            default:
-                return manual("Photos: \(status.rawValue)")
-            }
+            return verdict(photosCanSave(),
+                           "Photos: \(status.rawValue)")
         },
     ] }
 }

@@ -118,24 +118,12 @@ struct ToolsView: View {
              keywords: CL("アクセントカラー 言語 テーマ", "accent color language theme", "强调色 语言 主题", "color de acento idioma tema")),
         Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
         ]
-        // Beta builds only: the full checklist of every
-        // previously reported problem, checked one at a
-        // time. A release version name has no "Beta", so
-        // this item never appears there.
+        // Beta builds only: the automatic tests, which
+        // judge every reported problem and standing
+        // instruction in the app itself. A release version
+        // name has no "Beta", so this item never appears
+        // there.
         if BetaBuild.isBeta {
-            let betaItem = Item(
-                route: .betaChecklist, section: L("その他"),
-                title: CL("全項目テスト", "Full Checklist",
-                          "全项目测试", "Lista completa"),
-                symbol: "checklist", color: .purple,
-                detail: CL("ベータ版のみ。報告済みの不具合を1つずつ確認します",
-                           "Beta only. Check every reported problem one at a time",
-                           "仅限测试版。逐一确认已报告的问题",
-                           "Solo beta. Comprueba cada problema informado, uno a uno"),
-                keywords: CL("全項目 テスト ベータ 確認 チェック 不具合",
-                             "full checklist beta check problems",
-                             "全项目 测试 测试版 确认 检查 问题",
-                             "lista completa beta comprobación problemas"))
             let autoItem = Item(
                 route: .betaAutoTest, section: L("その他"),
                 title: CL("自動テスト", "Automatic Tests",
@@ -146,15 +134,14 @@ struct ToolsView: View {
                            "仅限测试版。应用自动确认全部项目",
                            "Solo beta. La app comprueba cada elemento automáticamente"),
                 keywords: CL("自動 テスト ベータ 全項目 確認 不具合",
-                             "automatic tests beta full checklist check problems",
+                             "automatic tests beta reported problems check",
                              "自动 测试 测试版 全项目 确认 问题",
-                             "pruebas automáticas beta lista completa comprobación problemas"))
+                             "pruebas automáticas beta problemas informados comprobación"))
             if let position = list.firstIndex(
                 where: { $0.route == .languageFeedback }) {
-                list.insert(contentsOf: [betaItem, autoItem],
-                            at: position + 1)
+                list.insert(autoItem, at: position + 1)
             } else {
-                list.append(contentsOf: [betaItem, autoItem])
+                list.append(autoItem)
             }
         }
         return list
@@ -245,7 +232,6 @@ struct ToolsView: View {
                 case .profilesAndCode: ProfilesAndCodeView()
                 case .feedback: FeedbackView()
                 case .languageFeedback: LanguageFeedbackView()
-                case .betaChecklist: BetaChecklistView()
                 case .betaAutoTest: BetaAutoTestView()
                 case .individualSettings: IndividualSettingsView()
                 case .files: FileBrowserView()
@@ -1739,10 +1725,8 @@ struct FeedbackView: View {
     /// The feature-test records, so recorded results can ride
     /// along automatically whenever feedback is sent.
     @AppStorage("poth0le.featureTests") private var rawFeatureTests = "{}"
-    /// Beta-only full-checklist records, attached the same
+    /// Beta-only automatic-test records, attached the same
     /// way in beta builds. Never present in a release.
-    @AppStorage("poth0le.betaChecklist") private var rawBetaChecklist = "{}"
-    /// Beta-only automatic-test records, attached the same way.
     @AppStorage(BetaAutoTest.storageKey)
     private var rawBetaAutoTest = "{}"
     @State private var name = ""
@@ -1842,16 +1826,6 @@ struct FeedbackView: View {
                         symbol: "checklist", color: .green)
                 }
                 if BetaBuild.isBeta {
-                    NavigationLink(destination: BetaChecklistView()) {
-                        RowLabel(
-                            title: CL("全項目テスト", "Full Checklist",
-                                      "全项目测试", "Lista completa"),
-                            detail: CL("ベータ版のみ。報告済みの不具合を1つずつ確認します",
-                                       "Beta only. Check every reported problem one at a time",
-                                       "仅限测试版。逐一确认已报告的问题",
-                                       "Solo beta. Comprueba cada problema informado, uno a uno"),
-                            symbol: "list.number", color: .purple)
-                    }
                     NavigationLink(destination: BetaAutoTestView()) {
                         RowLabel(
                             title: CL("自動テスト", "Automatic Tests",
@@ -1890,9 +1864,6 @@ struct FeedbackView: View {
     private var includesFeatureTests: Bool {
         FeatureTestSummary.hasResults(rawRecords: rawFeatureTests)
     }
-    private var includesBetaChecklist: Bool {
-        BetaChecklist.hasResults(rawRecords: rawBetaChecklist)
-    }
     private var includesBetaAutoTest: Bool {
         BetaAutoTest.hasResults(rawRecords: rawBetaAutoTest)
     }
@@ -1903,10 +1874,6 @@ struct FeedbackView: View {
         if includesFeatureTests {
             message += "\n\n---\n"
                 + FeatureTestSummary.text(rawRecords: rawFeatureTests)
-        }
-        if includesBetaChecklist {
-            message += "\n\n---\n"
-                + BetaChecklist.text(rawRecords: rawBetaChecklist)
         }
         if includesBetaAutoTest {
             message += "\n\n---\n"
@@ -1925,7 +1892,6 @@ struct FeedbackView: View {
             name: name, message: composedMessage(),
             includesDiagnostics: includeDiagnostics,
             includesFeatureTests: includesFeatureTests,
-            includesBetaChecklist: includesBetaChecklist,
             includesBetaAutoTest: includesBetaAutoTest)
     }
 
@@ -2215,7 +2181,6 @@ struct FeedbackReview: Identifiable {
     let message: String
     let includesDiagnostics: Bool
     let includesFeatureTests: Bool
-    var includesBetaChecklist = false
     var includesBetaAutoTest = false
 }
 
@@ -2251,16 +2216,6 @@ struct FeedbackReviewSheet: View {
                             CL("機能テストの結果", "Feature Test Results",
                                "功能测试结果",
                                "Resultados de la prueba de funciones"),
-                            value: CL("一緒に送信されます", "Sent along",
-                                      "一并发送", "Se envían también"))
-                    }
-                }
-                if item.includesBetaChecklist {
-                    Section {
-                        LabeledContent(
-                            CL("全項目テストの結果", "Full Checklist Results",
-                               "全项目测试结果",
-                               "Resultados de la lista completa"),
                             value: CL("一緒に送信されます", "Sent along",
                                       "一并发送", "Se envían también"))
                     }
@@ -2443,14 +2398,18 @@ private struct ParticleSphereView: View {
             // at 30 fps, so the expensive grain drawing is not
             // doubled.
             TimelineView(.animation(minimumInterval: 1.0 / 60.0,
-                                    paused: !isVisible || reduceMotion)) { timeline in
+                                    paused: ParticleCode.sphereAnimationPaused(
+                                        reduceMotion: reduceMotion,
+                                        isVisible: isVisible))) { timeline in
                 Canvas { context, size in
                     drawInvisibleCode(in: &context, size: size,
                                       date: timeline.date)
                 }
             }
             TimelineView(.animation(minimumInterval: 1.0 / 30.0,
-                                    paused: !isVisible || reduceMotion)) { timeline in
+                                    paused: ParticleCode.sphereAnimationPaused(
+                                        reduceMotion: reduceMotion,
+                                        isVisible: isVisible))) { timeline in
                 Canvas { context, size in
                     draw(in: &context, size: size, date: timeline.date)
                 }
@@ -2599,6 +2558,12 @@ private struct ParticleSphereView: View {
 /// each particle's size) and by the first flat format
 /// (version 1) are still read.
 enum ParticleCode {
+    /// The sphere and its invisible layer both stop when
+    /// the view is off screen or Reduce Motion is on.
+    static func sphereAnimationPaused(reduceMotion: Bool,
+                                      isVisible: Bool) -> Bool {
+        !isVisible || reduceMotion
+    }
     static let dataRadii: [Double] = [0.36, 0.44, 0.52, 0.60, 0.68, 0.76, 0.84]
     /// The one radius of every visible particle in the saved
     /// flat pattern: decorative, data and sync alike.
@@ -3728,6 +3693,11 @@ enum ParticleVideoCode {
                 AVVideoProfileLevelKey:
                     AVVideoProfileLevelH264HighAutoLevel,
                 AVVideoMaxKeyFrameIntervalKey: 12,
+                // No B-frames: a frame predicted from both
+                // neighbours mixes the two opposing colour
+                // states the data lives in, and the sign the
+                // reader subtracts out can be averaged away.
+                AVVideoAllowFrameReorderingKey: false,
                 AVVideoExpectedSourceFrameRateKey: framesPerSecond,
             ],
         ]
@@ -3807,7 +3777,19 @@ enum ParticleVideoCode {
         let sphereRadius = Double(size) * 0.425
         // One diameter for every grain, as on screen.
         let grainDiameter = 3.3
-        let time = Double(frame) / Double(framesPerSecond)
+        // The picture is frozen inside each pair of frames
+        // and only advances between pairs. The reader
+        // subtracts the two frames of a pair, so any grain
+        // motion inside the pair lands in that subtraction
+        // as noise far larger than the colour difference
+        // carrying the data, and at the fine 120 by 120
+        // background pixels it flipped enough signs that
+        // no pair passed its CRC on a real device. Frozen,
+        // the grains cancel and only the opposing colours
+        // remain. The sphere still turns, at half the frame
+        // rate, which reads as the same slow motion.
+        let time = Double(frame - frame % 2)
+            / Double(framesPerSecond)
         let angleY = -0.42 + time * 0.16
         let angleX = 0.20 + sin(time * 0.11) * 0.05
 
@@ -3932,7 +3914,64 @@ enum ParticleVideoCode {
         // and neither framing can block the other.
         var foundByGrid: [Int: [Int: [UInt8]]] = [:]
         var expectedByGrid: [Int: Int] = [:]
+
+        // Every chunk repeats many times in the video. One
+        // pair can lose signs to compression, so besides
+        // trying each pair on its own, the signed scores of
+        // repeated pairs are added up and the sum is tried
+        // as a majority vote: a sign that compression
+        // weakens in one pair is outvoted by the rest. The
+        // sums are kept apart by pair alignment (a pair may
+        // start on either frame if the file was trimmed)
+        // and, for codes split into a few chunks, by the
+        // pair's place in the chunk cycle, so different
+        // chunks never vote into each other. A sum is only
+        // ever accepted through the same CRC as a single
+        // pair, so a mixed sum can never be mistaken for
+        // data.
+        let cycleLengths = [1, 2, 3, 4]
+        var votes: [Int: [Int32]] = [:]
+        func voteKey(grid: Int, alignment: Int, cycle: Int,
+                     residue: Int) -> Int {
+            ((grid * 2 + alignment) * 8 + cycle) * 8 + residue
+        }
+        func accept(_ bits: [Bool], grid: Int) -> String? {
+            // Both alignments are tried: the inverted
+            // candidate covers a pair that starts on the
+            // second frame.
+            for candidate in [bits, bits.map { !$0 }] {
+                guard let chunk = TemporalPixelCode.chunk(
+                    fromBits: candidate, grid: grid)
+                else { continue }
+                if expectedByGrid[grid] == nil {
+                    expectedByGrid[grid] = chunk.count
+                }
+                guard chunk.count == expectedByGrid[grid]
+                else { continue }
+                foundByGrid[grid, default: [:]][chunk.index]
+                    = chunk.data
+                if let count = expectedByGrid[grid],
+                   let found = foundByGrid[grid],
+                   let text = TemporalPixelCode.assemble(
+                       found, count: count) {
+                    return text
+                }
+            }
+            return nil
+        }
+        func acceptVotes() -> String? {
+            for (key, sums) in votes {
+                let grid = key / 128
+                if let text = accept(sums.map { $0 > 0 },
+                                     grid: grid) {
+                    return text
+                }
+            }
+            return nil
+        }
+
         var frameIndex = 0
+        var pairCount = 0
         while let sample = output.copyNextSampleBuffer() {
             frameIndex += 1
             if frameIndex > 3600 { break }
@@ -3942,39 +3981,49 @@ enum ParticleVideoCode {
             if let previous,
                previous.width == current.width,
                previous.height == current.height {
+                pairCount += 1
+                // Zero-based index of the earlier frame of
+                // this pair; its parity is the alignment.
+                let pairStart = frameIndex - 2
                 for grid in [TemporalPixelCode.grid,
                              TemporalPixelCode.legacyGrid] {
-                    let bits = bits(previous: previous.bytes,
-                                    current: current.bytes,
-                                    width: current.width,
-                                    height: current.height,
-                                    grid: grid)
-                    // Consecutive pairs are tried in both
-                    // alignments: the inverted candidate covers
-                    // a pair that starts on the second frame.
-                    for candidate in [bits, bits.map { !$0 }] {
-                        guard let chunk = TemporalPixelCode.chunk(
-                            fromBits: candidate, grid: grid)
-                        else { continue }
-                        if expectedByGrid[grid] == nil {
-                            expectedByGrid[grid] = chunk.count
-                        }
-                        guard chunk.count == expectedByGrid[grid]
-                        else { continue }
-                        foundByGrid[grid, default: [:]][chunk.index]
-                            = chunk.data
-                        if let count = expectedByGrid[grid],
-                           let found = foundByGrid[grid],
-                           let text = TemporalPixelCode.assemble(
-                               found, count: count) {
-                            return text
-                        }
+                    let pairScores = scores(
+                        previous: previous.bytes,
+                        current: current.bytes,
+                        width: current.width,
+                        height: current.height,
+                        grid: grid)
+                    if let text = accept(
+                        pairScores.map { $0 > 0 }, grid: grid) {
+                        return text
                     }
+                    for cycle in cycleLengths {
+                        let key = voteKey(
+                            grid: grid,
+                            alignment: pairStart % 2,
+                            cycle: cycle,
+                            residue: (pairStart / 2) % cycle)
+                        var sums = votes[key]
+                            ?? [Int32](repeating: 0,
+                                       count: grid * grid)
+                        for index in pairScores.indices {
+                            sums[index] += Int32(
+                                clamping: pairScores[index])
+                        }
+                        votes[key] = sums
+                    }
+                }
+                // Voting is tried as the sums grow, so a
+                // readable video still returns early instead
+                // of only at the end of the file.
+                if pairCount % 6 == 0,
+                   let text = acceptVotes() {
+                    return text
                 }
             }
             previous = current
         }
-        return nil
+        return acceptVotes()
     }
 
     private static func copyBytes(_ buffer: CVPixelBuffer)
@@ -3998,15 +4047,18 @@ enum ParticleVideoCode {
         return (width, height, bytes)
     }
 
-    /// Sign of each background pixel from the difference
-    /// between two consecutive frames. The moving cloud is
-    /// nearly the same in both, so it cancels; the opposing
-    /// chrominance does not. Only the middle of each pixel
+    /// Signed score of each background pixel from the
+    /// difference between two consecutive frames; the sign
+    /// is the bit, and the size is how strongly the pair
+    /// carries it, which is what the majority vote adds up.
+    /// The picture is frozen inside a pair, so the cloud
+    /// cancels; the opposing chrominance does not. Only
+    /// the middle of each pixel
     /// is sampled, so compression bleed across the fine
     /// 120 by 120 boundaries cannot flip a sign.
-    private static func bits(previous: [UInt8], current: [UInt8],
-                             width: Int, height: Int,
-                             grid: Int) -> [Bool] {
+    private static func scores(previous: [UInt8], current: [UInt8],
+                               width: Int, height: Int,
+                               grid: Int) -> [Int] {
         var scores = [Int](repeating: 0, count: grid * grid)
         let pixelWidth = Double(width) / Double(grid)
         let pixelHeight = Double(height) / Double(grid)
@@ -4047,7 +4099,7 @@ enum ParticleVideoCode {
                 scores[row * grid + column] = score
             }
         }
-        return scores.map { $0 > 0 }
+        return scores
     }
 }
 
@@ -4207,6 +4259,17 @@ final class CameraOverlayView: UIView {
             return button
         }
         return nil
+    }
+
+    /// Frames after layout, for the beta automatic tests to
+    /// judge that the guide circle and the floating
+    /// controls overlap neither each other nor the label.
+    var layoutFrames: (circle: CGRect, label: CGRect,
+                       cancel: CGRect, shutter: CGRect,
+                       flip: CGRect) {
+        layoutIfNeeded()
+        return (circle.frame, label.frame, cancelButton.frame,
+                shutterButton.frame, flipButton.frame)
     }
 
     override func layoutSubviews() {
