@@ -6,7 +6,8 @@
 // Tools entry: the five system tabs stay as they are. Results
 // and memos are kept in this app's defaults, and are sent only
 // when the user reviews them and taps Send, through the same
-// anonymous relay as feedback.
+// anonymous relay as feedback, with the same redacted logs and
+// analysis attached when the toggle is on.
 import SwiftUI
 
 enum FeatureTestResult: String, CaseIterable {
@@ -220,11 +221,16 @@ enum FeatureTestCatalogue {
 }
 
 struct FeatureTestsView: View {
+    @EnvironmentObject var store: Store
     @AppStorage("poth0le.featureTests") private var rawRecords = "{}"
     @State private var query = ""
     @State private var filter: FeatureTestResult? = nil
     @State private var confirmingReset = false
     @State private var showingSendReview = false
+    @State private var includeDiagnostics = true
+    /// Snapshot taken when the review sheet opens, so the
+    /// text that was reviewed is exactly what is sent.
+    @State private var pendingSendText = ""
     @State private var sendingResults = false
     @State private var sendResultText = ""
 
@@ -266,6 +272,14 @@ struct FeatureTestsView: View {
         }
         return lines.joined(separator: "\n")
     }
+    /// Results plus, when the toggle is on, the same redacted
+    /// logs and analysis that feedback attaches.
+    @MainActor
+    private func composedSendText() -> String {
+        FeedbackDiagnostics.compose(
+            message: summaryText, store: store,
+            includeDiagnostics: includeDiagnostics)
+    }
     /// Anything worth sending: a recorded result or a memo.
     /// With neither, sending stays disabled.
     private var hasResults: Bool {
@@ -301,6 +315,11 @@ struct FeatureTestsView: View {
                                    "Exportar todos los resultados y notas"),
                         symbol: "square.and.arrow.up.fill", color: .blue)
                 }
+                Toggle(CL("ログと解析結果も送る",
+                          "Include Logs and Analysis",
+                          "同时发送日志与分析结果",
+                          "Incluir registros y análisis"),
+                       isOn: $includeDiagnostics)
                 SettingsActionRow(
                     title: CL("結果を送信", "Send Results",
                               "发送结果", "Enviar resultados"),
@@ -314,7 +333,10 @@ struct FeatureTestsView: View {
                              "记录结果后即可发送",
                              "Anota un resultado para poder enviarlo"),
                     symbol: "paperplane.fill", color: .blue,
-                    showChevron: true) { showingSendReview = true }
+                    showChevron: true) {
+                        pendingSendText = composedSendText()
+                        showingSendReview = true
+                    }
                     .disabled(!hasResults || sendingResults)
                     .opacity(hasResults ? 1 : 0.45)
                 if sendingResults {
@@ -335,10 +357,10 @@ struct FeatureTestsView: View {
                     symbol: "trash.fill", color: .red,
                     role: .destructive) { confirmingReset = true }
             } footer: {
-                Text(CL("各項目を開くと、その機能の画面へ進んで結果とメモを付けられます。結果はこのアプリの中に保存され、「結果を送信」を押したときだけ送信されます。",
-                        "Open an item to go to that feature and record a result and memo. Results are saved in this app and sent only when you tap Send Results.",
-                        "打开任一项目即可进入该功能并记录结果与备注。结果保存在本应用内，仅在点按“发送结果”时发送。",
-                        "Abre un elemento para ir a esa función y anotar el resultado y una nota. Los resultados se guardan en esta app y solo se envían al tocar Enviar resultados."))
+                Text(CL("各項目を開くと、その機能の画面へ進んで結果とメモを付けられます。結果はこのアプリの中に保存され、「結果を送信」を押したときだけ送信されます。ログと解析結果は、端末の識別子やパス、プロファイル名などを伏せ字にしてから添えます。MobileGestaltの内容そのものは送信されません。",
+                        "Open an item to go to that feature and record a result and memo. Results are saved in this app and sent only when you tap Send Results. Logs and analysis are attached only after device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not sent.",
+                        "打开任一项目即可进入该功能并记录结果与备注。结果保存在本应用内，仅在点按“发送结果”时发送。日志与分析结果会在隐藏设备标识符、路径、配置文件名称等之后附加。不会发送 MobileGestalt 内容本身。",
+                        "Abre un elemento para ir a esa función y anotar el resultado y una nota. Los resultados se guardan en esta app y solo se envían al tocar Enviar resultados. Los registros y el análisis se adjuntan tras ocultar identificadores del dispositivo, rutas, nombres de perfiles y similares. No se envía el contenido de MobileGestalt."))
             }
             if FeatureTestCatalogue.sections.allSatisfy({ shown($0).isEmpty }) {
                 ContentUnavailableView.search(text: query)
@@ -401,7 +423,8 @@ struct FeatureTestsView: View {
                         value: summary)
                 }
                 Section {
-                    Text(summaryText)
+                    Text(pendingSendText.isEmpty
+                         ? summaryText : pendingSendText)
                         .font(.footnote)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -409,10 +432,15 @@ struct FeatureTestsView: View {
                     Text(CL("送信する内容", "Contents to Send",
                             "要发送的内容", "Contenido a enviar"))
                 } footer: {
-                    Text(CL("匿名で送信されます。端末の識別子やMobileGestaltの内容は送信されません。メモも含まれます。",
-                            "Sent anonymously. Device identifiers and MobileGestalt contents are not sent. Memos are included.",
-                            "将匿名发送。不会发送设备标识符或 MobileGestalt 内容。备注也会包含在内。",
-                            "Se envía de forma anónima. No se envían identificadores del dispositivo ni contenido de MobileGestalt. Las notas están incluidas."))
+                    Text(includeDiagnostics
+                        ? CL("匿名で送信されます。メモも含まれます。ログと解析結果は、端末の識別子やパス、プロファイル名などを伏せ字にしてあります。MobileGestaltの内容そのものは含まれていません。",
+                             "Sent anonymously. Memos are included. In the logs and analysis, device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not included.",
+                             "将匿名发送。备注也会包含在内。日志与分析结果中已隐藏设备标识符、路径、配置文件名称等。不包含 MobileGestalt 内容本身。",
+                             "Se envía de forma anónima. Las notas están incluidas. En los registros y el análisis están ocultos los identificadores del dispositivo, las rutas, los nombres de perfiles y similares. No se incluye el contenido de MobileGestalt.")
+                        : CL("匿名で送信されます。端末の識別子やMobileGestaltの内容は送信されません。メモも含まれます。",
+                             "Sent anonymously. Device identifiers and MobileGestalt contents are not sent. Memos are included.",
+                             "将匿名发送。不会发送设备标识符或 MobileGestalt 内容。备注也会包含在内。",
+                             "Se envía de forma anónima. No se envían identificadores del dispositivo ni contenido de MobileGestalt. Las notas están incluidas."))
                 }
             }
             .listStyle(.insetGrouped)
@@ -441,9 +469,11 @@ struct FeatureTestsView: View {
 
     private func sendResults() async {
         guard hasResults, !sendingResults else { return }
-        // Snapshot first, so what was reviewed is what is sent
-        // even if a record changes while sending.
-        let message = summaryText
+        // The snapshot from when the review sheet opened, so
+        // what was reviewed is what is sent even if a record
+        // changes while sending.
+        let message = pendingSendText.isEmpty
+            ? summaryText : pendingSendText
         sendingResults = true
         defer { sendingResults = false }
         let key = await FeedbackRelay.loadKey()

@@ -69,9 +69,9 @@ The app checks for new versions at launch (at most every 6 hours) and in Info > 
 
 ## Feedback
 
-Feedback can be sent anonymously from within the app: type it and send, without opening a web page. Device identifiers and MobileGestalt contents are not sent.
+Feedback can be sent anonymously from within the app: type it and send, without opening a web page. The exact contents can be reviewed before sending, and logs and analysis (access route, connection state, change history and the like) can be sent along. Logs and analysis are attached only after device identifiers, paths, profile names and the like are redacted, and MobileGestalt contents themselves are not sent. Whether to attach them can be switched on the screen.
 
-Feedback also contains Feature Tests. Every feature can be opened and marked (not checked, works, or problem) with a memo; the progress, every result, and every memo can be reviewed before sending them anonymously through the same route. Sending is unavailable until at least one result or memo has been recorded.
+Feedback also contains Feature Tests. Every feature can be opened and marked (not checked, works, or problem) with a memo; the progress, every result, and every memo can be reviewed before sending them anonymously through the same route. Logs and analysis can be attached the same way. Sending is unavailable until at least one result or memo has been recorded.
 
 ## Notes
 

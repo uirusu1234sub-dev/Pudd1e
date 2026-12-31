@@ -85,8 +85,8 @@ struct ToolsView: View {
              detail: CL("部分リセット、書き出し、ロック画面、センサーなど", "Partial reset, exports, lock screen, sensors and more", "部分重置、导出、锁定屏幕、传感器等", "Restablecimiento parcial, exportaciones, pantalla bloqueada, sensores y más"),
              keywords: CL("アプリごとの部分リセット アプリごとの強制言語・地域設定 アプリ内Webデータの監査と削除 構成プロファイル工房 Pudd1e自身の代替アイコン ロック画面フットノート文字 ロック画面の挙動調整 ホーム画面と通知まわりの小物 メッセージのアーカイブと書き出し 写真ライブラリの原本監査と書き出し 留守番電話と通話履歴の書き出し Podcastとミュージックの統計と書き出し センサー工房", "Per-App Partial Reset Per-App Language and Region In-App Web Data Audit and Removal Configuration Profile Workshop Alternate Pudd1e Icon Lock Screen Footnote Lock Screen Behavior Home Screen and Notification Extras Messages Archive and Export Photo Library Originals Audit and Export Voicemail and Call History Export Podcast and Music Statistics and Export Sensor Workshop", "按应用部分重置 按应用强制语言与地区 应用内 Web 数据审计与删除 配置描述文件工坊 Pudd1e 自身的备用图标 锁定屏幕脚注文字 锁定屏幕行为调整 主屏幕与通知小调整 信息存档与导出 照片图库原图审计与导出 语音信箱与通话记录导出 播客与音乐统计与导出 传感器工坊", "Restablecimiento parcial por app Idioma y región por app Auditoría y borrado de datos web Taller de perfiles de configuración Icono alternativo de Pudd1e Texto al pie de la pantalla bloqueada Comportamiento de la pantalla bloqueada Extras de inicio y notificaciones Archivo y exportación de mensajes Auditoría y exportación de originales Exportar buzón de voz y llamadas Estadísticas y exportación de podcasts y música Taller de sensores")),
         Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue,
-             detail: CL("匿名で送信、機能テスト", "Send anonymously, feature tests", "匿名发送、功能测试", "Envío anónimo, prueba de funciones"),
-             keywords: CL("機能テスト 結果 送信 Gmail メール", "feature tests results send email", "功能测试 结果 发送 邮件", "prueba de funciones resultados enviar correo")),
+             detail: CL("匿名で送信、ログと解析結果、機能テスト", "Send anonymously with logs and analysis, feature tests", "匿名发送，附日志与分析结果、功能测试", "Envío anónimo con registros y análisis, prueba de funciones"),
+             keywords: CL("機能テスト 結果 送信 ログ 解析 Gmail メール", "feature tests results send logs analysis email", "功能测试 结果 发送 日志 分析 邮件", "prueba de funciones resultados enviar registros análisis correo")),
         Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断"),
              keywords: CL("アクセス経路 hotd0g 接続診断 デバイス情報", "access route hotd0g connection diagnostics device information", "访问路径 hotd0g 连接诊断 设备信息", "ruta de acceso hotd0g diagnóstico de conexión información del dispositivo")),
         Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー"),
@@ -1129,14 +1129,253 @@ enum FeedbackRelay {
     }
 }
 
+/// Logs and analysis attached to feedback and feature-test
+/// results, so a report arrives with the state that produced
+/// it. The raw diagnostics text is never attached: it can
+/// contain token fragments, paths and group names. Instead the
+/// analysis is built from an allowlist of plain values (app and
+/// iOS versions, access route, connection state, counts), and
+/// log and history lines are redacted first — email addresses,
+/// URLs, identifiers, file paths, backup file names, profile
+/// names and device-identity values are hidden. MobileGestalt
+/// contents themselves are never included, only how many
+/// CacheExtra keys there are. The exact text is shown on the
+/// review screen before anything is sent.
+enum FeedbackDiagnostics {
+    private static let maxAttachmentCharacters = 12000
+    private static let maxLogLines = 50
+    private static let maxHistoryEntries = 20
+
+    @MainActor
+    static func compose(message: String, store: Store,
+                        includeDiagnostics: Bool) -> String {
+        guard includeDiagnostics else { return message }
+        return message + "\n\n---\n" + attachment(store: store)
+    }
+
+    @MainActor
+    static func attachment(store: Store) -> String {
+        let hidden = hiddenValues(store: store)
+        var lines: [String] = []
+        lines.append(CL("ログと解析結果", "Logs and Analysis",
+                        "日志与分析结果", "Registros y análisis"))
+        lines.append("")
+        lines.append("[" + CL("解析結果", "Analysis",
+                              "分析结果", "Análisis") + "]")
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"]
+            as? String ?? "—"
+        lines.append(CL("アプリのバージョン：\(version)",
+                        "App version: \(version)",
+                        "应用版本：\(version)",
+                        "Versión de la app: \(version)"))
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        lines.append("iOS: \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)")
+        lines.append(CL("端末の種類：\(UIDevice.current.model)",
+                        "Device type: \(UIDevice.current.model)",
+                        "设备类型：\(UIDevice.current.model)",
+                        "Tipo de dispositivo: \(UIDevice.current.model)"))
+        let screen = UIScreen.main
+        lines.append(CL("画面：\(Int(screen.bounds.width))×\(Int(screen.bounds.height)) pt @\(Int(screen.scale))x · 最大\(screen.maximumFramesPerSecond)Hz",
+                        "Screen: \(Int(screen.bounds.width))×\(Int(screen.bounds.height)) pt @\(Int(screen.scale))x · up to \(screen.maximumFramesPerSecond)Hz",
+                        "屏幕：\(Int(screen.bounds.width))×\(Int(screen.bounds.height)) pt @\(Int(screen.scale))x · 最高 \(screen.maximumFramesPerSecond)Hz",
+                        "Pantalla: \(Int(screen.bounds.width))×\(Int(screen.bounds.height)) pt @\(Int(screen.scale))x · hasta \(screen.maximumFramesPerSecond)Hz"))
+        lines.append(CL("表示言語：\(L10n.resolved)",
+                        "Display language: \(L10n.resolved)",
+                        "显示语言：\(L10n.resolved)",
+                        "Idioma de visualización: \(L10n.resolved)"))
+        lines.append(CL("アクセス経路：", "Access route: ",
+                        "访问路径：", "Ruta de acceso: ")
+            + GXCustomizationAccess.accessRouteName(forValue: store.accessRoute))
+        lines.append(CL("hotd0g対応：", "hotd0g supported: ",
+                        "hotd0g 支持：", "hotd0g compatible: ")
+            + yesNo(GXHotd0gAccess.supported()))
+        lines.append(CL("hotd0g接続：", "hotd0g connection: ",
+                        "hotd0g 连接：", "Conexión hotd0g: ")
+            + (GXHotd0gAccess.available()
+               ? "OK"
+               : CL("未接続", "Not connected", "未连接", "Sin conexión")))
+        lines.append(CL("バックエンド：", "Backend: ",
+                        "后端：", "Backend: ")
+            + GXHotd0gAccess.backendTag())
+        // Allowlisted plain values only. Free-text entries such
+        // as connection errors, probe text and the last grant
+        // are left out entirely.
+        let diagnostics = GXHotd0gAccess.diagnostics()
+        for key in ["realProtocol", "completionArity", "carrier",
+                    "carrierAnchors", "realBlobCarrier"] {
+            if let value = diagnostics[key] {
+                lines.append("\(key): \(scalarText(value))")
+            }
+        }
+        lines.append(CL("MobileGestaltの読み込み：",
+                        "MobileGestalt loaded: ",
+                        "MobileGestalt 读取：",
+                        "MobileGestalt cargado: ")
+            + yesNo(store.loaded))
+        lines.append(CL("CacheExtraキー数：\(store.extra.count)",
+                        "CacheExtra keys: \(store.extra.count)",
+                        "CacheExtra 键数量：\(store.extra.count)",
+                        "Claves de CacheExtra: \(store.extra.count)"))
+        lines.append(CL("予約中の変更：\(store.stagedCount)件",
+                        "Staged changes: \(store.stagedCount)",
+                        "暂存的更改：\(store.stagedCount) 项",
+                        "Cambios en espera: \(store.stagedCount)"))
+        lines.append(CL("バックアップ数：\(store.backups.count)",
+                        "Backups: \(store.backups.count)",
+                        "备份数量：\(store.backups.count)",
+                        "Copias de seguridad: \(store.backups.count)"))
+        lines.append(CL("プロファイル数：\(store.profiles.count)",
+                        "Profiles: \(store.profiles.count)",
+                        "配置文件数量：\(store.profiles.count)",
+                        "Perfiles: \(store.profiles.count)"))
+        lines.append(CL("変更履歴の件数：\(store.history.count)",
+                        "History entries: \(store.history.count)",
+                        "更改记录数量：\(store.history.count)",
+                        "Entradas del historial: \(store.history.count)"))
+        lines.append(CL("ログの件数：\(store.log.count)",
+                        "Log lines: \(store.log.count)",
+                        "日志数量：\(store.log.count)",
+                        "Líneas de registro: \(store.log.count)"))
+        lines.append(CL("危険なGestaltキーの編集：",
+                        "Dangerous Gestalt key editing: ",
+                        "危险 Gestalt 键编辑：",
+                        "Edición de claves Gestalt peligrosas: ")
+            + onOff(UserDefaults.standard.bool(
+                forKey: "poth0le.allowDangerousKeys")))
+
+        lines.append("")
+        lines.append("[" + L("ログ")
+            + CL("（直近\(min(store.log.count, maxLogLines))件）",
+                 " (latest \(min(store.log.count, maxLogLines)))",
+                 "（最近 \(min(store.log.count, maxLogLines)) 条）",
+                 " (últimas \(min(store.log.count, maxLogLines)))")
+            + "]")
+        if store.log.isEmpty {
+            lines.append(L("ログはありません"))
+        } else {
+            for line in store.log.suffix(maxLogLines) {
+                lines.append(clipped(sanitized(line, hiding: hidden),
+                                     limit: 200))
+            }
+        }
+
+        lines.append("")
+        lines.append("[" + L("変更履歴")
+            + CL("（直近\(min(store.history.count, maxHistoryEntries))件）",
+                 " (latest \(min(store.history.count, maxHistoryEntries)))",
+                 "（最近 \(min(store.history.count, maxHistoryEntries)) 条）",
+                 " (últimas \(min(store.history.count, maxHistoryEntries)))")
+            + "]")
+        if store.history.isEmpty {
+            lines.append(L("履歴はありません"))
+        } else {
+            for entry in store.history.prefix(maxHistoryEntries) {
+                let date = entry.date.formatted(date: .abbreviated,
+                                                time: .shortened)
+                let title = clipped(sanitized(entry.title, hiding: hidden),
+                                    limit: 80)
+                let detail = clipped(sanitized(entry.detail, hiding: hidden),
+                                     limit: 160)
+                lines.append(detail.isEmpty
+                    ? "\(date) \(title)"
+                    : "\(date) \(title) — \(detail)")
+            }
+        }
+
+        var text = lines.joined(separator: "\n")
+        if text.count > maxAttachmentCharacters {
+            text = String(text.prefix(maxAttachmentCharacters)) + "\n"
+                + CL("（長いため、ここで切り捨てました）",
+                     "(Truncated here because it was long.)",
+                     "（因内容过长，在此截断。）",
+                     "(Truncado aquí por su longitud.)")
+        }
+        return text
+    }
+
+    /// Values that must never leave the device, wherever they
+    /// appear in a log or history line: profile names the user
+    /// chose and the current device-identity values.
+    @MainActor
+    private static func hiddenValues(store: Store) -> [String] {
+        var values = store.profiles.map(\.name)
+        for key in Store.identityKeys {
+            if let value = store.extra[key] {
+                values.append(Store.describe(value))
+            }
+        }
+        return values.filter { $0.count >= 3 }
+            .sorted { $0.count > $1.count }
+    }
+
+    private static func sanitized(_ text: String,
+                                  hiding hidden: [String]) -> String {
+        let placeholder = CL("[伏せ字]", "[redacted]",
+                             "[已隐藏]", "[oculto]")
+        var result = text
+        for value in hidden {
+            result = result.replacingOccurrences(of: value,
+                                                 with: placeholder)
+        }
+        let patterns = [
+            #"https?://\S+"#,
+            #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#,
+            #"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"#,
+            #"[A-Za-z0-9._-]+\.plist\b"#,
+            #"(?:/[A-Za-z0-9._~-]+){2,}"#,
+            #"group\.[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+"#,
+            #"\b(?:iPhone|iPad|iPod)\d+,\d+\b"#,
+            #"[A-Za-z0-9+/=_-]{32,}"#,
+        ]
+        for pattern in patterns {
+            result = result.replacingOccurrences(
+                of: pattern, with: placeholder,
+                options: .regularExpression)
+        }
+        return result
+    }
+
+    private static func clipped(_ text: String, limit: Int) -> String {
+        text.count <= limit ? text : String(text.prefix(limit)) + "…"
+    }
+
+    private static func scalarText(_ value: Any) -> String {
+        guard let number = value as? NSNumber else {
+            return CL("[伏せ字]", "[redacted]", "[已隐藏]", "[oculto]")
+        }
+        if CFGetTypeID(number) == CFBooleanGetTypeID() {
+            return number.boolValue ? "true" : "false"
+        }
+        return number.stringValue
+    }
+
+    private static func yesNo(_ value: Bool) -> String {
+        value ? CL("はい", "Yes", "是", "Sí")
+              : CL("いいえ", "No", "否", "No")
+    }
+
+    private static func onOff(_ value: Bool) -> String {
+        value ? CL("オン", "On", "开", "Activado")
+              : CL("オフ", "Off", "关", "Desactivado")
+    }
+}
+
 struct FeedbackView: View {
     @Environment(\.openURL) private var openURL
+    @EnvironmentObject var store: Store
     @State private var name = ""
     @State private var message = ""
+    @State private var includeDiagnostics = true
     @State private var sending = false
     @State private var resultText = ""
     @State private var relayKey = ""
     @State private var checkingRelay = true
+    @State private var showingReview = false
+    /// Snapshot taken when the review screen opens, so the
+    /// text that was reviewed is exactly what is sent.
+    @State private var pendingName = ""
+    @State private var pendingMessage = ""
+    @State private var pendingIncludesDiagnostics = true
 
     private var relayReady: Bool { !relayKey.isEmpty }
     private var trimmedMessage: String {
@@ -1150,10 +1389,18 @@ struct FeedbackView: View {
                 TextEditor(text: $message)
                     .frame(minHeight: 140)
                     .accessibilityLabel(L("フィードバックの内容"))
+                Toggle(CL("ログと解析結果も送る",
+                          "Include Logs and Analysis",
+                          "同时发送日志与分析结果",
+                          "Incluir registros y análisis"),
+                       isOn: $includeDiagnostics)
             } header: {
                 Text(L("フィードバック"))
             } footer: {
-                Text(L("匿名で送信できます。端末の識別子やMobileGestaltの内容は送信されません。"))
+                Text(CL("匿名で送信できます。送信する前に、内容を確認する画面が出ます。ログと解析結果は、端末の識別子やパス、プロファイル名などを伏せ字にしてから添えます。MobileGestaltの内容そのものは送信されません。",
+                        "You can send anonymously. A review screen shows the exact contents before sending. Logs and analysis are attached only after device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not sent.",
+                        "可以匿名发送。发送前会显示确认内容的画面。日志与分析结果会在隐藏设备标识符、路径、配置文件名称等之后附加。不会发送 MobileGestalt 内容本身。",
+                        "Puedes enviar de forma anónima. Antes de enviar se muestra una pantalla para revisar el contenido exacto. Los registros y el análisis se adjuntan tras ocultar identificadores del dispositivo, rutas, nombres de perfiles y similares. No se envía el contenido de MobileGestalt."))
             }
             Section {
                 if checkingRelay {
@@ -1164,10 +1411,9 @@ struct FeedbackView: View {
                     }
                 } else if relayReady {
                     Button {
-                        Task { await send() }
+                        openReview()
                     } label: {
-                        if sending { ProgressView() }
-                        else { Text(L("送信する")) }
+                        Text(L("送信する"))
                     }
                     .primaryAction()
                     .disabled(sending || trimmedMessage.isEmpty)
@@ -1176,7 +1422,7 @@ struct FeedbackView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Button {
-                        UIPasteboard.general.string = trimmedMessage
+                        UIPasteboard.general.string = composedMessage()
                         resultText = L("コピーしました。")
                     } label: {
                         Label(L("内容をコピー"), systemImage: "doc.on.doc.fill")
@@ -1208,23 +1454,107 @@ struct FeedbackView: View {
                 Text(CL("機能テスト", "Feature Tests",
                         "功能测试", "Prueba de funciones"))
             } footer: {
-                Text(CL("付けた結果とメモは、内容を確認してから匿名で送信できます。",
-                        "Recorded results and memos can be reviewed, then sent anonymously.",
-                        "记录的结果与备注可先确认内容，再匿名发送。",
-                        "Los resultados y notas anotados se pueden revisar y luego enviar de forma anónima."))
+                Text(CL("付けた結果とメモは、内容を確認してから匿名で送信できます。ログと解析結果も同じように添えられます。",
+                        "Recorded results and memos can be reviewed, then sent anonymously. Logs and analysis can be attached the same way.",
+                        "记录的结果与备注可先确认内容，再匿名发送。日志与分析结果也可以同样附加。",
+                        "Los resultados y notas anotados se pueden revisar y luego enviar de forma anónima. Los registros y el análisis se pueden adjuntar igual."))
             }
         }
         .navigationTitle(L("フィードバック"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadRelayKey() }
+        .sheet(isPresented: $showingReview) {
+            reviewSheet
+        }
     }
 
+    /// Review-before-send sheet: the exact name and text that
+    /// will be sent, including the logs and analysis when the
+    /// toggle is on.
+    private var reviewSheet: some View {
+        NavigationStack {
+            List {
+                if !pendingName.trimmingCharacters(
+                    in: .whitespacesAndNewlines).isEmpty {
+                    Section {
+                        LabeledContent(
+                            CL("お名前", "Name", "姓名", "Nombre"),
+                            value: pendingName)
+                    }
+                }
+                Section {
+                    Text(pendingMessage)
+                        .font(.footnote)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } header: {
+                    Text(CL("送信する内容", "Contents to Send",
+                            "要发送的内容", "Contenido a enviar"))
+                } footer: {
+                    Text(pendingIncludesDiagnostics
+                        ? CL("匿名で送信されます。ログと解析結果は、端末の識別子やパス、プロファイル名などを伏せ字にしてあります。MobileGestaltの内容そのものは含まれていません。",
+                             "Sent anonymously. In the logs and analysis, device identifiers, paths, profile names and the like are redacted. MobileGestalt contents themselves are not included.",
+                             "将匿名发送。日志与分析结果中已隐藏设备标识符、路径、配置文件名称等。不包含 MobileGestalt 内容本身。",
+                             "Se envía de forma anónima. En los registros y el análisis están ocultos los identificadores del dispositivo, las rutas, los nombres de perfiles y similares. No se incluye el contenido de MobileGestalt.")
+                        : CL("匿名で送信されます。端末の識別子やMobileGestaltの内容は送信されません。",
+                             "Sent anonymously. Device identifiers and MobileGestalt contents are not sent.",
+                             "将匿名发送。不会发送设备标识符或 MobileGestalt 内容。",
+                             "Se envía de forma anónima. No se envían identificadores del dispositivo ni contenido de MobileGestalt."))
+                }
+                if !resultText.isEmpty {
+                    Section {
+                        Text(resultText)
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(L("フィードバック"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("キャンセル")) { showingReview = false }
+                        .disabled(sending)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        Task { await send() }
+                    } label: {
+                        if sending { ProgressView() }
+                        else { Text(L("送信する")).bold() }
+                    }
+                    .disabled(sending || pendingMessage.isEmpty)
+                }
+            }
+            .interactiveDismissDisabled(sending)
+        }
+        .presentationDetents([.large])
+    }
+
+    @MainActor
+    private func composedMessage() -> String {
+        FeedbackDiagnostics.compose(
+            message: trimmedMessage, store: store,
+            includeDiagnostics: includeDiagnostics)
+    }
+
+    @MainActor
+    private func openReview() {
+        resultText = ""
+        pendingName = name
+        pendingIncludesDiagnostics = includeDiagnostics
+        pendingMessage = composedMessage()
+        showingReview = true
+    }
+
+    @MainActor
     private var githubIssueURL: URL? {
         var components = URLComponents(
             string: "https://github.com/uirusu1234sub-dev/Pudd1e/issues/new")
         components?.queryItems = [
             URLQueryItem(name: "title", value: "Pudd1e feedback"),
-            URLQueryItem(name: "body", value: trimmedMessage),
+            URLQueryItem(name: "body", value: composedMessage()),
         ]
         return components?.url
     }
@@ -1235,15 +1565,18 @@ struct FeedbackView: View {
     }
 
     private func send() async {
-        guard relayReady else { return }
+        guard relayReady, !sending, !pendingMessage.isEmpty else { return }
         sending = true
         defer { sending = false }
         let ok = await FeedbackRelay.send(
             key: relayKey, subject: "Pudd1e feedback",
-            name: name, message: trimmedMessage)
+            name: pendingName, message: pendingMessage)
         resultText = ok ? L("送信しました。ありがとうございます。")
                         : L("送信できませんでした。通信環境をご確認の上、もう一度お試しください。")
-        if ok { message = "" }
+        if ok {
+            message = ""
+            showingReview = false
+        }
     }
 }
 
