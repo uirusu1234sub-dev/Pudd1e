@@ -7,7 +7,7 @@ enum ToolRoute: String, Hashable, CaseIterable {
     case wallpaper
     case diagnostics, appearance, log
     case spoof, candidates, moreFeatures, workshops
-    case splashAds, ringtones, hermesFaces, ultraFaces, redFaces, watchFaceFile
+    case splashAds, ringtones, watchFaces, watchFaceFile
 }
 
 /// Destinations below the presets tab. The key editor lives at

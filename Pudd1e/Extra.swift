@@ -32,12 +32,26 @@ enum AccentChoice: String, CaseIterable {
 
 
 struct AppearanceView: View {
-    @AppStorage("poth0le.accent") private var accentRaw = AccentChoice.cyan.rawValue
+    // The checkmark follows local state, not @AppStorage.
+    // ContentView also observes "poth0le.accent" to tint the
+    // whole UI, and with both views reading the same key this
+    // view's @AppStorage value went stale after the first
+    // change: the tint changed on every tap, but the checkmark
+    // stayed on the previously chosen colour. Writing the
+    // default still updates ContentView's tint, and @State
+    // always redraws these rows.
+    @State private var selectedRaw =
+        UserDefaults.standard.string(forKey: "poth0le.accent")
+        ?? AccentChoice.cyan.rawValue
     var body: some View {
         List {
             Section {
                 ForEach(AccentChoice.allCases, id: \.rawValue) { choice in
-                    Button { accentRaw = choice.rawValue } label: {
+                    Button {
+                        selectedRaw = choice.rawValue
+                        UserDefaults.standard.set(choice.rawValue,
+                                                  forKey: "poth0le.accent")
+                    } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "circle.fill")
                                 .font(.system(size: 1))
@@ -47,13 +61,17 @@ struct AppearanceView: View {
                                 .accessibilityHidden(true)
                             Text(choice.label).foregroundStyle(.primary)
                             Spacer()
-                            if accentRaw == choice.rawValue {
+                            if selectedRaw == choice.rawValue {
                                 Image(systemName: "checkmark")
                                     .fontWeight(.semibold)
                                     .foregroundStyle(Color.accentColor)
+                                    .accessibilityHidden(true)
                             }
                         }
+                        .contentShape(Rectangle())
                     }
+                    .accessibilityAddTraits(
+                        selectedRaw == choice.rawValue ? .isSelected : [])
                 }
             } header: {
                 Text(L("アクセントカラー"))

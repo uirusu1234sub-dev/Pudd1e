@@ -38,8 +38,8 @@ enum L10n {
     /// UserDefaults (and Locale.preferredLanguages in system
     /// mode) on every call made scrolling stutter. The cache
     /// is dropped whenever defaults change — the language
-    /// picker writes through @AppStorage, which posts the
-    /// same notification — so a language change still takes
+    /// picker writes the default, which posts the same
+    /// notification — so a language change still takes
     /// effect immediately.
     private static var cachedResolved: String?
     private static let resolvedLock = NSLock()
@@ -140,21 +140,37 @@ func localizedFailureText(_ error: Error) -> String {
 }
 
 struct LanguagePickerSection: View {
-    @AppStorage("poth0le.language") private var languageRaw = AppLanguage.system.rawValue
+    // Same shape as the accent-colour list in AppearanceView:
+    // the checkmark follows local state, not @AppStorage, so it
+    // cannot go stale while ContentView observes the same key
+    // to rebuild the UI in the chosen language. Writing the
+    // default still posts the change notification that drops
+    // the resolved-language cache and updates ContentView.
+    @State private var selectedRaw =
+        UserDefaults.standard.string(forKey: "poth0le.language")
+        ?? AppLanguage.system.rawValue
     var body: some View {
         Section {
             ForEach(AppLanguage.allCases, id: \.rawValue) { language in
-                Button { languageRaw = language.rawValue } label: {
+                Button {
+                    selectedRaw = language.rawValue
+                    UserDefaults.standard.set(language.rawValue,
+                                              forKey: "poth0le.language")
+                } label: {
                     HStack(spacing: 12) {
                         Text(language.label).foregroundStyle(.primary)
                         Spacer()
-                        if languageRaw == language.rawValue {
+                        if selectedRaw == language.rawValue {
                             Image(systemName: "checkmark")
                                 .fontWeight(.semibold)
                                 .foregroundStyle(Color.accentColor)
+                                .accessibilityHidden(true)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
+                .accessibilityAddTraits(
+                    selectedRaw == language.rawValue ? .isSelected : [])
             }
         } header: {
             Text(L("言語"))

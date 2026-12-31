@@ -79,21 +79,11 @@ struct ToolsView: View {
         Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
         Item(route: .wallpaper, section: L("作成"), title: L("壁紙"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認と壁紙の作成"),
              keywords: CL("壁紙 tendies batter 常時表示", "wallpaper tendies batter always-on display", "壁纸 tendies batter 全天候显示", "fondo tendies batter pantalla siempre activa")),
-        Item(route: .hermesFaces, section: L("作成"),
-             title: CL("エルメス文字盤", "Hermès Watch Faces", "Hermès 表盘", "Esferas Hermès"),
+        Item(route: .watchFaces, section: L("作成"),
+             title: CL("Watch文字盤", "Watch Faces", "Watch 表盘", "Esferas del Watch"),
              symbol: "applewatch", color: .orange,
              detail: CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
-             keywords: CL("Apple Watch エルメス 文字盤 同期 Faubourg Party watchOS 26", "Apple Watch Hermès watch faces sync Faubourg Party watchOS 26", "Apple Watch Hermès 表盘 同步 Faubourg Party watchOS 26", "Apple Watch Hermès esferas sincronización Faubourg Party watchOS 26")),
-        Item(route: .ultraFaces, section: L("作成"),
-             title: CL("Apple Watch Ultra文字盤", "Apple Watch Ultra Watch Faces", "Apple Watch Ultra 表盘", "Esferas del Apple Watch Ultra"),
-             symbol: "applewatch", color: .indigo,
-             detail: CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
-             keywords: CL("Apple Watch Ultra 文字盤 同期 Wayfinder Modular Ultra Waypoint", "Apple Watch Ultra watch faces sync Wayfinder Modular Ultra Waypoint", "Apple Watch Ultra 表盘 同步 Wayfinder Modular Ultra Waypoint", "Apple Watch Ultra esferas sincronización Wayfinder Modular Ultra Waypoint")),
-        Item(route: .redFaces, section: L("作成"),
-             title: CL("(RED)文字盤", "(RED) Watch Faces", "(RED) 表盘", "Esferas (RED)"),
-             symbol: "applewatch", color: .red,
-             detail: CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
-             keywords: CL("Apple Watch RED 文字盤 同期 Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog", "Apple Watch RED watch faces sync Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog", "Apple Watch RED 表盘 同步 Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog", "Apple Watch RED esferas sincronización Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog")),
+             keywords: CL("Apple Watch Watch文字盤 エルメス Ultra RED 文字盤 同期 Faubourg Party Wayfinder Modular Ultra Waypoint Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog Numerals Mono Gradient Color", "Apple Watch Watch Faces Hermès Ultra RED watch faces sync Faubourg Party Wayfinder Modular Ultra Waypoint Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog Numerals Mono Gradient Color", "Apple Watch Watch 表盘 Hermès Ultra RED 表盘 同步 Faubourg Party Wayfinder Modular Ultra Waypoint Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog Numerals Mono Gradient Color", "Apple Watch Esferas del Watch Hermès Ultra RED esferas sincronización Faubourg Party Wayfinder Modular Ultra Waypoint Exactograph Flux Reflections World Time Stripes Metropolitan Typograph Solar Analog Numerals Mono Gradient Color")),
         Item(route: .watchFaceFile, section: L("作成"),
              title: CL("文字盤ファイルの取り込み", "Import a Watch Face File", "导入表盘文件", "Importar un archivo de esfera"),
              symbol: "square.and.arrow.down.fill", color: .cyan,
@@ -236,9 +226,7 @@ struct ToolsView: View {
                 case .workshops: WorkshopsView()
                 case .splashAds: MoreDetailView(feature: .splashAds)
                 case .ringtones: MoreDetailView(feature: .ringtones)
-                case .hermesFaces: WatchHermesFacesView()
-                case .ultraFaces: WatchPresetFacesView(kind: .ultra)
-                case .redFaces: WatchPresetFacesView(kind: .red)
+                case .watchFaces: WatchFacesView()
                 case .watchFaceFile: WatchFaceFileView()
                 }
             }

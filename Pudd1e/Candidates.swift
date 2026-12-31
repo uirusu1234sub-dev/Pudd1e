@@ -717,6 +717,10 @@ struct CandidateRestoreSection: View {
 /// Progress, result or next-step hint above the fixed bottom
 /// bar, so feedback is visible without scrolling to the end of
 /// the list. Real system Liquid Glass, like the apply bars.
+/// A capsule's curved ends cut across the corners of a
+/// multi-line text block, so the message uses a generously
+/// rounded rectangle instead: short messages still read as a
+/// pill, and long ones stay inside the glass at every line.
 struct CandidateBarMessage: View {
     var message: String?
     var hint: String?
@@ -728,11 +732,15 @@ struct CandidateBarMessage: View {
                     .font(.footnote)
                     .foregroundStyle(message == nil
                                      ? Color.secondary : Color.primary)
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .glassEffect(.regular, in: .capsule)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 14)
+                    .glassEffect(
+                        .regular,
+                        in: RoundedRectangle(cornerRadius: 28,
+                                             style: .continuous))
                     .padding(.horizontal, 16)
             }
         }

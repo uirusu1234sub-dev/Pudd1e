@@ -215,18 +215,10 @@ enum FeatureTestCatalogue {
             item("wallpaper", toolsSection, L("壁紙"),
                  L("内容の確認と壁紙の作成"),
                  "photo.on.rectangle.angled", .cyan, .wallpaper),
-            item("watch.hermes", toolsSection,
-                 CL("エルメス文字盤", "Hermès Watch Faces", "Hermès 表盘", "Esferas Hermès"),
+            item("watch.faces", toolsSection,
+                 CL("Watch文字盤", "Watch Faces", "Watch 表盘", "Esferas del Watch"),
                  CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
-                 "applewatch", .orange, .watchFace("hermes")),
-            item("watch.ultra", toolsSection,
-                 CL("Apple Watch Ultra文字盤", "Apple Watch Ultra Watch Faces", "Apple Watch Ultra 表盘", "Esferas del Apple Watch Ultra"),
-                 CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
-                 "applewatch", .indigo, .watchFace("ultra")),
-            item("watch.red", toolsSection,
-                 CL("(RED)文字盤", "(RED) Watch Faces", "(RED) 表盘", "Esferas (RED)"),
-                 CL("同期でApple Watchへ追加します", "Add to Apple Watch by sync", "通过同步添加到 Apple Watch", "Añadir al Apple Watch por sincronización"),
-                 "applewatch", .red, .watchFace("red")),
+                 "applewatch", .orange, .watchFace("faces")),
             item("watch.faceFile", toolsSection,
                  CL("文字盤ファイルの取り込み", "Import a Watch Face File", "导入表盘文件", "Importar un archivo de esfera"),
                  CL(".watchfaceファイルを確認して追加します", "Review and add a .watchface file", "查看并添加 .watchface 文件", "Revisar y añadir un archivo .watchface"),
@@ -809,9 +801,7 @@ extension FeatureTestDetailView {
     func watchFaceDestination(_ page: String) -> some View {
         switch page {
         case "faceFile": WatchFaceFileView()
-        case "ultra": WatchPresetFacesView(kind: .ultra)
-        case "red": WatchPresetFacesView(kind: .red)
-        default: WatchHermesFacesView()
+        default: WatchFacesView()
         }
     }
 }
