@@ -2180,10 +2180,11 @@ struct FeedbackReviewSheet: View {
 ///
 /// The unified string is also written into the picture itself
 /// in the manner described by Apple's invisible-optical-label
-/// patent (US 9,022,291): a grid of blocks alternates at
-/// 60 fps between two opposing chrominance colours of equal
-/// luminance. One frame carries a chunk of the code in the
-/// sign of each block and the next frame carries the opposite
+/// patent (US 9,022,291): a fine 120 by 120 grid of
+/// background-colour pixels alternates at 60 fps between two
+/// opposing chrominance colours of equal luminance. One
+/// frame carries a chunk of the code in the sign of each
+/// background pixel and the next frame carries the opposite
 /// sign, so the temporal average a person sees is the ordinary
 /// blue cloud, while a sensor that separates the frames can
 /// recover the chunk. The saved photo and file keep the flat,
@@ -2192,10 +2193,21 @@ struct FeedbackReviewSheet: View {
 private struct ParticleSphereView: View {
     let particles: [ParticleCode.DisplayParticle]
     let chunks: [[UInt8]]
+    /// The fine background-colour layer for each chunk and
+    /// phase, rendered once as a small bitmap and scaled up
+    /// without smoothing. Drawing thousands of separate
+    /// blocks every frame would make scrolling stutter.
+    let invisibleImages: [CGImage]
 
     init(particles: [ParticleCode.DisplayParticle], code: String) {
         self.particles = particles
-        self.chunks = TemporalPixelCode.chunks(for: code)
+        let chunks = TemporalPixelCode.chunks(for: code)
+        self.chunks = chunks
+        self.invisibleImages = chunks.flatMap { chunk in
+            [0, 1].compactMap {
+                TemporalPixelCode.overlayImage(for: chunk, phase: $0)
+            }
+        }
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2267,20 +2279,22 @@ private struct ParticleSphereView: View {
 
     var body: some View {
         ZStack {
-            // The cloud itself turns at 30 fps; only the
-            // invisible chrominance layer needs 60 fps, so the
-            // expensive grain drawing is not doubled.
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0,
-                                    paused: !isVisible || reduceMotion)) { timeline in
-                Canvas { context, size in
-                    draw(in: &context, size: size, date: timeline.date)
-                }
-            }
+            // The information lives in the fine pixels of the
+            // background colour, underneath the grains. Only
+            // this layer needs 60 fps; the cloud itself turns
+            // at 30 fps, so the expensive grain drawing is not
+            // doubled.
             TimelineView(.animation(minimumInterval: 1.0 / 60.0,
                                     paused: !isVisible || reduceMotion)) { timeline in
                 Canvas { context, size in
                     drawInvisibleCode(in: &context, size: size,
                                       date: timeline.date)
+                }
+            }
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0,
+                                    paused: !isVisible || reduceMotion)) { timeline in
+                Canvas { context, size in
+                    draw(in: &context, size: size, date: timeline.date)
                 }
             }
         }
@@ -2303,33 +2317,15 @@ private struct ParticleSphereView: View {
     /// block, whichever bit it carries.
     private func drawInvisibleCode(in context: inout GraphicsContext,
                                    size: CGSize, date: Date) {
-        guard !reduceMotion, !chunks.isEmpty else { return }
+        guard !reduceMotion, !chunks.isEmpty,
+              invisibleImages.count == chunks.count * 2 else { return }
         let frame = Int(date.timeIntervalSinceReferenceDate * 60)
         let pair = frame / 2
         let phase = frame % 2
-        let bits = TemporalPixelCode.bits(
-            for: chunks[pair % chunks.count])
-        let grid = TemporalPixelCode.grid
-        let blockWidth = size.width / CGFloat(grid)
-        let blockHeight = size.height / CGFloat(grid)
-        var warm = Path()
-        var cool = Path()
-        for row in 0..<grid {
-            for column in 0..<grid {
-                let bit = bits[row * grid + column]
-                let isWarm = bit != (phase == 1)
-                let rect = CGRect(
-                    x: CGFloat(column) * blockWidth,
-                    y: CGFloat(row) * blockHeight,
-                    width: blockWidth + 0.5,
-                    height: blockHeight + 0.5)
-                if isWarm { warm.addRect(rect) } else { cool.addRect(rect) }
-            }
-        }
-        context.fill(warm, with: .color(
-            Color(red: 1.0, green: 0.16, blue: 0.18).opacity(0.032)))
-        context.fill(cool, with: .color(
-            Color(red: 0.18, green: 0.32, blue: 1.0).opacity(0.032)))
+        let image = invisibleImages[(pair % chunks.count) * 2 + phase]
+        context.draw(
+            Image(decorative: image, scale: 1).interpolation(.none),
+            in: CGRect(origin: .zero, size: size))
     }
 
     private func draw(in context: inout GraphicsContext,
@@ -3190,24 +3186,43 @@ enum ParticleCode {
 /// Framing for the invisible temporal code shared by the
 /// on-screen sphere and the saved video.
 ///
-/// The picture is divided into a 45 by 45 grid of blocks.
-/// Each pair of alternating frames carries one chunk: the
-/// first frame puts opposing chrominance colours on the
-/// blocks according to the chunk bits, and the second frame
-/// swaps the colours. A person sees the temporal average,
-/// which is the same for every block; subtracting one frame
-/// from the other recovers the sign of each block and so the
-/// chunk. Chunks cycle and repeat, each with its index, the
-/// chunk count and a CRC, so a reader can collect them in
-/// any order and only restore when every chunk checks out.
-/// This follows the mechanism of Apple's invisible optical
-/// label patent (US 9,022,291): opposing colours, constant
-/// luminance, alternating at about sixty frames per second,
-/// embedded in a moving image.
+/// The background colour is divided into a fine 120 by 120
+/// grid of pixels. Each pair of alternating frames carries
+/// one chunk: the first frame puts opposing chrominance
+/// colours on the background pixels according to the chunk
+/// bits, and the second frame swaps the colours. A person
+/// sees the temporal average, which is the same for every
+/// pixel; subtracting one frame from the other recovers the
+/// sign of each pixel and so the chunk. At 120 by 120, one
+/// chunk holds 1,789 bytes of the code, about seven times
+/// the earlier 45 by 45 grid, whose videos are still read
+/// through the legacy framing below. Chunks cycle and
+/// repeat, each with its index, the chunk count and a CRC,
+/// so a reader can collect them in any order and only
+/// restore when every chunk checks out. This follows the
+/// mechanism of Apple's invisible optical label patent
+/// (US 9,022,291): opposing colours, constant luminance,
+/// alternating at about sixty frames per second, embedded
+/// in a moving image.
 enum TemporalPixelCode {
-    static let grid = 45
+    static let grid = 120
+    /// The grid used by videos saved before the finer
+    /// background pixels. Those files keep their original
+    /// one-byte length framing and remain readable.
+    static let legacyGrid = 45
     static var capacityBytes: Int { grid * grid / 8 }
-    static var dataCapacity: Int { capacityBytes - 9 }
+    private static var legacyCapacityBytes: Int {
+        legacyGrid * legacyGrid / 8
+    }
+    /// Magic, version, index, count and a two-byte length,
+    /// then the data and a two-byte CRC. The two-byte length
+    /// is what lets one fine chunk hold far more than the
+    /// 255 bytes the legacy framing could describe.
+    private static let headerBytes = 9
+    static var dataCapacity: Int { capacityBytes - headerBytes - 2 }
+    private static var legacyDataCapacity: Int {
+        legacyCapacityBytes - 9
+    }
 
     static func chunks(for text: String) -> [[UInt8]] {
         let payload = [UInt8](text.utf8)
@@ -3219,10 +3234,10 @@ enum TemporalPixelCode {
             let end = min(payload.count, start + dataCapacity)
             let data = Array(payload[start..<end])
             var chunk: [UInt8] = [
-                0x50, 0x56,
+                0x50, 0x57, 2,
                 UInt8(index >> 8), UInt8(index & 0xFF),
                 UInt8(count >> 8), UInt8(count & 0xFF),
-                UInt8(data.count),
+                UInt8(data.count >> 8), UInt8(data.count & 0xFF),
             ]
             chunk += data
             let crc = ParticleCode.crc16(chunk)
@@ -3247,19 +3262,85 @@ enum TemporalPixelCode {
         return Array(bits.prefix(grid * grid))
     }
 
-    static func chunk(fromBits bits: [Bool])
+    /// One phase of the fine background layer as a bitmap of
+    /// exactly grid by grid pixels, to be scaled up without
+    /// smoothing. The warm and cool colours are premultiplied
+    /// at the same low alpha and matched luminance, so the
+    /// pair averages to the plain background colour whichever
+    /// bit a pixel carries.
+    static func overlayImage(for chunk: [UInt8],
+                             phase: Int) -> CGImage? {
+        let bits = bits(for: chunk)
+        var pixels = [UInt8](repeating: 0, count: grid * grid * 4)
+        for (index, bit) in bits.enumerated() {
+            let offset = index * 4
+            if bit != (phase == 1) {
+                // Warm: red 255, green 41, blue 46 at alpha 8.
+                pixels[offset] = 8
+                pixels[offset + 1] = 1
+                pixels[offset + 2] = 1
+            } else {
+                // Cool: red 46, green 82, blue 255 at alpha 8.
+                pixels[offset] = 1
+                pixels[offset + 1] = 3
+                pixels[offset + 2] = 8
+            }
+            pixels[offset + 3] = 8
+        }
+        guard let context = CGContext(
+            data: &pixels, width: grid, height: grid,
+            bitsPerComponent: 8, bytesPerRow: grid * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        return context.makeImage()
+    }
+
+    static func chunk(fromBits bits: [Bool], grid: Int)
         -> (index: Int, count: Int, data: [UInt8])? {
-        guard bits.count >= capacityBytes * 8 else { return nil }
+        if grid == legacyGrid {
+            return legacyChunk(fromBits: bits)
+        }
+        guard grid == Self.grid,
+              bits.count >= capacityBytes * 8 else { return nil }
         var bytes = [UInt8](repeating: 0, count: capacityBytes)
         for i in 0..<(capacityBytes * 8) where bits[i] {
+            bytes[i / 8] |= UInt8(1 << (7 - i % 8))
+        }
+        guard bytes[0] == 0x50, bytes[1] == 0x57,
+              bytes[2] == 2 else { return nil }
+        let index = Int(bytes[3]) << 8 | Int(bytes[4])
+        let count = Int(bytes[5]) << 8 | Int(bytes[6])
+        let length = Int(bytes[7]) << 8 | Int(bytes[8])
+        guard count > 0, index < count, length <= dataCapacity,
+              headerBytes + length + 2 <= capacityBytes else { return nil }
+        let crc = ParticleCode.crc16(
+            Array(bytes[0..<(headerBytes + length)]))
+        guard crc == UInt16(bytes[headerBytes + length]) << 8
+                | UInt16(bytes[headerBytes + length + 1])
+        else { return nil }
+        return (index, count,
+                Array(bytes[headerBytes..<(headerBytes + length)]))
+    }
+
+    /// The original 45 by 45 framing: magic, index, count, a
+    /// one-byte length, data and CRC. Kept only so videos
+    /// saved before the finer background pixels still read.
+    private static func legacyChunk(fromBits bits: [Bool])
+        -> (index: Int, count: Int, data: [UInt8])? {
+        guard bits.count >= legacyCapacityBytes * 8 else { return nil }
+        var bytes = [UInt8](repeating: 0,
+                             count: legacyCapacityBytes)
+        for i in 0..<(legacyCapacityBytes * 8) where bits[i] {
             bytes[i / 8] |= UInt8(1 << (7 - i % 8))
         }
         guard bytes[0] == 0x50, bytes[1] == 0x56 else { return nil }
         let index = Int(bytes[2]) << 8 | Int(bytes[3])
         let count = Int(bytes[4]) << 8 | Int(bytes[5])
         let length = Int(bytes[6])
-        guard count > 0, index < count, length <= dataCapacity,
-              7 + length + 2 <= capacityBytes else { return nil }
+        guard count > 0, index < count,
+              length <= legacyDataCapacity,
+              7 + length + 2 <= legacyCapacityBytes else { return nil }
         let crc = ParticleCode.crc16(Array(bytes[0..<(7 + length)]))
         guard crc == UInt16(bytes[7 + length]) << 8
                 | UInt16(bytes[8 + length]) else { return nil }
@@ -3446,9 +3527,10 @@ enum InvisiblePixelCode {
 /// a set bit raises red and lowers blue in one frame and
 /// does the reverse in the next, by a few steps in 255, so
 /// the pair averages to the ordinary picture and brightness
-/// barely moves. Reading subtracts consecutive frames block
-/// by block, which cancels the moving cloud and leaves the
-/// sign of each block. Every chunk repeats many times and
+/// barely moves. Reading subtracts consecutive frames
+/// background pixel by background pixel, which cancels the
+/// moving cloud and leaves the sign of each pixel. Every
+/// chunk repeats many times and
 /// carries a CRC, so compression artefacts only discard
 /// individual pairs.
 enum ParticleVideoCode {
@@ -3480,7 +3562,11 @@ enum ParticleVideoCode {
             AVVideoWidthKey: size,
             AVVideoHeightKey: size,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: 18_000_000,
+                // The finer 120 by 120 background pixels flip
+                // every frame, which is expensive to encode;
+                // the higher rate keeps their colour difference
+                // from being quantized away.
+                AVVideoAverageBitRateKey: 28_000_000,
                 AVVideoProfileLevelKey:
                     AVVideoProfileLevelH264HighAutoLevel,
                 AVVideoMaxKeyFrameIntervalKey: 12,
@@ -3626,15 +3712,19 @@ enum ParticleVideoCode {
         }
 
         // The invisible layer, written straight into the
-        // pixels: red up and blue down for one sign, the
+        // fine background-colour pixels and the rest of the
+        // frame alike: red up and blue down for one sign, the
         // reverse for the other, swapping every frame so each
-        // pair averages to the picture above.
+        // pair averages to the picture above. Writing only
+        // the background would leave too few sampled pixels
+        // where the grains cover it, and compression would
+        // erase the finer pattern.
         let bits = TemporalPixelCode.bits(
             for: chunks[(frame / 2) % chunks.count])
         let phase = frame % 2
         let grid = TemporalPixelCode.grid
         let block = size / grid
-        let delta = 8
+        let delta = 10
         let bytes = base.assumingMemoryBound(to: UInt8.self)
         for row in 0..<grid {
             for column in 0..<grid {
@@ -3653,6 +3743,7 @@ enum ParticleVideoCode {
                 }
             }
         }
+
     }
 
     static func decode(data: Data) -> String? {
@@ -3677,8 +3768,12 @@ enum ParticleVideoCode {
         guard reader.startReading() else { return nil }
 
         var previous: (width: Int, height: Int, bytes: [UInt8])?
-        var found: [Int: [UInt8]] = [:]
-        var expectedCount: Int?
+        // Chunks are collected per grid, so a video saved
+        // with the earlier 45 by 45 background pixels and one
+        // saved with the finer 120 by 120 pixels both read,
+        // and neither framing can block the other.
+        var foundByGrid: [Int: [Int: [UInt8]]] = [:]
+        var expectedByGrid: [Int: Int] = [:]
         var frameIndex = 0
         while let sample = output.copyNextSampleBuffer() {
             frameIndex += 1
@@ -3689,25 +3784,33 @@ enum ParticleVideoCode {
             if let previous,
                previous.width == current.width,
                previous.height == current.height {
-                let bits = bits(previous: previous.bytes,
-                                current: current.bytes,
-                                width: current.width,
-                                height: current.height)
-                // Consecutive pairs are tried in both
-                // alignments: the inverted candidate covers a
-                // pair that starts on the second frame.
-                for candidate in [bits, bits.map { !$0 }] {
-                    guard let chunk = TemporalPixelCode.chunk(
-                        fromBits: candidate) else { continue }
-                    if expectedCount == nil {
-                        expectedCount = chunk.count
-                    }
-                    guard chunk.count == expectedCount else { continue }
-                    found[chunk.index] = chunk.data
-                    if let count = expectedCount,
-                       let text = TemporalPixelCode.assemble(
-                           found, count: count) {
-                        return text
+                for grid in [TemporalPixelCode.grid,
+                             TemporalPixelCode.legacyGrid] {
+                    let bits = bits(previous: previous.bytes,
+                                    current: current.bytes,
+                                    width: current.width,
+                                    height: current.height,
+                                    grid: grid)
+                    // Consecutive pairs are tried in both
+                    // alignments: the inverted candidate covers
+                    // a pair that starts on the second frame.
+                    for candidate in [bits, bits.map { !$0 }] {
+                        guard let chunk = TemporalPixelCode.chunk(
+                            fromBits: candidate, grid: grid)
+                        else { continue }
+                        if expectedByGrid[grid] == nil {
+                            expectedByGrid[grid] = chunk.count
+                        }
+                        guard chunk.count == expectedByGrid[grid]
+                        else { continue }
+                        foundByGrid[grid, default: [:]][chunk.index]
+                            = chunk.data
+                        if let count = expectedByGrid[grid],
+                           let found = foundByGrid[grid],
+                           let text = TemporalPixelCode.assemble(
+                               found, count: count) {
+                            return text
+                        }
                     }
                 }
             }
@@ -3737,25 +3840,53 @@ enum ParticleVideoCode {
         return (width, height, bytes)
     }
 
-    /// Sign of each block from the difference between two
-    /// consecutive frames. The moving cloud is nearly the
-    /// same in both, so it cancels; the opposing chrominance
-    /// does not.
+    /// Sign of each background pixel from the difference
+    /// between two consecutive frames. The moving cloud is
+    /// nearly the same in both, so it cancels; the opposing
+    /// chrominance does not. Only the middle of each pixel
+    /// is sampled, so compression bleed across the fine
+    /// 120 by 120 boundaries cannot flip a sign.
     private static func bits(previous: [UInt8], current: [UInt8],
-                             width: Int, height: Int) -> [Bool] {
-        let grid = TemporalPixelCode.grid
+                             width: Int, height: Int,
+                             grid: Int) -> [Bool] {
         var scores = [Int](repeating: 0, count: grid * grid)
-        let step = max(1, width / 360)
-        for y in stride(from: 0, to: height, by: step) {
-            let row = min(grid - 1, y * grid / height)
-            for x in stride(from: 0, to: width, by: step) {
-                let column = min(grid - 1, x * grid / width)
-                let offset = (y * width + x) * 4
-                let previousDiff = Int(previous[offset + 2])
-                    - Int(previous[offset])
-                let currentDiff = Int(current[offset + 2])
-                    - Int(current[offset])
-                scores[row * grid + column] += previousDiff - currentDiff
+        let pixelWidth = Double(width) / Double(grid)
+        let pixelHeight = Double(height) / Double(grid)
+        let step = max(1, Int(pixelWidth / 8))
+        for row in 0..<grid {
+            var yStart = Int((Double(row) * pixelHeight
+                              + pixelHeight / 4).rounded(.up))
+            var yEnd = Int((Double(row + 1) * pixelHeight
+                            - pixelHeight / 4).rounded(.down))
+            if yEnd <= yStart {
+                yStart = min(height - 1,
+                             Int((Double(row) + 0.5) * pixelHeight))
+                yEnd = yStart + 1
+            }
+            for column in 0..<grid {
+                var xStart = Int((Double(column) * pixelWidth
+                                  + pixelWidth / 4).rounded(.up))
+                var xEnd = Int((Double(column + 1) * pixelWidth
+                                - pixelWidth / 4).rounded(.down))
+                if xEnd <= xStart {
+                    xStart = min(width - 1,
+                                 Int((Double(column) + 0.5)
+                                     * pixelWidth))
+                    xEnd = xStart + 1
+                }
+                var score = 0
+                for y in stride(from: yStart, to: yEnd, by: step) {
+                    for x in stride(from: xStart, to: xEnd,
+                                    by: step) {
+                        let offset = (y * width + x) * 4
+                        let previousDiff = Int(previous[offset + 2])
+                            - Int(previous[offset])
+                        let currentDiff = Int(current[offset + 2])
+                            - Int(current[offset])
+                        score += previousDiff - currentDiff
+                    }
+                }
+                scores[row * grid + column] = score
             }
         }
         return scores.map { $0 > 0 }
