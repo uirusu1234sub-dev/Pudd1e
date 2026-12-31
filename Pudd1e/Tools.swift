@@ -5,11 +5,6 @@
 // in-list buttons use bordered styles.
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
-import PhotosUI
-import Photos
-import AVFoundation
-import CoreVideo
 
 struct ToolsView: View {
     @EnvironmentObject var router: Router
@@ -38,6 +33,14 @@ struct ToolsView: View {
     private static var cachedSections: [String] = []
     private var items: [Item] { Self.catalogue().items }
     private var sections: [String] { Self.catalogue().sections }
+    /// Titles, details and search keywords, for the beta
+    /// automatic tests to confirm deleted items stay absent
+    /// from Tools and from search.
+    static var catalogueTextForAutomaticTests: String {
+        catalogue().items.flatMap {
+            [$0.section, $0.title, $0.detail, $0.keywords]
+        }.joined(separator: "\n")
+    }
     private static func catalogue() -> (items: [Item], sections: [String]) {
         let language = L10n.resolved
         if language != cachedLanguage {
@@ -60,7 +63,7 @@ struct ToolsView: View {
              detail: CL("作成、復元、書き出し", "Create, restore and export", "创建、恢复与导出", "Crear, restaurar y exportar"),
              keywords: CL("MobileGestalt 復元 書き出し", "MobileGestalt restore export", "MobileGestalt 恢复 导出", "MobileGestalt restaurar exportar")),
         Item(route: .profilesAndCode, section: L("管理"), title: L("プロファイルと設定コード"), symbol: "person.crop.rectangle.stack.fill", color: .purple, detail: L("保存と共有"),
-             keywords: CL("Pudd1eShare 設定コード 青い粒子 動画 画素 見えないデータ JSON 共有 復元 プリセット 近づけて共有 自動で受け取る Bluetooth", "Pudd1eShare settings code blue particles video pixels invisible data JSON share restore presets share by bringing close receive automatically Bluetooth", "Pudd1eShare 设置代码 蓝色粒子 视频 像素 不可见数据 JSON 分享 恢复 预设 靠近共享 自动接收 蓝牙", "Pudd1eShare código de ajustes partículas azules video píxeles datos invisibles JSON compartir restaurar preajustes compartir acercando recibir automáticamente Bluetooth")),
+             keywords: CL("Pudd1eShare 設定コード 青い粒子 JSON 共有 復元 プリセット 近づけて共有 自動で受け取る Bluetooth カメラ", "Pudd1eShare settings code blue particles JSON share restore presets share by bringing close receive automatically Bluetooth camera", "Pudd1eShare 设置代码 蓝色粒子 JSON 分享 恢复 预设 靠近共享 自动接收 蓝牙 相机", "Pudd1eShare código de ajustes partículas azules JSON compartir restaurar preajustes compartir acercando recibir automáticamente Bluetooth cámara")),
         Item(route: .history, section: L("管理"), title: L("変更履歴"), symbol: "list.bullet.clipboard.fill", color: .orange, detail: L("適用と復元の記録")),
         Item(route: .spoof, section: L("管理"), title: L("機種偽装"), symbol: "iphone.gen3", color: .orange, detail: L("ProductType、機種名"),
              keywords: CL("ProductType 機種名 サブタイプ ArtworkDeviceSubType", "ProductType model name subtype ArtworkDeviceSubType", "ProductType 机型名称 子类型 ArtworkDeviceSubType", "ProductType nombre del modelo subtipo ArtworkDeviceSubType")),
@@ -256,50 +259,37 @@ struct ToolsView: View {
 
 // MARK: - Profiles and settings code
 
-/// One unified item for profiles and the settings code. Saving
-/// and sharing are the same action in different forms: a named
-/// profile kept in the app, JSON, a short string, or a photo or
-/// video of blue particles. Every visible grain has the same
-/// size. On screen the grains form a slowly turning sphere and
-/// the unified string is also written into alternating
-/// chrominance frames, in the manner described by Apple's
-/// invisible-optical-label patent: the two frames use opposing
-/// colours, so their temporal average is the ordinary picture
-/// while a sensor can separate the frames. A saved PNG carries
-/// the same string invisibly in the least significant bits of
-/// its pixels (and, for compatibility, in a text chunk), and a
-/// saved video carries it in alternating chrominance frames.
-/// Restoring is one entry too: an image, a video, a file or a
-/// pasted string is inspected and the kind — profile JSON,
-/// settings code, blue particle photo or video, or the unified
-/// form — is detected automatically. Existing profiles,
-/// settings codes and blue particle photos remain readable.
+/// One unified item for profiles and the settings code. The
+/// same settings can be kept as a named profile in the app or
+/// shared as JSON, as a short string, or with Pudd1eShare.
+/// Inside the large Pudd1eShare frame, fine blue grains of one
+/// uniform size gather into a slowly turning sphere, like
+/// Quick Start; the unified string is also written into the
+/// fine background-colour pixels in alternating chrominance
+/// frames, in the manner described by Apple's
+/// invisible-optical-label patent. Restoring accepts a camera
+/// capture of an older blue-particle pattern, a pasted string
+/// or JSON, or settings received with Pudd1eShare. Existing
+/// profiles and settings codes remain readable.
 struct ProfilesAndCodeView: View {
     @EnvironmentObject var store: Store
-    @Environment(\.colorScheme) private var colorScheme
     @State private var newName = ""
     @State private var deleting: Profile?
     @State private var exportURLs: [UUID: URL] = [:]
     @State private var importText = ""
     @State private var resultText = ""
     @State private var saveResultText = ""
-    @State private var photoItem: PhotosPickerItem?
-    @State private var importingFile = false
-    @State private var exportingPhotoFile = false
-    @State private var exportPNGData: Data?
     @State private var showingCamera = false
-    @State private var generatingVideo = false
-    @State private var saveNeedsSettings = false
     @State private var showingPudd1eShare = false
     @State private var nearbySendCode = ""
     @ObservedObject private var shareReceiver =
         Pudd1eShareReceiver.shared
 
     private var loadFailureText: String {
-        CL("読み取れませんでした。プロファイルのJSON、設定コード、青い粒子の写真または動画のいずれかを確認してください。",
-           "Could not read it. Check that it is profile JSON, a settings code, or a photo or video of blue particles.",
-           "无法读取。请确认它是配置文件 JSON、设置代码，或蓝色粒子的照片或视频。",
-           "No se pudo leer. Comprueba que sea JSON de perfil, un código de ajustes o una foto o video de partículas azules.")
+        CL("読み取れませんでした。プロファイルのJSON、設定コード、またはカメラで撮影した青い粒子の模様を確認してください。",
+           "Could not read it. Check that it is profile JSON, a settings code, or a blue-particle pattern captured with the camera.",
+           "无法读取。请确认它是配置文件 JSON、设置代码，或用相机拍摄的蓝色粒子图案。",
+           "No se pudo leer. Comprueba que sea JSON de perfil, un código de ajustes o un patrón de partículas azules capturado con la cámara.")
     }
 
     @ViewBuilder
@@ -356,7 +346,7 @@ struct ProfilesAndCodeView: View {
     }
 
     /// Device-identity presets are never carried by a shared
-    /// code, JSON file or particle photo, and are not applied
+    /// code or JSON, and are not applied
     /// when an older code that contains them is restored.
     private static let identifierPresetIDs: Set<String> = [
         "spoofDuo", "salesSuffixLLA",
@@ -388,8 +378,8 @@ struct ProfilesAndCodeView: View {
 
     private var currentCode: String { codeString(for: currentPayload) }
 
-    /// JSON carries the same unified payload as the string and
-    /// the particle photo: preset state and profile values
+    /// JSON carries the same unified payload as the string:
+    /// preset state and profile values
     /// together, with device-identity items left out.
     private func jsonData(for payload: UnifiedPayload) -> Data? {
         let encoder = JSONEncoder()
@@ -409,59 +399,11 @@ struct ProfilesAndCodeView: View {
         !onIDs.isEmpty || currentPayload.profile != nil
     }
 
-    /// Rendered once per preset-state/appearance combination.
-    /// Without this cache, every keystroke in the profile-name
-    /// field re-rendered the full-size particle image.
-    private static var particleCache: [String: UIImage] = [:]
-
     private var particleOnIndices: Set<Int> {
         Set(Presets.all.enumerated()
             .filter { store.isPresetOn($0.element)
                 && !Self.identifierPresetIDs.contains($0.element.id) }
             .map { $0.offset })
-    }
-
-    private var particleImage: UIImage? {
-        let on = particleOnIndices
-        let key = "\(Presets.all.count)|\(colorScheme == .dark)|"
-            + on.sorted().map(String.init).joined(separator: ",")
-        if let cached = Self.particleCache[key] { return cached }
-        let image = ParticleCode.render(
-            onIndices: on,
-            count: Presets.all.count,
-            listHash: ParticleCode.listHash(Presets.all.map(\.id)),
-            dark: colorScheme == .dark)
-        if let image {
-            if Self.particleCache.count > 8 { Self.particleCache.removeAll() }
-            Self.particleCache[key] = image
-        }
-        return image
-    }
-
-    private static var particlePNGCache: [String: Data] = [:]
-
-    /// PNG data for saving. The visible uniform grains carry
-    /// the preset state for the camera. The full unified string
-    /// is written invisibly into the least significant bits of
-    /// the image pixels, so loading the one image also restores
-    /// the profile values; the older PNG text chunk is kept as
-    /// a compatibility fallback if the pixels are re-encoded.
-    private var particlePNGData: Data? {
-        guard let image = particleImage else { return nil }
-        let code = currentCode
-        let key = code + "|\(colorScheme == .dark)|"
-            + particleOnIndices.sorted().map(String.init)
-                .joined(separator: ",")
-        if let cached = Self.particlePNGCache[key] { return cached }
-        let embedded = InvisiblePixelCode.embed(code, in: image) ?? image
-        guard let png = embedded.pngData() else { return nil }
-        let data = Self.pngByEmbeddingText(png, keyword: "Pudd1e",
-                                           text: code)
-        if Self.particlePNGCache.count > 4 {
-            Self.particlePNGCache.removeAll()
-        }
-        Self.particlePNGCache[key] = data
-        return data
     }
 
     var body: some View {
@@ -483,50 +425,45 @@ struct ProfilesAndCodeView: View {
                 }
                 if !hasShareableContent {
                     // An all-off code is still a valid code:
-                    // saving and sharing stay available, so the
-                    // photo and video can always be saved.
-                    Label(CL("オンになっているプリセットも、予約中の変更もありません。このまま保存すると、すべてオフの状態として保存されます。",
-                             "No preset is on and no change is staged. Saving now saves the all-off state.",
-                             "没有开启的预设，也没有待应用的更改。现在保存将保存为全部关闭的状态。",
-                             "Ningún preajuste está activado ni hay cambios en espera. Si guardas ahora, se guarda el estado con todo desactivado."),
+                    // Pudd1eShare and the other sharing forms
+                    // stay available for it.
+                    Label(CL("オンになっているプリセットも、予約中の変更もありません。このまま共有すると、すべてオフの状態として共有されます。",
+                             "No preset is on and no change is staged. Sharing now shares the all-off state.",
+                             "没有开启的预设，也没有待应用的更改。现在共享将共享全部关闭的状态。",
+                             "Ningún preajuste está activado ni hay cambios en espera. Si compartes ahora, se comparte el estado con todo desactivado."),
                           systemImage: "info.circle.fill")
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if particleImage != nil {
-                    // The grains stay grains, all one size;
-                    // together they form a slowly turning
-                    // sphere, like Quick Start. The settings
-                    // code is also carried invisibly by the
-                    // alternating chrominance frames. The saved
-                    // PNG below remains the flat,
-                    // camera-readable arrangement.
-                    ParticleSphereView(
-                        particles: ParticleCode.displayParticles(
-                            onIndices: particleOnIndices,
-                            count: Presets.all.count,
-                            listHash: ParticleCode.listHash(
-                                Presets.all.map(\.id))),
-                        code: currentCode)
-                        .accessibilityLabel(CL("青い粒子の球",
-                                               "Sphere of blue particles",
-                                               "蓝色粒子球",
-                                               "Esfera de partículas azules"))
-                    // Pudd1eShare is the large, unmistakable
-                    // frame on this screen. Only the sending
-                    // side presses it; the receiving iPhone
-                    // is simply brought close and receives
-                    // by itself.
-                    Button {
-                        nearbySendCode = currentCode
-                        showingPudd1eShare = true
-                    } label: {
-                        HStack(spacing: 16) {
+                // Pudd1eShare is the large, unmistakable
+                // frame on this screen, and the Quick Start
+                // sphere lives inside that frame: fine blue
+                // grains, all one size, gathered into a
+                // slowly turning sphere, with the settings
+                // code also carried invisibly by the fine
+                // background-colour pixels. Only the sending
+                // side presses it; the receiving iPhone is
+                // simply brought close and receives by itself.
+                Button {
+                    nearbySendCode = currentCode
+                    showingPudd1eShare = true
+                } label: {
+                    VStack(spacing: 16) {
+                        ParticleSphereView(
+                            particles: ParticleCode.displayParticles(
+                                onIndices: particleOnIndices,
+                                count: Presets.all.count,
+                                listHash: ParticleCode.listHash(
+                                    Presets.all.map(\.id))),
+                            code: currentCode)
+                            .frame(width: 190, height: 190)
+                            .accessibilityHidden(true)
+                        HStack(spacing: 14) {
                             Image(systemName: "iphone.radiowaves.left.and.right")
                                 .font(.system(
-                                    size: 34, weight: .semibold))
+                                    size: 26, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .frame(width: 68, height: 68)
+                                .frame(width: 52, height: 52)
                                 .background(
                                     LinearGradient(
                                         colors: [
@@ -536,7 +473,7 @@ struct ProfilesAndCodeView: View {
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing),
                                     in: RoundedRectangle(
-                                        cornerRadius: 21,
+                                        cornerRadius: 16,
                                         style: .continuous))
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 5) {
@@ -569,73 +506,41 @@ struct ProfilesAndCodeView: View {
                                 .foregroundStyle(.secondary)
                                 .accessibilityHidden(true)
                         }
-                        .padding(18)
-                        .frame(maxWidth: .infinity, minHeight: 116)
-                        .background(
-                            Color.blue.opacity(0.10),
-                            in: RoundedRectangle(
-                                cornerRadius: 30,
-                                style: .continuous))
-                        .overlay {
-                            RoundedRectangle(
-                                cornerRadius: 30,
-                                style: .continuous)
-                                .strokeBorder(
-                                    LinearGradient(
-                                        colors: [
-                                            Color.blue.opacity(0.90),
-                                            Color.cyan.opacity(0.60),
-                                            Color.blue.opacity(0.38),
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing),
-                                    lineWidth: 2.5)
-                        }
-                        .shadow(color: Color.blue.opacity(0.16),
-                                radius: 14, y: 5)
-                        .contentShape(RoundedRectangle(
-                            cornerRadius: 30, style: .continuous))
                     }
-                    .buttonStyle(.plain)
-                    .disabled(generatingVideo)
-                    .accessibilityLabel("Pudd1eShare")
-                    .accessibilityHint(CL(
-                        "近づけるだけで自動共有。受け取る側は操作しません",
-                        "Share automatically by bringing iPhones close. No action needed on the receiving iPhone",
-                        "靠近即可自动共享。接收方无需操作",
-                        "Comparte automáticamente al acercar los iPhone. Sin tocar el iPhone que recibe"))
-                    Button {
-                        if let data = particlePNGData {
-                            Task { await saveToPhotos(data) }
-                        }
-                    } label: {
-                        Label(L("写真に保存"), systemImage: "photo.badge.plus.fill")
+                    .padding(18)
+                    .frame(maxWidth: .infinity)
+                    .background(
+                        Color.blue.opacity(0.10),
+                        in: RoundedRectangle(
+                            cornerRadius: 30,
+                            style: .continuous))
+                    .overlay {
+                        RoundedRectangle(
+                            cornerRadius: 30,
+                            style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color.blue.opacity(0.90),
+                                        Color.cyan.opacity(0.60),
+                                        Color.blue.opacity(0.38),
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing),
+                                lineWidth: 2.5)
                     }
-                    .disabled(generatingVideo)
-                    Button {
-                        exportPNGData = particlePNGData
-                        exportingPhotoFile = exportPNGData != nil
-                    } label: {
-                        Label(L("ファイルに保存"), systemImage: "folder.badge.plus")
-                    }
-                    .disabled(generatingVideo)
-                    Button { saveVideo() } label: {
-                        if generatingVideo {
-                            HStack {
-                                ProgressView()
-                                Text(CL("動画を作成しています…",
-                                        "Creating video…",
-                                        "正在创建视频…",
-                                        "Creando video…"))
-                            }
-                        } else {
-                            Label(CL("動画に保存", "Save as Video",
-                                     "保存为视频", "Guardar como video"),
-                                  systemImage: "video.badge.plus.fill")
-                        }
-                    }
-                    .disabled(generatingVideo)
+                    .shadow(color: Color.blue.opacity(0.16),
+                            radius: 14, y: 5)
+                    .contentShape(RoundedRectangle(
+                        cornerRadius: 30, style: .continuous))
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Pudd1eShare")
+                .accessibilityHint(CL(
+                    "近づけるだけで自動共有。受け取る側は操作しません",
+                    "Share automatically by bringing iPhones close. No action needed on the receiving iPhone",
+                    "靠近即可自动共享。接收方无需操作",
+                    "Comparte automáticamente al acercar los iPhone. Sin tocar el iPhone que recibe"))
                 Text(currentCode)
                     .font(.system(.footnote, design: .monospaced))
                     .textSelection(.enabled)
@@ -653,15 +558,6 @@ struct ProfilesAndCodeView: View {
                 }
                 if !saveResultText.isEmpty {
                     Text(saveResultText).font(.footnote).foregroundStyle(.secondary)
-                }
-                if saveNeedsSettings {
-                    Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                            UIApplication.shared.open(url)
-                        }
-                    } label: {
-                        Label(L("設定アプリを開く"), systemImage: "gearshape.fill")
-                    }
                 }
             } header: {
                 Text(L("保存と共有"))
@@ -718,17 +614,6 @@ struct ProfilesAndCodeView: View {
                         Label(L("カメラで撮影して読み込む"), systemImage: "camera.fill")
                     }
                 }
-                PhotosPicker(selection: $photoItem,
-                             matching: .any(of: [.images, .videos])) {
-                    Label(CL("写真・動画から読み込む",
-                             "Load from Photo or Video",
-                             "从照片或视频载入",
-                             "Cargar desde foto o video"),
-                          systemImage: "photo.on.rectangle.angled")
-                }
-                Button { importingFile = true } label: {
-                    Label(L("ファイルから読み込む"), systemImage: "folder.fill")
-                }
                 TextEditor(text: $importText)
                     .frame(minHeight: 80)
                     .font(.system(.footnote, design: .monospaced))
@@ -742,10 +627,10 @@ struct ProfilesAndCodeView: View {
             } header: {
                 Text(L("復元"))
             } footer: {
-                Text(CL("画像、動画、ファイル、文字列のどれを読み込んでも、プロファイルか設定コードかを自動で判別して復元します。復元は予約として積まれます。適用するまでは変わりません。",
-                        "Load an image, a video, a file, or a string and it is automatically detected as a profile or a settings code and restored. Restoration is staged and does not change anything until it is applied.",
-                        "载入图片、视频、文件或字符串后，会自动判别它是配置文件还是设置代码并恢复。恢复只会暂存，在应用之前不会更改任何内容。",
-                        "Carga una imagen, un video, un archivo o un texto y se detectará automáticamente si es un perfil o un código de ajustes para restaurarlo. La restauración queda en espera y no cambia nada hasta aplicarla."))
+                Text(CL("カメラで撮影するか、文字列やJSONを貼り付けると、プロファイルか設定コードかを自動で判別して復元します。復元は予約として積まれます。適用するまでは変わりません。",
+                        "Capture with the camera or paste a string or JSON and it is automatically detected as a profile or a settings code and restored. Restoration is staged and does not change anything until it is applied.",
+                        "用相机拍摄，或粘贴字符串或 JSON 后，会自动判别它是配置文件还是设置代码并恢复。恢复只会暂存，在应用之前不会更改任何内容。",
+                        "Captura con la cámara o pega un texto o JSON y se detectará automáticamente si es un perfil o un código de ajustes para restaurarlo. La restauración queda en espera y no cambia nada hasta aplicarla."))
             }
         }
         .listStyle(.insetGrouped)
@@ -764,18 +649,6 @@ struct ProfilesAndCodeView: View {
             consumeReceivedCode()
         }
         .onChange(of: store.profiles.count) { _ in refreshExports() }
-        .onChange(of: photoItem) { item in
-            guard let item else { return }
-            // Reset so choosing the same photo again still loads.
-            photoItem = nil
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    load(fromData: data)
-                } else {
-                    resultText = self.loadFailureText
-                }
-            }
-        }
         .confirmationDialog(L("プロファイルを削除しますか？"),
                             isPresented: Binding(get: { deleting != nil },
                                                  set: { if !$0 { deleting = nil } }),
@@ -802,33 +675,6 @@ struct ProfilesAndCodeView: View {
                     count: Presets.all.count,
                     listHash: ParticleCode.listHash(
                         Presets.all.map(\.id)))) { _ in }
-        }
-        .fileImporter(isPresented: $importingFile,
-                      allowedContentTypes: [.json, .image, .png, .jpeg,
-                                            .movie, .mpeg4Movie,
-                                            .quickTimeMovie,
-                                            .text, .plainText]) { result in
-            switch result {
-            case .success(let url) where url.startAccessingSecurityScopedResource():
-                defer { url.stopAccessingSecurityScopedResource() }
-                if let data = try? Data(contentsOf: url) {
-                    load(fromData: data)
-                } else {
-                    resultText = self.loadFailureText
-                }
-            case .failure:
-                resultText = self.loadFailureText
-            default:
-                break
-            }
-        }
-        .fileExporter(isPresented: $exportingPhotoFile,
-                      document: exportPNGData.map { PNGDocument(data: $0) },
-                      contentType: .png,
-                      defaultFilename: "Pudd1e-Setup-Code") { result in
-            if case .success = result {
-                saveResultText = L("ファイルに保存しました。")
-            }
         }
     }
 
@@ -983,54 +829,9 @@ struct ProfilesAndCodeView: View {
         resultText = self.loadFailureText
     }
 
-    /// One entry for every file, photo or video: the unified
-    /// string written invisibly into image or video pixels, a
-    /// PNG text chunk from an earlier save, a blue particle
-    /// photo, profile JSON, or a text file holding a string.
-    private func load(fromData data: Data) {
-        if ParticleVideoCode.isVideo(data) {
-            resultText = CL("動画を読み取っています…",
-                            "Reading video…",
-                            "正在读取视频…",
-                            "Leyendo video…")
-            Task {
-                let code = await Task.detached(priority: .userInitiated) {
-                    ParticleVideoCode.decode(data: data)
-                }.value
-                if let code {
-                    restore(fromText: code)
-                } else {
-                    resultText = self.loadFailureText
-                }
-            }
-            return
-        }
-        if let code = InvisiblePixelCode.extract(from: data) {
-            restore(fromText: code)
-            return
-        }
-        if let code = Self.embeddedText(inPNG: data, keyword: "Pudd1e") {
-            restore(fromText: code)
-            return
-        }
-        if let image = UIImage(data: data) {
-            loadFromPhoto(image)
-            return
-        }
-        if let text = String(data: data, encoding: .utf8) {
-            restore(fromText: text)
-            return
-        }
-        resultText = self.loadFailureText
-    }
-
-    // MARK: - Blue particle photo
+    // MARK: - Camera capture of an older blue-particle pattern
 
     private func loadFromPhoto(_ image: UIImage) {
-        if let code = InvisiblePixelCode.extract(from: image) {
-            restore(fromText: code)
-            return
-        }
         guard let decoded = ParticleCode.decode(image) else {
             resultText = self.loadFailureText
             return
@@ -1044,13 +845,13 @@ struct ProfilesAndCodeView: View {
         } else if decoded.count < Presets.all.count,
                   decoded.listHash == ParticleCode.listHash(
                       Array(Presets.all.prefix(decoded.count)).map(\.id)) {
-            // Photos saved before presets were appended carry
+            // Patterns from before presets were appended carry
             // the shorter list; the indices still line up.
             ids = decoded.indices
                 .filter { $0 >= 0 && $0 < decoded.count }
                 .map { Presets.all[$0].id }
         } else {
-            // Photos saved before the AOD low-update preset was
+            // Patterns from before the AOD low-update preset was
             // removed carry one extra entry at its old position;
             // map the remaining indices onto the current list.
             var oldIDs = Presets.all.map(\.id)
@@ -1073,171 +874,6 @@ struct ProfilesAndCodeView: View {
             + L("\(stagedCount)件のプリセット変更を予約しました。")
     }
 
-    /// Photo access for saving and reading back settings
-    /// codes. Read/write is requested, not add-only, so the
-    /// saved photo or video can also be read from the library.
-    /// If full access is declined but adding was already
-    /// allowed, saving still goes ahead.
-    private func requestPhotoAccess() async -> Bool {
-        let status = await PHPhotoLibrary.requestAuthorization(
-            for: .readWrite)
-        if status == .authorized || status == .limited {
-            return true
-        }
-        let addOnly = PHPhotoLibrary.authorizationStatus(for: .addOnly)
-        return addOnly == .authorized || addOnly == .limited
-    }
-
-    private func saveToPhotos(_ data: Data) async {
-        guard await requestPhotoAccess() else {
-            saveNeedsSettings = true
-            saveResultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
-            return
-        }
-        do {
-            try await PHPhotoLibrary.shared().performChanges {
-                // Saving the PNG data itself keeps the embedded
-                // unified string, so the one photo restores both
-                // the preset state and the profile values.
-                let request = PHAssetCreationRequest.forAsset()
-                let options = PHAssetResourceCreationOptions()
-                options.originalFilename = "Pudd1e-Setup-Code.png"
-                request.addResource(with: .photo, data: data,
-                                    options: options)
-            }
-            saveNeedsSettings = false
-            saveResultText = L("写真に保存しました。")
-        } catch {
-            saveNeedsSettings = true
-            saveResultText = L("写真に保存できませんでした。写真へのアクセスを許可してください。")
-        }
-    }
-
-    /// Renders the turning sphere as a 60 fps video whose
-    /// alternating frames carry the unified string in opposing
-    /// chrominance, then saves that video to Photos. Rendering
-    /// and encoding run off the main actor; the button shows
-    /// progress while they run.
-    private func saveVideo() {
-        guard !generatingVideo else { return }
-        generatingVideo = true
-        saveResultText = CL("動画を作成しています…",
-                            "Creating video…",
-                            "正在创建视频…",
-                            "Creando video…")
-        let code = currentCode
-        let onIndices = particleOnIndices
-        let count = Presets.all.count
-        let listHash = ParticleCode.listHash(Presets.all.map(\.id))
-        let dark = colorScheme == .dark
-        Task {
-            let url = await Task.detached(priority: .userInitiated) {
-                ParticleVideoCode.makeVideo(
-                    code: code, onIndices: onIndices, count: count,
-                    listHash: listHash, dark: dark)
-            }.value
-            generatingVideo = false
-            guard let url else {
-                saveResultText = CL(
-                    "動画を保存できませんでした。写真へのアクセスを許可してください。",
-                    "Could not save the video. Allow access to Photos.",
-                    "无法保存视频。请允许访问照片。",
-                    "No se pudo guardar el video. Permite el acceso a Fotos.")
-                return
-            }
-            guard await requestPhotoAccess() else {
-                saveNeedsSettings = true
-                saveResultText = CL(
-                    "動画を保存できませんでした。写真へのアクセスを許可してください。",
-                    "Could not save the video. Allow access to Photos.",
-                    "无法保存视频。请允许访问照片。",
-                    "No se pudo guardar el video. Permite el acceso a Fotos.")
-                return
-            }
-            do {
-                try await PHPhotoLibrary.shared().performChanges {
-                    let request = PHAssetCreationRequest.forAsset()
-                    let options = PHAssetResourceCreationOptions()
-                    options.originalFilename = "Pudd1e-Setup-Code.mp4"
-                    options.shouldMoveFile = false
-                    request.addResource(with: .video, fileURL: url,
-                                        options: options)
-                }
-                saveNeedsSettings = false
-                saveResultText = CL("動画を写真に保存しました。",
-                                    "Saved the video to Photos.",
-                                    "已将视频保存到照片。",
-                                    "Video guardado en Fotos.")
-            } catch {
-                saveNeedsSettings = true
-                saveResultText = CL(
-                    "動画を保存できませんでした。写真へのアクセスを許可してください。",
-                    "Could not save the video. Allow access to Photos.",
-                    "无法保存视频。请允许访问照片。",
-                    "No se pudo guardar el video. Permite el acceso a Fotos.")
-            }
-        }
-    }
-
-    // MARK: - PNG text chunk
-
-    private static func crc32(_ bytes: [UInt8]) -> UInt32 {
-        var crc: UInt32 = 0xFFFF_FFFF
-        for byte in bytes {
-            crc ^= UInt32(byte)
-            for _ in 0..<8 {
-                crc = crc & 1 != 0 ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1
-            }
-        }
-        return crc ^ 0xFFFF_FFFF
-    }
-
-    private static func pngByEmbeddingText(_ png: Data, keyword: String,
-                                           text: String) -> Data {
-        let signature: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
-        guard png.count > 8, [UInt8](png.prefix(8)) == signature else { return png }
-        // The first chunk (IHDR) ends after its length, type,
-        // data and CRC; the text chunk goes right after it.
-        let ihdrLength = png[8...11].reduce(0) { ($0 << 8) | Int($1) }
-        let insertAt = 8 + 12 + ihdrLength
-        guard insertAt <= png.count else { return png }
-        var chunkData = [UInt8](keyword.utf8) + [0] + [UInt8](text.utf8)
-        var chunk: [UInt8] = []
-        let length = chunkData.count
-        chunk += [UInt8(length >> 24 & 0xFF), UInt8(length >> 16 & 0xFF),
-                  UInt8(length >> 8 & 0xFF), UInt8(length & 0xFF)]
-        chunk += [UInt8]("tEXt".utf8)
-        chunk += chunkData
-        chunkData = [UInt8]("tEXt".utf8) + chunkData
-        let crc = crc32(chunkData)
-        chunk += [UInt8(crc >> 24 & 0xFF), UInt8(crc >> 16 & 0xFF),
-                  UInt8(crc >> 8 & 0xFF), UInt8(crc & 0xFF)]
-        var result = png
-        result.insert(contentsOf: chunk, at: insertAt)
-        return result
-    }
-
-    private static func embeddedText(inPNG png: Data, keyword: String) -> String? {
-        let signature: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
-        guard png.count > 8, [UInt8](png.prefix(8)) == signature else { return nil }
-        var offset = 8
-        while offset + 12 <= png.count {
-            let length = png[offset...offset + 3].reduce(0) { ($0 << 8) | Int($1) }
-            let type = String(bytes: png[offset + 4...offset + 7], encoding: .ascii)
-            let dataStart = offset + 8
-            guard dataStart + length <= png.count else { return nil }
-            if type == "tEXt" {
-                let chunk = [UInt8](png[dataStart..<dataStart + length])
-                if let separator = chunk.firstIndex(of: 0),
-                   String(bytes: chunk[..<separator], encoding: .ascii) == keyword {
-                    return String(bytes: Array(chunk.dropFirst(separator + 1)), encoding: .utf8)
-                }
-            }
-            if type == "IEND" { return nil }
-            offset = dataStart + length + 4
-        }
-        return nil
-    }
 }
 
 // MARK: - Backups / History
@@ -2423,9 +2059,7 @@ struct FeedbackReviewSheet: View {
 /// background pixel and the next frame carries the opposite
 /// sign, so the temporal average a person sees is the ordinary
 /// blue cloud, while a sensor that separates the frames can
-/// recover the chunk. The saved photo and file keep the flat,
-/// camera-readable arrangement, so existing codes stay
-/// readable; a saved video uses the same alternating frames.
+/// recover the chunk.
 ///
 /// Pudd1eShare drives the same cloud through a transfer
 /// effect. On the sending iPhone the grains spiral into
@@ -3187,13 +2821,10 @@ struct ParticleSphereView: View {
 /// rings, interleaved, and decoded by soft majority vote; if
 /// the CRC does not match, the least certain bits are flipped
 /// in turn and rechecked. The CRC must match before anything
-/// is restored. The full unified string, profile values
-/// included, is additionally written invisibly into the
-/// pixels of the saved photo and video (see
-/// InvisiblePixelCode and TemporalPixelCode). Photos saved
-/// by the earlier size-coded format (version 2, two bits in
-/// each particle's size) and by the first flat format
-/// (version 1) are still read.
+/// is restored. Patterns from the earlier size-coded format
+/// (version 2, two bits in each particle's size) and from the
+/// first flat format (version 1) are still read by the camera.
+
 enum ParticleCode {
     /// The sphere and its invisible layer both stop when
     /// the view is off screen or Reduce Motion is on.
@@ -3202,11 +2833,11 @@ enum ParticleCode {
         !isVisible || reduceMotion
     }
     static let dataRadii: [Double] = [0.36, 0.44, 0.52, 0.60, 0.68, 0.76, 0.84]
-    /// The one radius of every visible particle in the saved
-    /// flat pattern: decorative, data and sync alike.
+    /// The one radius of every visible particle in the flat
+    /// pattern: decorative, data and sync alike.
     static let uniformRadius: Double = 0.0105
     /// Radii at which a cell is sampled to measure its particle
-    /// in photos saved by the earlier size-coded format:
+    /// in patterns from the earlier size-coded format:
     /// inside the small particle, between small and medium, and
     /// between medium and large.
     static let bandRadii: [Double] = [0.007, 0.0185, 0.028]
@@ -3373,14 +3004,11 @@ enum ParticleCode {
             size: CGSize(width: size, height: size), format: format)
         // One blue and one size for every particle: colour
         // and size carry no information. Only arrangement
-        // does, and the full string rides invisibly in the
-        // pixels themselves.
+        // does.
         let particleBlue = UIColor(red: 0.04, green: 0.47,
                                    blue: 1.00, alpha: 1)
-        // The background follows the system appearance, so the
-        // pattern sits naturally on the grouped list in both
-        // light and dark mode, and a saved photo carries the
-        // appearance it was saved in. The decoder measures how
+        // The background follows the system appearance in both
+        // light and dark mode. The decoder measures how
         // much bluer than red/green each point is, which a white
         // or near-black background does not affect, so both
         // appearances read back the same.
@@ -3943,8 +3571,8 @@ enum ParticleCode {
     }
 }
 
-/// Framing for the invisible temporal code shared by the
-/// on-screen sphere and the saved video.
+/// Framing for the invisible temporal code in the
+/// on-screen sphere.
 ///
 /// The background colour is divided into a fine 120 by 120
 /// grid of pixels. Each pair of alternating frames carries
@@ -3954,9 +3582,7 @@ enum ParticleCode {
 /// sees the temporal average, which is the same for every
 /// pixel; subtracting one frame from the other recovers the
 /// sign of each pixel and so the chunk. At 120 by 120, one
-/// chunk holds 1,789 bytes of the code, about seven times
-/// the earlier 45 by 45 grid, whose videos are still read
-/// through the legacy framing below. Chunks cycle and
+/// chunk holds 1,789 bytes of the code. Chunks cycle and
 /// repeat, each with its index, the chunk count and a CRC,
 /// so a reader can collect them in any order and only
 /// restore when every chunk checks out. This follows the
@@ -3966,23 +3592,11 @@ enum ParticleCode {
 /// in a moving image.
 enum TemporalPixelCode {
     static let grid = 120
-    /// The grid used by videos saved before the finer
-    /// background pixels. Those files keep their original
-    /// one-byte length framing and remain readable.
-    static let legacyGrid = 45
     static var capacityBytes: Int { grid * grid / 8 }
-    private static var legacyCapacityBytes: Int {
-        legacyGrid * legacyGrid / 8
-    }
     /// Magic, version, index, count and a two-byte length,
-    /// then the data and a two-byte CRC. The two-byte length
-    /// is what lets one fine chunk hold far more than the
-    /// 255 bytes the legacy framing could describe.
+    /// then the data and a two-byte CRC.
     private static let headerBytes = 9
     static var dataCapacity: Int { capacityBytes - headerBytes - 2 }
-    private static var legacyDataCapacity: Int {
-        legacyCapacityBytes - 9
-    }
 
     static func chunks(for text: String) -> [[UInt8]] {
         let payload = [UInt8](text.utf8)
@@ -4058,9 +3672,6 @@ enum TemporalPixelCode {
 
     static func chunk(fromBits bits: [Bool], grid: Int)
         -> (index: Int, count: Int, data: [UInt8])? {
-        if grid == legacyGrid {
-            return legacyChunk(fromBits: bits)
-        }
         guard grid == Self.grid,
               bits.count >= capacityBytes * 8 else { return nil }
         var bytes = [UInt8](repeating: 0, count: capacityBytes)
@@ -4083,30 +3694,6 @@ enum TemporalPixelCode {
                 Array(bytes[headerBytes..<(headerBytes + length)]))
     }
 
-    /// The original 45 by 45 framing: magic, index, count, a
-    /// one-byte length, data and CRC. Kept only so videos
-    /// saved before the finer background pixels still read.
-    private static func legacyChunk(fromBits bits: [Bool])
-        -> (index: Int, count: Int, data: [UInt8])? {
-        guard bits.count >= legacyCapacityBytes * 8 else { return nil }
-        var bytes = [UInt8](repeating: 0,
-                             count: legacyCapacityBytes)
-        for i in 0..<(legacyCapacityBytes * 8) where bits[i] {
-            bytes[i / 8] |= UInt8(1 << (7 - i % 8))
-        }
-        guard bytes[0] == 0x50, bytes[1] == 0x56 else { return nil }
-        let index = Int(bytes[2]) << 8 | Int(bytes[3])
-        let count = Int(bytes[4]) << 8 | Int(bytes[5])
-        let length = Int(bytes[6])
-        guard count > 0, index < count,
-              length <= legacyDataCapacity,
-              7 + length + 2 <= legacyCapacityBytes else { return nil }
-        let crc = ParticleCode.crc16(Array(bytes[0..<(7 + length)]))
-        guard crc == UInt16(bytes[7 + length]) << 8
-                | UInt16(bytes[8 + length]) else { return nil }
-        return (index, count, Array(bytes[7..<(7 + length)]))
-    }
-
     static func assemble(_ chunks: [Int: [UInt8]],
                          count: Int) -> String? {
         guard chunks.count == count else { return nil }
@@ -4119,633 +3706,6 @@ enum TemporalPixelCode {
     }
 }
 
-/// The unified string written invisibly into the pixels of a
-/// saved photo: one bit in the least significant bit of each
-/// red, green and blue channel, spread across the whole
-/// image by a fixed stride so no region changes by more than
-/// one step in 255. The visible uniform grains are untouched
-/// to the eye, and the frame carries a magic, a length and a
-/// CRC so a re-encoded or unrelated image is never mistaken
-/// for a code. Reading needs the original pixels; if a photo
-/// service re-encodes the image, the visible arrangement and
-/// the PNG text chunk remain as fallbacks.
-enum InvisiblePixelCode {
-    private static let magic = [UInt8]("PUDD1EPIX1".utf8)
-
-    static func embed(_ text: String, in image: UIImage) -> UIImage? {
-        guard image.imageOrientation == .up,
-              let cgImage = image.cgImage else { return nil }
-        let width = cgImage.width
-        let height = cgImage.height
-        let payload = [UInt8](text.utf8)
-        var frame = magic + [1,
-                             UInt8(payload.count >> 24 & 0xFF),
-                             UInt8(payload.count >> 16 & 0xFF),
-                             UInt8(payload.count >> 8 & 0xFF),
-                             UInt8(payload.count & 0xFF)]
-        frame += payload
-        let crc = crc32(frame)
-        frame += [UInt8(crc >> 24 & 0xFF), UInt8(crc >> 16 & 0xFF),
-                  UInt8(crc >> 8 & 0xFF), UInt8(crc & 0xFF)]
-        guard frame.count * 8 <= width * height * 3 else { return nil }
-
-        let bytesPerRow = width * 4
-        let pointer = UnsafeMutablePointer<UInt8>.allocate(
-            capacity: bytesPerRow * height)
-        pointer.initialize(repeating: 0, count: bytesPerRow * height)
-        defer {
-            pointer.deinitialize(count: bytesPerRow * height)
-            pointer.deallocate()
-        }
-        guard let context = CGContext(
-            data: pointer, width: width, height: height,
-            bitsPerComponent: 8, bytesPerRow: bytesPerRow,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
-        context.draw(cgImage, in: CGRect(x: 0, y: 0,
-                                         width: width, height: height))
-        let order = pixelOrder(count: width * height)
-        var pixel = order.start
-        for (byteIndex, byte) in frame.enumerated() {
-            for shift in stride(from: 7, through: 0, by: -1) {
-                let bitIndex = byteIndex * 8 + (7 - shift)
-                if bitIndex > 0, bitIndex % 3 == 0 {
-                    pixel = (pixel + order.step) % (width * height)
-                }
-                let offset = pixel * 4 + bitIndex % 3
-                pointer[offset] = (pointer[offset] & 0xFE)
-                    | (byte >> UInt8(shift) & 1)
-            }
-        }
-        guard let output = context.makeImage() else { return nil }
-        return UIImage(cgImage: output, scale: image.scale,
-                       orientation: .up)
-    }
-
-    static func extract(from data: Data) -> String? {
-        guard let image = UIImage(data: data) else { return nil }
-        return extract(from: image)
-    }
-
-    static func extract(from image: UIImage) -> String? {
-        guard image.imageOrientation == .up,
-              let cgImage = image.cgImage else { return nil }
-        let width = cgImage.width
-        let height = cgImage.height
-        // The saved pattern is 1600 by 1600. Anything much
-        // larger is a camera photo, whose pixels cannot carry
-        // the least-significant-bit frame; skip the work and
-        // let the visible arrangement be read instead.
-        guard width * height <= 4_000_000 else { return nil }
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        guard let context = CGContext(
-            data: &bytes, width: width, height: height,
-            bitsPerComponent: 8, bytesPerRow: width * 4,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
-        context.draw(cgImage, in: CGRect(x: 0, y: 0,
-                                         width: width, height: height))
-        let headerCount = magic.count + 5
-        guard let header = readBytes(count: headerCount, bytes: bytes,
-                                     width: width, height: height),
-              Array(header.prefix(magic.count)) == magic,
-              header[magic.count] == 1 else { return nil }
-        let length = Int(header[magic.count + 1]) << 24
-            | Int(header[magic.count + 2]) << 16
-            | Int(header[magic.count + 3]) << 8
-            | Int(header[magic.count + 4])
-        guard length >= 0,
-              (headerCount + length + 4) * 8 <= width * height * 3,
-              let frame = readBytes(count: headerCount + length + 4,
-                                    bytes: bytes,
-                                    width: width, height: height)
-        else { return nil }
-        let crcOffset = headerCount + length
-        let storedCRC = UInt32(frame[crcOffset]) << 24
-            | UInt32(frame[crcOffset + 1]) << 16
-            | UInt32(frame[crcOffset + 2]) << 8
-            | UInt32(frame[crcOffset + 3])
-        guard crc32(Array(frame[0..<crcOffset])) == storedCRC
-        else { return nil }
-        return String(bytes: Array(frame[headerCount..<crcOffset]),
-                      encoding: .utf8)
-    }
-
-    private static func readBytes(count: Int, bytes: [UInt8],
-                                  width: Int, height: Int) -> [UInt8]? {
-        guard count * 8 <= width * height * 3 else { return nil }
-        var result = [UInt8](repeating: 0, count: count)
-        let order = pixelOrder(count: width * height)
-        var pixel = order.start
-        for bitIndex in 0..<(count * 8) {
-            if bitIndex > 0, bitIndex % 3 == 0 {
-                pixel = (pixel + order.step) % (width * height)
-            }
-            if bytes[pixel * 4 + bitIndex % 3] & 1 == 1 {
-                result[bitIndex / 8] |= UInt8(1 << (7 - bitIndex % 8))
-            }
-        }
-        return result
-    }
-
-    /// A stride coprime with the pixel count, so the walk
-    /// visits every pixel exactly once and the changed bits
-    /// are spread over the whole image.
-    private static func pixelOrder(count: Int) -> (start: Int, step: Int) {
-        var step = 999983 % count
-        if step == 0 { step = 1 }
-        while gcd(step, count) != 1 {
-            step += 2
-            if step >= count { step = 1; break }
-        }
-        return (12345 % count, step)
-    }
-
-    private static func gcd(_ a: Int, _ b: Int) -> Int {
-        var a = a, b = b
-        while b != 0 { (a, b) = (b, a % b) }
-        return a
-    }
-
-    private static func crc32(_ bytes: [UInt8]) -> UInt32 {
-        var crc: UInt32 = 0xFFFF_FFFF
-        for byte in bytes {
-            crc ^= UInt32(byte)
-            for _ in 0..<8 {
-                crc = crc & 1 != 0 ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1
-            }
-        }
-        return crc ^ 0xFFFF_FFFF
-    }
-}
-
-/// The turning sphere as a video whose pixels carry the
-/// unified string. Frames alternate at 60 fps between the
-/// two opposing chrominance states of TemporalPixelCode:
-/// a set bit raises red and lowers blue in one frame and
-/// does the reverse in the next, by a few steps in 255, so
-/// the pair averages to the ordinary picture and brightness
-/// barely moves. Reading subtracts consecutive frames
-/// background pixel by background pixel, which cancels the
-/// moving cloud and leaves the sign of each pixel. Every
-/// chunk repeats many times and
-/// carries a CRC, so compression artefacts only discard
-/// individual pairs.
-enum ParticleVideoCode {
-    private static let size = 720
-    private static let framesPerSecond = 60
-
-    static func isVideo(_ data: Data) -> Bool {
-        data.count >= 12
-            && [UInt8](data[4..<8]) == [UInt8]("ftyp".utf8)
-    }
-
-    static func makeVideo(code: String, onIndices: Set<Int>,
-                          count: Int, listHash: UInt8,
-                          dark: Bool) -> URL? {
-        let chunks = TemporalPixelCode.chunks(for: code)
-        guard !chunks.isEmpty else { return nil }
-        let particles = ParticleCode.displayParticles(
-            onIndices: onIndices, count: count, listHash: listHash)
-        let pairs = max(150, min(900, chunks.count * 12))
-        let frameCount = pairs * 2
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Pudd1e-Setup-Code.mp4")
-        try? FileManager.default.removeItem(at: url)
-        guard let writer = try? AVAssetWriter(outputURL: url,
-                                              fileType: .mp4)
-        else { return nil }
-        let settings: [String: Any] = [
-            AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: size,
-            AVVideoHeightKey: size,
-            AVVideoCompressionPropertiesKey: [
-                // The finer 120 by 120 background pixels flip
-                // every frame, which is expensive to encode;
-                // the higher rate keeps their colour difference
-                // from being quantized away.
-                AVVideoAverageBitRateKey: 28_000_000,
-                AVVideoProfileLevelKey:
-                    AVVideoProfileLevelH264HighAutoLevel,
-                AVVideoMaxKeyFrameIntervalKey: 12,
-                // No B-frames: a frame predicted from both
-                // neighbours mixes the two opposing colour
-                // states the data lives in, and the sign the
-                // reader subtracts out can be averaged away.
-                AVVideoAllowFrameReorderingKey: false,
-                AVVideoExpectedSourceFrameRateKey: framesPerSecond,
-            ],
-        ]
-        let input = AVAssetWriterInput(mediaType: .video,
-                                       outputSettings: settings)
-        input.expectsMediaDataInRealTime = false
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
-            assetWriterInput: input,
-            sourcePixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String:
-                    kCVPixelFormatType_32BGRA,
-                kCVPixelBufferWidthKey as String: size,
-                kCVPixelBufferHeightKey as String: size,
-                kCVPixelBufferCGImageCompatibilityKey as String: true,
-                kCVPixelBufferCGBitmapContextCompatibilityKey as String:
-                    true,
-            ])
-        guard writer.canAdd(input) else { return nil }
-        writer.add(input)
-        guard writer.startWriting() else { return nil }
-        writer.startSession(atSourceTime: .zero)
-        for frame in 0..<frameCount {
-            while !input.isReadyForMoreMediaData {
-                guard writer.status == .writing else { return nil }
-                Thread.sleep(forTimeInterval: 0.005)
-            }
-            guard let pool = adaptor.pixelBufferPool else {
-                writer.cancelWriting()
-                return nil
-            }
-            var pixelBuffer: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer)
-            guard let buffer = pixelBuffer else {
-                writer.cancelWriting()
-                return nil
-            }
-            drawFrame(into: buffer, frame: frame, chunks: chunks,
-                      particles: particles, dark: dark)
-            let time = CMTime(value: Int64(frame),
-                              timescale: CMTimeScale(framesPerSecond))
-            guard adaptor.append(buffer, withPresentationTime: time)
-            else {
-                writer.cancelWriting()
-                return nil
-            }
-        }
-        input.markAsFinished()
-        let finished = DispatchSemaphore(value: 0)
-        writer.finishWriting { finished.signal() }
-        finished.wait()
-        return writer.status == .completed ? url : nil
-    }
-
-    private static func drawFrame(
-        into buffer: CVPixelBuffer, frame: Int,
-        chunks: [[UInt8]],
-        particles: [ParticleCode.DisplayParticle], dark: Bool) {
-        CVPixelBufferLockBaseAddress(buffer, [])
-        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
-        guard let context = CGContext(
-            data: base, width: size, height: size,
-            bitsPerComponent: 8, bytesPerRow: bytesPerRow,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
-                | CGBitmapInfo.byteOrder32Little.rawValue)
-        else { return }
-        let traits = UITraitCollection(
-            userInterfaceStyle: dark ? .dark : .light)
-        let background = UIColor.secondarySystemGroupedBackground
-            .resolvedColor(with: traits)
-        context.setFillColor(background.cgColor)
-        context.fill(CGRect(x: 0, y: 0, width: size, height: size))
-
-        let center = Double(size) / 2
-        let sphereRadius = Double(size) * 0.425
-        // One diameter for every grain, as on screen.
-        let grainDiameter = 3.3
-        // The picture is frozen inside each pair of frames
-        // and only advances between pairs. The reader
-        // subtracts the two frames of a pair, so any grain
-        // motion inside the pair lands in that subtraction
-        // as noise far larger than the colour difference
-        // carrying the data, and at the fine 120 by 120
-        // background pixels it flipped enough signs that
-        // no pair passed its CRC on a real device. Frozen,
-        // the grains cancel and only the opposing colours
-        // remain. The sphere still turns, at half the frame
-        // rate, which reads as the same slow motion.
-        let time = Double(frame - frame % 2)
-            / Double(framesPerSecond)
-        let angleY = -0.42 + time * 0.16
-        let angleX = 0.20 + sin(time * 0.11) * 0.05
-
-        func project(x: Double, y: Double, z: Double,
-                     alpha: Double, shade: Double, turn: Double)
-            -> (x: Double, y: Double, alpha: Double, shade: Double) {
-            let cosY = cos(turn), sinY = sin(turn)
-            let x1 = x * cosY + z * sinY
-            let z1 = -x * sinY + z * cosY
-            let cosX = cos(angleX), sinX = sin(angleX)
-            let y1 = y * cosX - z1 * sinX
-            let z2 = y * sinX + z1 * cosX
-            let perspective = 3.4 / (3.4 - z2)
-            let depth = min(1, max(0, (z2 + 1.15) / 2.3))
-            return (center + x1 * sphereRadius * perspective,
-                    center + y1 * sphereRadius * perspective,
-                    alpha * (0.16 + 0.84 * pow(depth, 1.35)),
-                    min(1, max(0, shade * 0.75 + depth * 0.25)))
-        }
-
-        var buckets = (0..<72).map { _ in CGMutablePath() }
-        func addGrain(_ grain: (x: Double, y: Double,
-                                alpha: Double, shade: Double)) {
-            let alphaBucket = min(5, max(0, Int(grain.alpha * 6)))
-            let shadeBucket = min(11, max(0, Int(grain.shade * 12)))
-            buckets[alphaBucket * 12 + shadeBucket].addEllipse(in: CGRect(
-                x: grain.x - grainDiameter / 2,
-                y: grain.y - grainDiameter / 2,
-                width: grainDiameter, height: grainDiameter))
-        }
-        for grain in ParticleSphereView.decorativeGrains {
-            let swirl = angleY * grain.speed
-                + time * 0.012 * (1 - grain.y * grain.y)
-            let breathe = 1 + 0.012
-                * sin(time * 0.7 + grain.phase * 2 * Double.pi)
-            addGrain(project(x: grain.x * breathe,
-                             y: grain.y * breathe,
-                             z: grain.z * breathe,
-                             alpha: grain.alpha, shade: grain.shade,
-                             turn: swirl))
-        }
-        for particle in particles {
-            let r2 = particle.x * particle.x + particle.y * particle.y
-            let z = sqrt(max(0, 1 - r2)) * 0.86
-            addGrain(project(x: particle.x * 0.96,
-                             y: particle.y * 0.96, z: z,
-                             alpha: 0.88, shade: 0.35, turn: angleY))
-        }
-        for (index, path) in buckets.enumerated() where !path.isEmpty {
-            let shade = (Double(index % 12) + 0.5) / 12
-            let alpha = (Double(index / 12) + 0.5) / 6
-            let red = (dark ? 0.05 : 0.0)
-                + ((dark ? 0.35 : 0.25) - (dark ? 0.05 : 0.0)) * shade
-            let green = (dark ? 0.35 : 0.32)
-                + ((dark ? 0.78 : 0.65) - (dark ? 0.35 : 0.32)) * shade
-            context.addPath(path)
-            context.setFillColor(CGColor(red: red, green: green,
-                                         blue: 1.0, alpha: alpha))
-            context.fillPath()
-        }
-
-        // The invisible layer, written straight into the
-        // fine background-colour pixels and the rest of the
-        // frame alike: red up and blue down for one sign, the
-        // reverse for the other, swapping every frame so each
-        // pair averages to the picture above. Writing only
-        // the background would leave too few sampled pixels
-        // where the grains cover it, and compression would
-        // erase the finer pattern.
-        let bits = TemporalPixelCode.bits(
-            for: chunks[(frame / 2) % chunks.count])
-        let phase = frame % 2
-        let grid = TemporalPixelCode.grid
-        let block = size / grid
-        let delta = 10
-        let bytes = base.assumingMemoryBound(to: UInt8.self)
-        for row in 0..<grid {
-            for column in 0..<grid {
-                let bit = bits[row * grid + column]
-                let sign = bit != (phase == 1) ? 1 : -1
-                for y in (row * block)..<((row + 1) * block) {
-                    var offset = y * bytesPerRow + column * block * 4
-                    for _ in 0..<block {
-                        // BGRA: blue first, then green, red, alpha.
-                        bytes[offset] = UInt8(clamping:
-                            Int(bytes[offset]) - sign * delta)
-                        bytes[offset + 2] = UInt8(clamping:
-                            Int(bytes[offset + 2]) + sign * delta)
-                        offset += 4
-                    }
-                }
-            }
-        }
-
-    }
-
-    static func decode(data: Data) -> String? {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "Pudd1e-Video-\(UUID().uuidString).mp4")
-        do { try data.write(to: url) } catch { return nil }
-        defer { try? FileManager.default.removeItem(at: url) }
-        let asset = AVURLAsset(url: url)
-        guard let track = asset.tracks(withMediaType: .video).first,
-              let reader = try? AVAssetReader(asset: asset)
-        else { return nil }
-        let output = AVAssetReaderTrackOutput(
-            track: track,
-            outputSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String:
-                    kCVPixelFormatType_32BGRA,
-            ])
-        output.alwaysCopiesSampleData = false
-        guard reader.canAdd(output) else { return nil }
-        reader.add(output)
-        guard reader.startReading() else { return nil }
-
-        var previous: (width: Int, height: Int, bytes: [UInt8])?
-        // Chunks are collected per grid, so a video saved
-        // with the earlier 45 by 45 background pixels and one
-        // saved with the finer 120 by 120 pixels both read,
-        // and neither framing can block the other.
-        var foundByGrid: [Int: [Int: [UInt8]]] = [:]
-        var expectedByGrid: [Int: Int] = [:]
-
-        // Every chunk repeats many times in the video. One
-        // pair can lose signs to compression, so besides
-        // trying each pair on its own, the signed scores of
-        // repeated pairs are added up and the sum is tried
-        // as a majority vote: a sign that compression
-        // weakens in one pair is outvoted by the rest. The
-        // sums are kept apart by pair alignment (a pair may
-        // start on either frame if the file was trimmed)
-        // and, for codes split into a few chunks, by the
-        // pair's place in the chunk cycle, so different
-        // chunks never vote into each other. A sum is only
-        // ever accepted through the same CRC as a single
-        // pair, so a mixed sum can never be mistaken for
-        // data.
-        let cycleLengths = [1, 2, 3, 4]
-        var votes: [Int: [Int32]] = [:]
-        func voteKey(grid: Int, alignment: Int, cycle: Int,
-                     residue: Int) -> Int {
-            ((grid * 2 + alignment) * 8 + cycle) * 8 + residue
-        }
-        func accept(_ bits: [Bool], grid: Int) -> String? {
-            // Both alignments are tried: the inverted
-            // candidate covers a pair that starts on the
-            // second frame.
-            for candidate in [bits, bits.map { !$0 }] {
-                guard let chunk = TemporalPixelCode.chunk(
-                    fromBits: candidate, grid: grid)
-                else { continue }
-                if expectedByGrid[grid] == nil {
-                    expectedByGrid[grid] = chunk.count
-                }
-                guard chunk.count == expectedByGrid[grid]
-                else { continue }
-                foundByGrid[grid, default: [:]][chunk.index]
-                    = chunk.data
-                if let count = expectedByGrid[grid],
-                   let found = foundByGrid[grid],
-                   let text = TemporalPixelCode.assemble(
-                       found, count: count) {
-                    return text
-                }
-            }
-            return nil
-        }
-        func acceptVotes() -> String? {
-            for (key, sums) in votes {
-                let grid = key / 128
-                if let text = accept(sums.map { $0 > 0 },
-                                     grid: grid) {
-                    return text
-                }
-            }
-            return nil
-        }
-
-        var frameIndex = 0
-        var pairCount = 0
-        while let sample = output.copyNextSampleBuffer() {
-            frameIndex += 1
-            if frameIndex > 3600 { break }
-            guard let buffer = CMSampleBufferGetImageBuffer(sample)
-            else { continue }
-            let current = copyBytes(buffer)
-            if let previous,
-               previous.width == current.width,
-               previous.height == current.height {
-                pairCount += 1
-                // Zero-based index of the earlier frame of
-                // this pair; its parity is the alignment.
-                let pairStart = frameIndex - 2
-                for grid in [TemporalPixelCode.grid,
-                             TemporalPixelCode.legacyGrid] {
-                    let pairScores = scores(
-                        previous: previous.bytes,
-                        current: current.bytes,
-                        width: current.width,
-                        height: current.height,
-                        grid: grid)
-                    if let text = accept(
-                        pairScores.map { $0 > 0 }, grid: grid) {
-                        return text
-                    }
-                    for cycle in cycleLengths {
-                        let key = voteKey(
-                            grid: grid,
-                            alignment: pairStart % 2,
-                            cycle: cycle,
-                            residue: (pairStart / 2) % cycle)
-                        var sums = votes[key]
-                            ?? [Int32](repeating: 0,
-                                       count: grid * grid)
-                        for index in pairScores.indices {
-                            sums[index] += Int32(
-                                clamping: pairScores[index])
-                        }
-                        votes[key] = sums
-                    }
-                }
-                // Voting is tried as the sums grow, so a
-                // readable video still returns early instead
-                // of only at the end of the file.
-                if pairCount % 6 == 0,
-                   let text = acceptVotes() {
-                    return text
-                }
-            }
-            previous = current
-        }
-        return acceptVotes()
-    }
-
-    private static func copyBytes(_ buffer: CVPixelBuffer)
-        -> (width: Int, height: Int, bytes: [UInt8]) {
-        let width = CVPixelBufferGetWidth(buffer)
-        let height = CVPixelBufferGetHeight(buffer)
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(width * height * 4)
-        guard let base = CVPixelBufferGetBaseAddress(buffer) else {
-            return (width, height, bytes)
-        }
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
-        for y in 0..<height {
-            let row = base.advanced(by: y * bytesPerRow)
-                .assumingMemoryBound(to: UInt8.self)
-            bytes.append(contentsOf: UnsafeBufferPointer(
-                start: row, count: width * 4))
-        }
-        return (width, height, bytes)
-    }
-
-    /// Signed score of each background pixel from the
-    /// difference between two consecutive frames; the sign
-    /// is the bit, and the size is how strongly the pair
-    /// carries it, which is what the majority vote adds up.
-    /// The picture is frozen inside a pair, so the cloud
-    /// cancels; the opposing chrominance does not. Only
-    /// the middle of each pixel
-    /// is sampled, so compression bleed across the fine
-    /// 120 by 120 boundaries cannot flip a sign.
-    private static func scores(previous: [UInt8], current: [UInt8],
-                               width: Int, height: Int,
-                               grid: Int) -> [Int] {
-        var scores = [Int](repeating: 0, count: grid * grid)
-        let pixelWidth = Double(width) / Double(grid)
-        let pixelHeight = Double(height) / Double(grid)
-        let step = max(1, Int(pixelWidth / 8))
-        for row in 0..<grid {
-            var yStart = Int((Double(row) * pixelHeight
-                              + pixelHeight / 4).rounded(.up))
-            var yEnd = Int((Double(row + 1) * pixelHeight
-                            - pixelHeight / 4).rounded(.down))
-            if yEnd <= yStart {
-                yStart = min(height - 1,
-                             Int((Double(row) + 0.5) * pixelHeight))
-                yEnd = yStart + 1
-            }
-            for column in 0..<grid {
-                var xStart = Int((Double(column) * pixelWidth
-                                  + pixelWidth / 4).rounded(.up))
-                var xEnd = Int((Double(column + 1) * pixelWidth
-                                - pixelWidth / 4).rounded(.down))
-                if xEnd <= xStart {
-                    xStart = min(width - 1,
-                                 Int((Double(column) + 0.5)
-                                     * pixelWidth))
-                    xEnd = xStart + 1
-                }
-                var score = 0
-                for y in stride(from: yStart, to: yEnd, by: step) {
-                    for x in stride(from: xStart, to: xEnd,
-                                    by: step) {
-                        let offset = (y * width + x) * 4
-                        let previousDiff = Int(previous[offset + 2])
-                            - Int(previous[offset])
-                        let currentDiff = Int(current[offset + 2])
-                            - Int(current[offset])
-                        score += previousDiff - currentDiff
-                    }
-                }
-                scores[row * grid + column] = score
-            }
-        }
-        return scores
-    }
-}
-
-/// Camera capture with a circular guide, for reading a blue
-/// particle pattern shown on another screen or printed out.
-/// The system controls are hidden and the preview is scaled
-/// to fill the screen, so there is no black margin under the
-/// picture; cancel, shutter and camera-switch buttons float
-/// over the preview instead, as in Apple's own camera.
 struct CameraPicker: UIViewControllerRepresentable {
     @Binding var isPresented: Bool
     var onCapture: (UIImage) -> Void
@@ -4942,15 +3902,3 @@ final class CameraOverlayView: UIView {
     }
 }
 
-struct PNGDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.png] }
-    var data: Data
-    init(data: Data) { self.data = data }
-    init(configuration: ReadConfiguration) throws {
-        data = configuration.file.regularFileContents ?? Data()
-    }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
-    }
-
-}

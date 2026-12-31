@@ -459,7 +459,7 @@ extension Store {
     // Profiles
 
     /// The staged changes as a profile, for saving and for the
-    /// unified sharing forms (JSON, string, blue particle photo).
+    /// unified sharing forms (JSON, string, Pudd1eShare).
     func currentProfile(name: String) -> Profile {
         var values: [String: ProfileValue] = [:]
         for (key, change) in staged {

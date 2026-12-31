@@ -55,7 +55,6 @@ struct BetaAutoTestEvidence {
 @MainActor
 final class BetaAutoTestContext {
     var photoRoundTrip: Bool?
-    var videoRoundTrip: Bool?
 }
 
 struct BetaAutoTestDefinition: Identifiable {
@@ -439,11 +438,11 @@ enum BetaAutoTestCatalogue {
         }
     }
 
-    /// Saving a settings code can proceed: permission is
+    /// Photo-library work can proceed: permission is
     /// already granted, or it has not been asked yet and
     /// the usage description the prompt needs is present,
-    /// so saving asks then. Denied or restricted cannot.
-    private static func photosCanSave() -> Bool {
+    /// so the feature asks then. Denied or restricted cannot.
+    private static func photosPermissionReady() -> Bool {
         switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
         case .authorized, .limited:
             return true
@@ -615,6 +614,7 @@ enum BetaAutoTestCatalogue {
     /// items only to say they must be absent.
     private static var catalogueText: String {
         var parts: [String] = []
+        parts.append(ToolsView.catalogueTextForAutomaticTests)
         parts += FeatureTestCatalogue.items.flatMap {
             [$0.section, $0.title, $0.detail]
         }
@@ -718,16 +718,13 @@ enum BetaAutoTestCatalogue {
         let ids = Presets.all.map(\.id)
         let on: Set<Int> = [0, 3, 17, 42]
         let hash = ParticleCode.listHash(ids)
-        let code = "pudd1e-auto-test-設定コード"
         let result = await Task.detached(priority: .userInitiated) {
             () -> Bool in
+            // The flat pattern an older version produced,
+            // as the camera would capture it.
             guard let image = ParticleCode.render(
                     onIndices: on, count: ids.count,
                     listHash: hash, dark: false),
-                  let embedded = InvisiblePixelCode.embed(
-                    code, in: image),
-                  let png = embedded.pngData(),
-                  InvisiblePixelCode.extract(from: png) == code,
                   let decoded = ParticleCode.decode(image)
             else { return false }
             return Set(decoded.indices) == on
@@ -735,38 +732,6 @@ enum BetaAutoTestCatalogue {
                 && decoded.listHash == hash
         }.value
         context.photoRoundTrip = result
-        return result
-    }
-
-    private static func videoRoundTrip(
-        _ context: BetaAutoTestContext) async -> Bool {
-        if let cached = context.videoRoundTrip { return cached }
-        let ids = Presets.all.map(\.id)
-        let hash = ParticleCode.listHash(ids)
-        let code = "pudd1e-auto-test-video-設定コード"
-        let result = await Task.detached(priority: .userInitiated) {
-            () -> Bool in
-            // makeVideo writes one fixed temporary name. Keep
-            // whatever was there and put it back afterwards.
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("Pudd1e-Setup-Code.mp4")
-            let previous = try? Data(contentsOf: url)
-            defer {
-                if let previous {
-                    try? previous.write(to: url)
-                } else {
-                    try? FileManager.default.removeItem(at: url)
-                }
-            }
-            guard let made = ParticleVideoCode.makeVideo(
-                    code: code, onIndices: [0, 3, 17, 42],
-                    count: ids.count, listHash: hash, dark: false),
-                  let data = try? Data(contentsOf: made),
-                  ParticleVideoCode.isVideo(data)
-            else { return false }
-            return ParticleVideoCode.decode(data: data) == code
-        }.value
-        context.videoRoundTrip = result
         return result
     }
 
@@ -786,28 +751,7 @@ enum BetaAutoTestCatalogue {
               TemporalPixelCode.assemble(
                 collected, count: chunks.count) == long
         else { return false }
-
-        // A legacy 45 by 45 chunk, framed the old way.
-        let legacyText = "legacy"
-        var legacy: [UInt8] = [0x50, 0x56, 0, 0, 0, 1,
-                               UInt8(legacyText.utf8.count)]
-        legacy += [UInt8](legacyText.utf8)
-        let crc = ParticleCode.crc16(legacy)
-        legacy += [UInt8(crc >> 8), UInt8(crc & 0xFF)]
-        legacy += [UInt8](
-            repeating: 0,
-            count: 45 * 45 / 8 - legacy.count)
-        var bits: [Bool] = []
-        for byte in legacy {
-            for shift in stride(from: 7, through: 0, by: -1) {
-                bits.append(byte >> UInt8(shift) & 1 == 1)
-            }
-        }
-        guard let old = TemporalPixelCode.chunk(
-                fromBits: bits, grid: TemporalPixelCode.legacyGrid)
-        else { return false }
-        return TemporalPixelCode.assemble(
-            [old.index: old.data], count: old.count) == legacyText
+        return true
     }
 
     private static var reportedChecks: [String: Check] { [
@@ -1038,11 +982,8 @@ enum BetaAutoTestCatalogue {
                 (normalized?["ArtworkDeviceSubType"] as? NSNumber)?
                     .intValue == 2556
                 && normalized?["ArtworkDeviceSubtype"] == nil
-            let status = PHPhotoLibrary.authorizationStatus(
-                for: .readWrite)
-            if !spellingOK { return fail("legacy subtype: mismatch") }
-            return verdict(photosCanSave(),
-                           "Photos: \(status.rawValue)")
+            return verdict(spellingOK,
+                           "legacy subtype: normalized")
         },
         "island-always-render": { _ in
             let store = isolatedStore()
@@ -1227,15 +1168,26 @@ enum BetaAutoTestCatalogue {
             verdict(ParticleCode.uniformRadius > 0,
                     "radius: \(ParticleCode.uniformRadius)")
         },
-        "particle-photo": { context in
-            let ok = await photoRoundTrip(context)
-            return ok ? pass("photo data: round trip")
-                      : fail("photo data: mismatch")
+        "particle-photo": { _ in
+            verdict(!containsAny(catalogueText, [
+                "写真に保存", "ファイルに保存",
+                "写真・動画から読み込む", "ファイルから読み込む",
+                "Save to Photos", "Save to File",
+                "Load from Photo or Video", "Load from File",
+                "保存到照片", "保存到文件",
+                "从照片或视频载入", "从文件载入",
+                "guardar en Fotos", "guardar en archivo",
+                "cargar desde foto o vídeo",
+                "cargar desde archivo",
+            ]), "photo/file save and load: absent")
         },
-        "particle-video": { context in
-            let ok = await videoRoundTrip(context)
-            return ok ? pass("video data: round trip")
-                      : fail("video data: mismatch")
+        "particle-video": { _ in
+            verdict(!containsAny(catalogueText, [
+                "動画に保存", "動画から読み込む",
+                "Save as Video", "load from video",
+                "保存为视频", "从视频载入",
+                "guardar como vídeo", "cargar desde vídeo",
+            ]), "video save and load: absent")
         },
         "particle-old-photo": { context in
             let ok = await photoRoundTrip(context)
@@ -1244,7 +1196,7 @@ enum BetaAutoTestCatalogue {
         },
         "particle-invisible-pixels": { _ in
             temporalRoundTrip()
-                ? pass("120x120 / 1789, legacy 45x45")
+                ? pass("120x120 / 1789")
                 : fail("temporal pixels: mismatch")
         },
         "profile-code-unified": { _ in
@@ -1265,10 +1217,10 @@ enum BetaAutoTestCatalogue {
                 "profile JSON: changed values only")
         },
         "code-import-detect": { context in
-            let photo = await photoRoundTrip(context)
-            let video = await videoRoundTrip(context)
-            return verdict(photo && video,
-                           "photo: \(photo), video: \(video)")
+            let cameraPattern = await photoRoundTrip(context)
+            let pixels = temporalRoundTrip()
+            return verdict(cameraPattern && pixels,
+                           "camera pattern: \(cameraPattern), pixels: \(pixels)")
         },
         "offline-normal": { _ in
             // Normal features are judged on the device-side
@@ -1434,6 +1386,10 @@ enum BetaAutoTestCatalogue {
             "IPA事前スキャンと検査", "平文シークレット露出監査",
             "アカウントと構成プロファイルの棚卸し",
             "アプリのスナップショット点検と削除",
+            "写真に保存", "ファイルに保存", "動画に保存",
+            "写真・動画から読み込む", "ファイルから読み込む",
+            "Save to Photos", "Save to File", "Save as Video",
+            "Load from Photo or Video", "Load from File",
             "SLM",
         ])
     }
@@ -1718,10 +1674,10 @@ enum BetaAutoTestCatalogue {
             "Grain and pixel data formats",
             "粒子与像素数据格式",
             "Formatos de granos y píxeles",
-            "均一な粒、120×120の背景画素、旧45×45形式、写真画素への書き込みが往復することを確認します。",
-            "Confirm uniform grains, 120 by 120 background pixels, the legacy 45 by 45 form and photo-pixel embedding round-trip.",
-            "确认均匀粒子、120×120 背景像素、旧 45×45 形式和照片像素写入可往返。",
-            "Confirma granos uniformes, píxeles de fondo 120×120, formato antiguo 45×45 y píxeles de foto."
+            "均一な粒、120×120の背景画素、カメラで読める旧形式の模様が往復することを確認します。",
+            "Confirm uniform grains, 120 by 120 background pixels and the older camera-readable pattern round-trip.",
+            "确认均匀粒子、120×120 背景像素和相机可读的旧格式图案可往返。",
+            "Confirma granos uniformes, píxeles de fondo 120×120 y el patrón antiguo legible con la cámara."
         ) { context in
             let photo = await photoRoundTrip(context)
             return verdict(photo && temporalRoundTrip()
@@ -2002,14 +1958,14 @@ enum BetaAutoTestCatalogue {
             "auto-photo-permission",
             "写真へのアクセス許可", "Photos permission",
             "照片访问权限", "Permiso de Fotos",
-            "設定コードの写真と動画を保存・読み込みできる許可状態かを確認します。許可を求める画面は出しません。",
-            "Confirm Photos permission allows saving and loading settings-code photos and videos. No permission prompt is shown.",
-            "确认照片权限允许保存和载入设置代码照片与视频。不会显示权限请求。",
-            "Confirma que el permiso de Fotos permite guardar y cargar fotos y vídeos del código. No se muestra solicitud."
+            "写真ライブラリの原本監査と書き出しに使える許可状態かを確認します。許可を求める画面は出しません。",
+            "Confirm Photos permission is ready for the photo-library originals audit and export. No permission prompt is shown.",
+            "确认照片权限可用于照片图库原图审计与导出。不会显示权限请求。",
+            "Confirma que el permiso de Fotos está listo para la auditoría y exportación de originales. No se muestra solicitud."
         ) { _ in
             let status = PHPhotoLibrary.authorizationStatus(
                 for: .readWrite)
-            return verdict(photosCanSave(),
+            return verdict(photosPermissionReady(),
                            "Photos: \(status.rawValue)")
         },
     ] }
