@@ -85,7 +85,7 @@ enum FileVault {
                         iterations,
                         derivedBytes.baseAddress?
                             .assumingMemoryBound(to: UInt8.self),
-                        derived.count)
+                        32)
                 }
             }
         }
