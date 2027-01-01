@@ -12,6 +12,11 @@ iPhone / iPad 向けの MobileGestalt カスタマイズアプリです。脱獄
 
 [English](README.en.md)
 
+## 紹介記事
+
+- [note：Pudd1e 27 — 脱獄なしでiPhoneの隠れた設定を切り替える](https://note.com/pudd1e_notes/n/n1cbcc1d1c7bc)
+- [Pudd1e Notes（ブログ）](https://pudd1e-notes.blogspot.com/)
+
 ## 機能
 
 | カテゴリ | 内容 |
