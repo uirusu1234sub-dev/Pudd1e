@@ -19,9 +19,15 @@ import UniformTypeIdentifiers
 // MARK: - Catalogue
 
 enum MoreFeature: String, CaseIterable, Identifiable {
-    case appData, evacuation, splashAds
+    case appData, evacuation, splashAds, screenTime, resolution
+    case ipadDisplay
+    case animationSpeed
+    case recipeImport
+    case alertBehavior
+    case watchPairing, fontProfile
     case fileEditor, wifiShare, storage, crashLogs
     case ringtones, exports, network, shortcuts
+    case nfcTag, fileVault
 
     var id: String { rawValue }
 
@@ -33,6 +39,22 @@ enum MoreFeature: String, CaseIterable, Identifiable {
             return CL("証明書が切れる前のアプリデータ退避", "Evacuate App Data Before Signing Expires", "签名到期前暂存应用数据", "Resguardar datos antes de que caduque la firma")
         case .splashAds:
             return CL("起動時広告のキャッシュ封鎖", "Block Splash Ad Caches", "封锁启动广告缓存", "Bloquear cachés de anuncios de inicio")
+        case .screenTime:
+            return CL("スクリーンタイムの無効化", "Disable Screen Time", "禁用屏幕使用时间", "Desactivar Tiempo de uso")
+        case .resolution:
+            return CL("解像度変更", "Display Resolution", "分辨率更改", "Resolución de pantalla")
+        case .ipadDisplay:
+            return CL("iPad向け表示調整", "iPad Display Settings", "iPad 显示设置", "Ajustes de pantalla del iPad")
+        case .animationSpeed:
+            return CL("アニメーション速度", "Animation Speed", "动画速度", "Velocidad de animación")
+        case .recipeImport:
+            return CL("改造レシピ取り込み", "Import Modification Recipes", "导入修改配方", "Importar recetas de modificación")
+        case .alertBehavior:
+            return CL("警告と共有の挙動", "Alerts and Sharing Behaviour", "警告与共享行为", "Comportamiento de avisos y uso compartido")
+        case .watchPairing:
+            return CL("Apple Watchペアリング互換", "Apple Watch Pairing Compatibility", "Apple Watch 配对兼容性", "Compatibilidad de enlace del Apple Watch")
+        case .fontProfile:
+            return CL("フォントプロファイル作成", "Create Font Profile", "创建字体描述文件", "Crear perfil de fuentes")
         case .fileEditor:
             return CL("ファイル編集", "File Editor", "文件编辑", "Editor de archivos")
         case .wifiShare:
@@ -49,6 +71,10 @@ enum MoreFeature: String, CaseIterable, Identifiable {
             return CL("ネットワーク診断", "Network Diagnostics", "网络诊断", "Diagnóstico de red")
         case .shortcuts:
             return CL("ショートカット連携", "Shortcuts", "快捷指令", "Atajos")
+        case .nfcTag:
+            return CL("NFCタグ読み書き", "NFC Tag Reader and Writer", "NFC 标签读写", "Leer y escribir etiquetas NFC")
+        case .fileVault:
+            return CL("暗号化ファイル金庫", "Encrypted File Vault", "加密文件金库", "Caja fuerte de archivos cifrados")
         }
     }
 
@@ -60,6 +86,22 @@ enum MoreFeature: String, CaseIterable, Identifiable {
             return CL("容量をほぼ使わずに退避して戻す", "Snapshot with almost no extra space", "几乎不占空间地暂存并恢复", "Instantánea casi sin espacio extra")
         case .splashAds:
             return CL("広告キャッシュを作らせない", "Stop ad caches from regenerating", "阻止广告缓存重新生成", "Evitar que se regeneren los anuncios")
+        case .screenTime:
+            return CL("設定ファイルを移して読み込めなくする", "Move the settings files aside so they cannot load", "移开设置文件使其无法加载", "Mover los archivos de ajustes para que no se carguen")
+        case .resolution:
+            return CL("全iPhone・iPadのプリセットと手動設定", "Presets for every iPhone and iPad, plus manual values", "全部 iPhone 与 iPad 预设及手动设置", "Preajustes de todos los iPhone y iPad, y valores manuales")
+        case .ipadDisplay:
+            return CL("タブバー、Stage Manager、Dock、ウィンドウ", "Tab bar, Stage Manager, Dock and windows", "标签栏、台前调度、程序坞与窗口", "Barra de pestañas, Organizador visual, Dock y ventanas")
+        case .animationSpeed:
+            return CL("画面の動きを速く・遅くする", "Make screen motion faster or slower", "让屏幕动画更快或更慢", "Animaciones más rápidas o más lentas")
+        case .recipeImport:
+            return CL("差分を確認してから適用・復元", "Preview the diff, then apply or restore", "先确认差异再应用或恢复", "Vista previa de cambios, aplicar o restaurar")
+        case .alertBehavior:
+            return CL("SIM警告、画面共有中の通知、スナップショット", "No SIM alert, screen-sharing banners and snapshots", "SIM 警告、屏幕共享通知与快照", "Aviso de SIM, banners al compartir y instantáneas")
+        case .watchPairing:
+            return CL("新しいwatchOSや古いApple Watchとのペアリングを試す", "Try pairing a newer watchOS or an older Apple Watch", "尝试与更新的 watchOS 或旧款 Apple Watch 配对", "Intentar enlazar un watchOS más nuevo o un Apple Watch antiguo")
+        case .fontProfile:
+            return CL("フォントを選んで構成プロファイルを作成", "Choose fonts and create a configuration profile", "选择字体并创建配置描述文件", "Elegir fuentes y crear un perfil de configuración")
         case .fileEditor:
             return CL("plist、SQLite、Hex、圧縮と展開", "plist, SQLite, Hex, compress and extract", "plist、SQLite、Hex、压缩与解压", "plist, SQLite, Hex, comprimir y extraer")
         case .wifiShare:
@@ -76,6 +118,10 @@ enum MoreFeature: String, CaseIterable, Identifiable {
             return CL("公開IP、DNS、ポート、TLSを確認", "Check public IP, DNS, ports and TLS", "检查公网 IP、DNS、端口与 TLS", "Comprobar IP pública, DNS, puertos y TLS")
         case .shortcuts:
             return CL("Gestalt編集も選んで実行", "Run Gestalt edits by choice", "选择并执行 Gestalt 编辑", "Ejecutar ediciones de Gestalt a elección")
+        case .nfcTag:
+            return CL("タグの記録を読む、テキストやURLを書く", "Read tag records, write text or a URL", "读取标签记录，写入文本或 URL", "Leer registros y escribir texto o una URL")
+        case .fileVault:
+            return CL("パスワードで暗号化してアプリ内に保管", "Encrypt with a password and keep inside the app", "用密码加密并保存在应用内", "Cifrar con contraseña y guardar en la app")
         }
     }
 
@@ -84,6 +130,14 @@ enum MoreFeature: String, CaseIterable, Identifiable {
         case .appData: return "externaldrive.badge.timemachine"
         case .evacuation: return "lifepreserver.fill"
         case .splashAds: return "rectangle.slash"
+        case .screenTime: return "hourglass"
+        case .resolution: return "aspectratio"
+        case .ipadDisplay: return "ipad.landscape"
+        case .animationSpeed: return "gauge.with.dots.needle.67percent"
+        case .recipeImport: return "doc.badge.plus"
+        case .alertBehavior: return "bell.slash.fill"
+        case .watchPairing: return "applewatch"
+        case .fontProfile: return "textformat"
         case .fileEditor: return "doc.text.fill"
         case .wifiShare: return "wifi"
         case .storage: return "chart.pie.fill"
@@ -92,46 +146,57 @@ enum MoreFeature: String, CaseIterable, Identifiable {
         case .exports: return "square.and.arrow.up.fill"
         case .network: return "network"
         case .shortcuts: return "bolt.square.fill"
+        case .nfcTag: return "sensor.tag.radiowaves.forward.fill"
+        case .fileVault: return "lock.doc.fill"
         }
     }
 
     var color: IconColor {
         switch self {
         case .appData, .evacuation: return .green
-        case .splashAds, .crashLogs: return .red
-        case .wifiShare, .network: return .blue
+        case .splashAds, .screenTime, .resolution, .alertBehavior, .watchPairing, .crashLogs, .recipeImport: return .red
+        case .wifiShare, .network, .animationSpeed, .nfcTag: return .blue
         case .fileEditor, .storage: return .orange
-        case .ringtones, .exports: return .pink
-        case .shortcuts: return .indigo
+        case .ringtones, .exports, .fontProfile: return .pink
+        case .shortcuts, .ipadDisplay, .fileVault: return .indigo
         }
     }
 
     var dangerous: Bool {
         switch self {
-        case .appData, .evacuation, .splashAds,
-             .fileEditor, .ringtones:
+        case .appData, .evacuation, .splashAds, .screenTime,
+             .resolution, .ipadDisplay, .alertBehavior, .watchPairing,
+             .fileEditor, .ringtones, .recipeImport:
             return true
         default:
             return false
         }
     }
 
-    /// Splash-ad blocking and ringtones are promoted to the top
+    /// Splash-ad blocking, Screen Time disabling,
+    /// resolution changing and ringtones are promoted to the top
     /// level of the Tools tab, and file editing is part of the
     /// file browser there, so the hub list no longer shows
     /// them. They stay in the catalogue for their screens,
     /// backups and the feature tests.
     var listedInMoreTools: Bool {
-        self != .splashAds && self != .ringtones && self != .fileEditor
+        self != .splashAds && self != .screenTime
+            && self != .resolution && self != .animationSpeed
+            && self != .alertBehavior
+            && self != .watchPairing && self != .fontProfile
+            && self != .ringtones && self != .fileEditor
+            && self != .recipeImport
     }
 
     var section: String {
         switch self {
-        case .appData, .evacuation, .storage, .exports:
+        case .appData, .evacuation, .storage, .exports, .fileVault:
             return CL("データ", "Data", "数据", "Datos")
-        case .splashAds, .ringtones, .shortcuts:
+        case .splashAds, .screenTime, .resolution, .animationSpeed,
+             .ipadDisplay, .alertBehavior, .watchPairing,
+             .fontProfile, .ringtones, .shortcuts, .recipeImport:
             return CL("カスタマイズ", "Customization", "自定义", "Personalización")
-        case .fileEditor, .wifiShare, .crashLogs, .network:
+        case .fileEditor, .wifiShare, .crashLogs, .network, .nfcTag:
             return CL("ツール", "Tools", "工具", "Herramientas")
         }
     }
@@ -513,16 +578,24 @@ enum MoreFiles {
 final class MoreRunner: ObservableObject {
     @Published var busy = false
     @Published var message: String?
+    /// Whether the last finished run succeeded. Toggle
+    /// screens use this to keep their staged selection as
+    /// the applied state after a verified write, instead of
+    /// reloading from disk and risking a switch visibly
+    /// returning.
+    @Published var lastSucceeded = false
 
     func run(store: Store, feature: MoreFeature, success: String,
              _ work: @escaping (Store) async throws -> String?) {
         guard !busy else { return }
         busy = true
         message = nil
+        lastSucceeded = false
         Task.detached(priority: .userInitiated) {
             do {
                 let extra = try await work(store)
                 await MainActor.run {
+                    self.lastSucceeded = true
                     self.busy = false
                     self.message = extra ?? success
                     store.appendLog(feature.title + "：" + (extra ?? success))
@@ -532,6 +605,7 @@ final class MoreRunner: ObservableObject {
                 }
             } catch {
                 await MainActor.run {
+                    self.lastSucceeded = false
                     self.busy = false
                     self.message = localizedFailureText(error)
                     store.appendLog(feature.title + "：" + error.localizedDescription)
@@ -809,6 +883,14 @@ struct MoreDetailView: View {
             case .appData: MoreAppDataView()
             case .evacuation: MoreEvacuationView()
             case .splashAds: MoreSplashAdsView()
+            case .screenTime: ScreenTimeView()
+            case .resolution: ResolutionView()
+            case .ipadDisplay: IPadDisplayView()
+            case .animationSpeed: AnimationSpeedView()
+            case .recipeImport: RecipeImportView()
+            case .alertBehavior: AlertBehaviorView()
+            case .watchPairing: WatchPairingView()
+            case .fontProfile: FontProfileView()
             case .fileEditor: FileBrowserView()
             case .wifiShare: MoreWiFiShareView()
             case .storage: MoreStorageView()
@@ -817,6 +899,8 @@ struct MoreDetailView: View {
             case .exports: MoreExportsView()
             case .network: MoreNetworkView()
             case .shortcuts: MoreShortcutsView()
+            case .nfcTag: NFCTagView()
+            case .fileVault: FileVaultView()
             }
         }
         .navigationTitle(feature.title)

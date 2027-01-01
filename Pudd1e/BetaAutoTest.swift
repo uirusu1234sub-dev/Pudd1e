@@ -1566,6 +1566,8 @@ enum BetaAutoTestCatalogue {
 
     private static func deletedItemsAreAbsent() -> Bool {
         !containsAny(catalogueText, [
+            "個別設定", "Individual settings", "个别设置",
+            "Ajustes individuales",
             "Watch文字盤", "文字盤ファイルの取り込み",
             "デーモン無効化", "thermalmonitord",
             "おすすめの設定", "AOD低更新モード",
@@ -1815,6 +1817,514 @@ enum BetaAutoTestCatalogue {
                         UIImage(systemName: $0) != nil
                     },
                 "feature tests: \(ids.count)")
+        },
+        definition(
+            "auto-screen-time",
+            "スクリーンタイムの無効化", "Disable Screen Time",
+            "禁用屏幕使用时间", "Desactivar Tiempo de uso",
+            "スクリーンタイムの無効化がツールにあり、設定ファイルの有無から有効・無効化済み・一部・なしを正しく判定し、対象が2つの設定ファイルとその移し先だけであることを確認します。実ファイルは変更しません。",
+            "Confirm Disable Screen Time is in Tools, that enabled, disabled, partial and missing are judged correctly from file presence, and that only the two settings files and their moved-aside copies are targeted. No real file is changed.",
+            "确认工具中有禁用屏幕使用时间，能根据文件有无正确判定已启用、已禁用、部分禁用和不存在，且对象仅为两个设置文件及其移开后的副本。不更改真实文件。",
+            "Confirma que Desactivar Tiempo de uso está en Herramientas, que activado, desactivado, parcial y ausente se juzgan bien según los archivos, y que solo se tocan los dos archivos de ajustes y sus copias movidas. No se cambia ningún archivo real."
+        ) { _ in
+            verdict(
+                ToolRoute.allCases.contains(.screenTime)
+                    && catalogueText.contains(
+                        MoreFeature.screenTime.title)
+                    && !MoreFeature.screenTime.listedInMoreTools
+                    && MoreFeature.screenTime.dangerous
+                    && ScreenTimeDisable.fileNames == [
+                        "ScreenTimeAgent.plist",
+                        "com.apple.ScreenTimeAgent.plist",
+                    ]
+                    && ScreenTimeDisable.backupPaths
+                        == ScreenTimeDisable.paths.map { $0 + ".bak" }
+                    && ScreenTimeDisable.state(
+                        present: [true, true],
+                        moved: [false, false]) == .enabled
+                    && ScreenTimeDisable.state(
+                        present: [true, false],
+                        moved: [false, false]) == .enabled
+                    && ScreenTimeDisable.state(
+                        present: [false, false],
+                        moved: [true, true]) == .disabled
+                    && ScreenTimeDisable.state(
+                        present: [false, false],
+                        moved: [true, false]) == .disabled
+                    && ScreenTimeDisable.state(
+                        present: [true, false],
+                        moved: [false, true]) == .partial
+                    && ScreenTimeDisable.state(
+                        present: [true, true],
+                        moved: [true, false]) == .partial
+                    && ScreenTimeDisable.state(
+                        present: [false, false],
+                        moved: [false, false]) == .missing,
+                "screen time: state judgement")
+        },
+        definition(
+            "auto-resolution",
+            "解像度変更", "Display Resolution",
+            "分辨率更改", "Resolución de pantalla",
+            "解像度変更がツールにあり、全iPhone・iPadのプリセットが重複なく揃い、キャンバス値の読み書きで他のキーが保たれ、壊れたファイルでは書き換えないことを確認します。実ファイルは変更しません。",
+            "Confirm Display Resolution is in Tools, that presets for every iPhone and iPad are present without duplicates, that reading and writing canvas values keeps other keys, and that a broken file is never overwritten. No real file is changed.",
+            "确认工具中有分辨率更改，全部 iPhone 与 iPad 预设齐全且无重复，读写画布数值时保留其他键，且不会覆盖损坏的文件。不更改真实文件。",
+            "Confirma que Resolución de pantalla está en Herramientas, que los preajustes de todos los iPhone y iPad están sin duplicados, que al leer y escribir el lienzo se conservan las demás claves y que un archivo dañado nunca se sobrescribe. No se cambia ningún archivo real."
+        ) { _ in
+            let presets = DisplayResolution.presets
+            let sizes = presets.map(\.size)
+            let existing = try? PropertyListSerialization.data(
+                fromPropertyList: ["canvas_width": 750,
+                                   "canvas_height": 1334,
+                                   "other": "kept"],
+                format: .binary, options: 0)
+            let written = existing.flatMap {
+                try? DisplayResolution.makeData(
+                    size: .init(width: 1125, height: 2436),
+                    existing: $0)
+            }
+            let keptOther = written.flatMap {
+                (try? PropertyListSerialization.propertyList(
+                    from: $0, format: nil)) as? [String: Any]
+            }?["other"] as? String
+            return verdict(
+                ToolRoute.allCases.contains(.resolution)
+                    && catalogueText.contains(
+                        MoreFeature.resolution.title)
+                    && !MoreFeature.resolution.listedInMoreTools
+                    && MoreFeature.resolution.dangerous
+                    && DisplayResolution.fileName
+                        == "com.apple.iokit.IOMobileGraphicsFamily.plist"
+                    && presets.count == 26
+                    && Set(sizes).count == sizes.count
+                    && presets.allSatisfy { $0.size.isValid }
+                    && sizes.contains(.init(width: 750, height: 1334))
+                    && sizes.contains(.init(width: 1125, height: 2436))
+                    && sizes.contains(.init(width: 1179, height: 2556))
+                    && sizes.contains(.init(width: 1206, height: 2622))
+                    && sizes.contains(.init(width: 1536, height: 2048))
+                    && sizes.contains(.init(width: 2048, height: 2732))
+                    && existing.flatMap(DisplayResolution.parse)
+                        == .init(width: 750, height: 1334)
+                    && written.flatMap(DisplayResolution.parse)
+                        == .init(width: 1125, height: 2436)
+                    && keptOther == "kept"
+                    && (try? DisplayResolution.makeData(
+                        size: .init(width: 750, height: 1334),
+                        existing: Data([0x00, 0x01]))) == nil
+                    && DisplayResolution.parse(Data()) == nil,
+                "resolution: presets and canvas values")
+        },
+        definition(
+            "auto-animation-speed",
+            "アニメーション速度", "Animation Speed",
+            "动画速度", "Velocidad de animación",
+            "アニメーション速度がツールのカスタマイズにあり、プリセットと範囲が正しく、係数の読み書きで他のキーが保たれ、壊れたファイルでは書き換えないことを確認します。実ファイルは変更しません。",
+            "Confirm Animation Speed is in Tools under Customization, that presets and the allowed range are correct, that reading and writing the coefficient keeps other keys, and that a broken file is never overwritten. No real file is changed.",
+            "确认工具的自定义中有动画速度，预设与允许范围正确，读写系数时保留其他键，且不会覆盖损坏的文件。不更改真实文件。",
+            "Confirma que Velocidad de animación está en Herramientas, en Personalización, que los preajustes y el rango permitido son correctos, que al leer y escribir el coeficiente se conservan las demás claves y que un archivo dañado nunca se sobrescribe. No se cambia ningún archivo real."
+        ) { _ in
+            let existing = try? PropertyListSerialization.data(
+                fromPropertyList: ["UIAnimationDragCoefficient": 1.0,
+                                   "other": "kept"],
+                format: .binary, options: 0)
+            let written = existing.flatMap {
+                try? AnimationSpeed.makeData(value: 0.5,
+                                             existing: $0)
+            }
+            let keptOther = written.flatMap {
+                (try? PropertyListSerialization.propertyList(
+                    from: $0, format: nil)) as? [String: Any]
+            }?["other"] as? String
+            return verdict(
+                ToolRoute.allCases.contains(.animationSpeed)
+                    && catalogueText.contains(
+                        MoreFeature.animationSpeed.title)
+                    && !MoreFeature.animationSpeed.listedInMoreTools
+                    && AnimationSpeed.fileName
+                        == "com.apple.UIKit.plist"
+                    && AnimationSpeed.key
+                        == "UIAnimationDragCoefficient"
+                    && AnimationSpeed.presets
+                        == [0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0]
+                    && AnimationSpeed.isValid(0.1)
+                    && AnimationSpeed.isValid(2.0)
+                    && !AnimationSpeed.isValid(0.05)
+                    && !AnimationSpeed.isValid(2.5)
+                    && existing.flatMap(AnimationSpeed.parse) == 1.0
+                    && written.flatMap(AnimationSpeed.parse) == 0.5
+                    && keptOther == "kept"
+                    && (try? AnimationSpeed.makeData(
+                        value: 0.5,
+                        existing: Data([0x00, 0x01]))) == nil
+                    && (try? AnimationSpeed.makeData(
+                        value: 3.0, existing: nil)) == nil
+                    && AnimationSpeed.parse(Data()) == nil,
+                "animation speed: presets and coefficient")
+        },
+        definition(
+            "auto-ipad-display",
+            "iPad向け表示調整", "iPad Display Settings",
+            "iPad 显示设置", "Ajustes de pantalla del iPad",
+            "iPad向け表示調整がその他のツールにあり、確認済みのiPad専用キーだけが重複なく揃い、オンで値が入りオフでキーが消えて他のキーが保たれることを確認します。実ファイルは変更しません。",
+            "Confirm iPad Display Settings is in More Tools, that only confirmed iPad-only keys are present without duplicates, and that switching on writes the value, switching off removes the key, and other keys are kept. No real file is changed.",
+            "确认更多工具中有 iPad 显示设置，仅包含已确认的 iPad 专用键且无重复，打开时写入数值、关闭时删除键，并保留其他键。不更改真实文件。",
+            "Confirma que Ajustes de pantalla del iPad está en Más herramientas, que solo hay claves confirmadas exclusivas del iPad sin duplicados, y que al activar se escribe el valor, al desactivar se quita la clave y se conservan las demás. No se cambia ningún archivo real."
+        ) { _ in
+            let items = IPadDisplay.items
+            let ids = items.map(\.id)
+            let floating = items.first {
+                $0.key == "UseFloatingTabBar"
+            }
+            let airPlay = items.first {
+                $0.key.hasPrefix(
+                    "SBExtendedDisplayOverrideSupportForAirPlay")
+            }
+            let base: [String: Any] = ["other": "kept"]
+            let floatingOn = floating.map {
+                IPadDisplay.edited(base, item: $0, on: true)
+            }
+            let floatingOff = floating.flatMap { item in
+                floatingOn.map {
+                    IPadDisplay.edited($0, item: item, on: false)
+                }
+            }
+            return verdict(
+                MoreFeature.ipadDisplay.listedInMoreTools
+                    && MoreFeature.ipadDisplay.dangerous
+                    && items.count == 13
+                    && Set(ids).count == ids.count
+                    && items.allSatisfy {
+                        IPadDisplay.paths.contains($0.path)
+                    }
+                    && floating?.path == IPadDisplay.uiKitPath
+                    && floating?.onValue == false
+                    && airPlay?.path
+                        == IPadDisplay.springBoardPath
+                    && airPlay?.onValue == true
+                    && floating.map {
+                        IPadDisplay.isOn($0, in: base)
+                    } == false
+                    && floating.flatMap { item in
+                        floatingOn.map {
+                            IPadDisplay.isOn(item, in: $0)
+                        }
+                    } == true
+                    && floatingOff?["UseFloatingTabBar"] == nil
+                    && floatingOff?["other"] as? String == "kept",
+                "iPad display: keys and toggle values")
+        },
+        definition(
+            "auto-alert-behaviour",
+            "警告と共有の挙動", "Alerts and Sharing Behaviour",
+            "警告与共享行为", "Comportamiento de avisos y uso compartido",
+            "警告と共有の挙動がツールの管理にあり、確認済みの3キーだけが重複なく揃い、オンで値が入りオフでキーが消えて他のキーが保たれ、壊れたファイルでは書き換えないことを確認します。実ファイルは変更しません。",
+            "Confirm Alerts and Sharing Behaviour is in Tools under Management, that only the three confirmed keys are present without duplicates, that switching on writes the value, switching off removes the key, other keys are kept, and a broken file is never overwritten. No real file is changed.",
+            "确认工具的管理中有警告与共享行为，仅包含已确认的 3 个键且无重复，打开时写入数值、关闭时删除键、保留其他键，且不会覆盖损坏的文件。不更改真实文件。",
+            "Confirma que Comportamiento de avisos y uso compartido está en Herramientas, en Gestión, que solo hay las tres claves confirmadas sin duplicados, que al activar se escribe el valor, al desactivar se quita la clave, se conservan las demás y un archivo dañado nunca se sobrescribe. No se cambia ningún archivo real."
+        ) { _ in
+            let allOn = Dictionary(uniqueKeysWithValues:
+                AlertBehavior.keys.map { ($0, true) })
+            let allOff = Dictionary(uniqueKeysWithValues:
+                AlertBehavior.keys.map { ($0, false) })
+            let existing = try? PropertyListSerialization.data(
+                fromPropertyList: ["SBDisableSnapshots": true,
+                                   "other": "kept"],
+                format: .binary, options: 0)
+            let written = existing.flatMap {
+                try? AlertBehavior.makeData(states: allOn,
+                                            existing: $0)
+            }
+            let cleared = written.flatMap {
+                try? AlertBehavior.makeData(states: allOff,
+                                            existing: $0)
+            }
+            let keptOther = cleared.flatMap {
+                (try? PropertyListSerialization.propertyList(
+                    from: $0, format: nil)) as? [String: Any]
+            }?["other"] as? String
+            return verdict(
+                ToolRoute.allCases.contains(.alertBehavior)
+                    && catalogueText.contains(
+                        MoreFeature.alertBehavior.title)
+                    && !MoreFeature.alertBehavior.listedInMoreTools
+                    && MoreFeature.alertBehavior.dangerous
+                    && AlertBehavior.fileName
+                        == ".GlobalPreferences.plist"
+                    && AlertBehavior.keys == [
+                        "SBSuppressNoSimAlert",
+                        "SBAllowNotificationsDuringScreenSharing",
+                        "SBDisableSnapshots",
+                    ]
+                    && Set(AlertBehavior.keys).count
+                        == AlertBehavior.keys.count
+                    && existing.flatMap(AlertBehavior.parse)
+                        == ["SBSuppressNoSimAlert": false,
+                            "SBAllowNotificationsDuringScreenSharing":
+                                false,
+                            "SBDisableSnapshots": true]
+                    && written.flatMap(AlertBehavior.parse) == allOn
+                    && cleared.flatMap(AlertBehavior.parse) == allOff
+                    && keptOther == "kept"
+                    && (try? AlertBehavior.makeData(
+                        states: allOn,
+                        existing: Data([0x00, 0x01]))) == nil
+                    && AlertBehavior.parse(Data()) == nil,
+                "alert behaviour: keys and toggle values")
+        },
+        definition(
+            "auto-watch-pairing",
+            "Apple Watchペアリング互換", "Apple Watch Pairing Compatibility",
+            "Apple Watch 配对兼容性", "Compatibilidad de enlace del Apple Watch",
+            "Apple Watchペアリング互換がツールにあり、確認済みの5キーだけが対象で、緩和で値が入り解除でキーが消えて他のキーが保たれ、壊れたファイルでは書き換えないことを確認します。実ファイルは変更しません。",
+            "Confirm Apple Watch Pairing Compatibility is in Tools, that only the five confirmed keys are targeted, that relaxing writes the values, turning it off removes the keys, other keys are kept, and a broken file is never overwritten. No real file is changed.",
+            "确认工具中有 Apple Watch 配对兼容性，仅针对已确认的 5 个键，放宽时写入数值、关闭时删除键、保留其他键，且不会覆盖损坏的文件。不更改真实文件。",
+            "Confirma que Compatibilidad de enlace del Apple Watch está en Herramientas, que solo se tocan las cinco claves confirmadas, que al ampliar se escriben los valores, al desactivar se quitan las claves, se conservan las demás y un archivo dañado nunca se sobrescribe. No se cambia ningún archivo real."
+        ) { _ in
+            let existing = try? PropertyListSerialization.data(
+                fromPropertyList: ["other": "kept"],
+                format: .binary, options: 0)
+            let relaxed = existing.flatMap {
+                try? WatchPairing.makeData(
+                    newer: true, maxVersion: 37,
+                    legacy: true, existing: $0)
+            }
+            let cleared = relaxed.flatMap {
+                try? WatchPairing.makeData(
+                    newer: false,
+                    maxVersion: WatchPairing.defaultMaxVersion,
+                    legacy: false, existing: $0)
+            }
+            let keptOther = cleared.flatMap {
+                (try? PropertyListSerialization.propertyList(
+                    from: $0, format: nil)) as? [String: Any]
+            }?["other"] as? String
+            return verdict(
+                ToolRoute.allCases.contains(.watchPairing)
+                    && catalogueText.contains(
+                        MoreFeature.watchPairing.title)
+                    && !MoreFeature.watchPairing.listedInMoreTools
+                    && MoreFeature.watchPairing.dangerous
+                    && WatchPairing.fileName
+                        == "com.apple.NanoRegistry.plist"
+                    && WatchPairing.keys.count == 5
+                    && Set(WatchPairing.keys).count == 5
+                    && relaxed.flatMap(WatchPairing.parse)
+                        == .values(max: 37, min: 1, minChip: 1,
+                                   minQuickSwitch: 1,
+                                   eolCleared: true)
+                    && relaxed.flatMap(WatchPairing.parse)?
+                        .newerUnlocked == true
+                    && relaxed.flatMap(WatchPairing.parse)?
+                        .legacyUnlocked == true
+                    && cleared.flatMap(WatchPairing.parse)
+                        == .values(max: nil, min: nil,
+                                   minChip: nil,
+                                   minQuickSwitch: nil,
+                                   eolCleared: false)
+                    && keptOther == "kept"
+                    && (try? WatchPairing.makeData(
+                        newer: true, maxVersion: 27,
+                        legacy: false, existing: nil)) == nil
+                    && (try? WatchPairing.makeData(
+                        newer: true, maxVersion: 37,
+                        legacy: true,
+                        existing: Data([0x00, 0x01]))) == nil
+                    && WatchPairing.parse(Data()) == nil,
+                "watch pairing: bounds and keys")
+        },
+        definition(
+            "auto-font-profile",
+            "フォントプロファイル作成", "Create Font Profile",
+            "创建字体描述文件", "Crear perfil de fuentes",
+            "フォントプロファイル作成がツールにあり、TrueTypeとOpenTypeだけを受け付け、コレクション形式を拒み、フォント1つにつきペイロード1つでプロファイルが作れることを確認します。実ファイルは変更しません。",
+            "Confirm Create Font Profile is in Tools, that only TrueType and OpenType are accepted, collection formats are refused, and a profile is built with one payload per font. No real file is changed.",
+            "确认工具中有创建字体描述文件，仅接受 TrueType 与 OpenType，拒绝集合格式，且每个字体生成一个负载。不更改真实文件。",
+            "Confirma que Crear perfil de fuentes está en Herramientas, que solo se aceptan TrueType y OpenType, que los formatos de colección se rechazan y que se crea un perfil con una carga por fuente. No se cambia ningún archivo real."
+        ) { _ in
+            let ttf = FontProfile.FontFile(
+                name: "Test.ttf",
+                data: Data([0x00, 0x01, 0x00, 0x00, 0x00]))
+            let otf = FontProfile.FontFile(
+                name: "Test.otf",
+                data: Data("OTTO".utf8) + Data([0x00]))
+            let profile = try? FontProfile.makeProfileData(
+                name: "Test", fonts: [ttf, otf])
+            let payloads = profile.flatMap {
+                (try? PropertyListSerialization.propertyList(
+                    from: $0, format: nil)) as? [String: Any]
+            }?["PayloadContent"] as? [[String: Any]]
+            return verdict(
+                ToolRoute.allCases.contains(.fontProfile)
+                    && catalogueText.contains(
+                        MoreFeature.fontProfile.title)
+                    && !MoreFeature.fontProfile.listedInMoreTools
+                    && !MoreFeature.fontProfile.dangerous
+                    && FontProfile.isSupportedFont(ttf.data)
+                    && FontProfile.isSupportedFont(otf.data)
+                    && !FontProfile.isSupportedFont(
+                        Data("ttcf".utf8) + Data([0x00]))
+                    && !FontProfile.isSupportedFont(Data())
+                    && payloads?.count == 2
+                    && payloads?.allSatisfy {
+                        $0["PayloadType"] as? String
+                            == "com.apple.font"
+                            && ($0["Font"] as? Data) != nil
+                    } == true
+                    && (try? FontProfile.makeProfileData(
+                        name: "Test", fonts: [])) == nil
+                    && (try? FontProfile.makeProfileData(
+                        name: "Test",
+                        fonts: [.init(
+                            name: "Test.ttc",
+                            data: Data("ttcf".utf8)
+                                + Data([0x00]))])) == nil,
+                "font profile: payloads and formats")
+        },
+        definition(
+            "auto-recipe-import",
+            "改造レシピ取り込み", "Import Modification Recipes",
+            "导入修改配方", "Importar recetas de modificación",
+            "改造レシピ取り込みがツールの管理にあり、.cowperationとtweak.jsonの差分が正しく作られ、届く範囲の外と対応していない操作が適用対象にならず、対応していない形式がエラーになることを確認します。実ファイルは変更しません。",
+            "Confirm Import Modification Recipes is in Tools under Management, that .cowperation and tweak.json diffs are built correctly, that out-of-reach paths and unsupported operations are never applied, and that unsupported formats are an error. No real file is changed.",
+            "确认工具的管理中有导入修改配方，.cowperation 与 tweak.json 的差异正确生成，可到达范围之外与不支持的操作不会被应用，且不支持的格式会报错。不更改真实文件。",
+            "Confirma que Importar recetas de modificación está en Herramientas, en Gestión, que las diferencias de .cowperation y tweak.json se crean bien, que las rutas fuera de alcance y las operaciones no compatibles nunca se aplican y que los formatos no compatibles dan error. No se cambia ningún archivo real."
+        ) { _ in
+            let recipePlist = try? PropertyListSerialization.data(
+                fromPropertyList: ["Key": true, "Same": 1],
+                format: .binary, options: 0)
+            let currentPlist = try? PropertyListSerialization.data(
+                fromPropertyList: ["Key": false, "Same": 1,
+                                   "Kept": "yes"],
+                format: .binary, options: 0)
+            let zipURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent(
+                    "pudd1e-auto-recipe-\(UUID().uuidString).zip")
+            var cowPlan: RecipeImport.Plan?
+            if let recipePlist {
+                try? MoreZip.write(entries: [
+                    .init(name: "Op/Info.plist", data: Data()),
+                    .init(name: "Op/Domains/HomeDomain/Library/Preferences/com.example.plist",
+                          data: recipePlist),
+                    .init(name: "Op/Domains/SystemPreferencesDomain/com.example.plist",
+                          data: recipePlist),
+                ], to: zipURL)
+                if let zipData = try? Data(contentsOf: zipURL) {
+                    cowPlan = try? RecipeImport.parse(
+                        data: zipData, fileName: "Op.cowperation") {
+                        _ in currentPlist
+                    }
+                }
+                try? FileManager.default.removeItem(at: zipURL)
+            }
+            let tweak = Data("""
+            {"operations":[
+              {"type":"removing","originPath":"/var/mobile/Library/Preferences/com.example.plist"},
+              {"type":"supervise"},
+              {"type":"removing","originPath":"/System/Library/com.example.plist"}
+            ]}
+            """.utf8)
+            let tweakPlan = try? RecipeImport.parse(
+                data: tweak, fileName: "tweak.json") { _ in
+                currentPlist
+            }
+            let merged = cowPlan?.changes.first.flatMap {
+                $0.newData.flatMap {
+                    (try? PropertyListSerialization.propertyList(
+                        from: $0, format: nil)) as? [String: Any]
+                }
+            }
+            return verdict(
+                ToolRoute.allCases.contains(.recipeImport)
+                    && catalogueText.contains(
+                        MoreFeature.recipeImport.title)
+                    && !MoreFeature.recipeImport.listedInMoreTools
+                    && MoreFeature.recipeImport.dangerous
+                    && cowPlan?.format == ".cowperation"
+                    && cowPlan?.changes.count == 1
+                    && cowPlan?.changes.first?.path
+                        == "/private/var/mobile/Library/Preferences/com.example.plist"
+                    && cowPlan?.changes.first?.keyDiffs.count == 1
+                    && cowPlan?.changes.first?.keyDiffs.first?.key
+                        == "Key"
+                    && cowPlan?.skipped.count == 1
+                    && merged?["Kept"] as? String == "yes"
+                    && tweakPlan?.changes.count == 1
+                    && tweakPlan?.changes.first?.isDelete == true
+                    && tweakPlan?.skipped.count == 2
+                    && RecipeImport.reachable(
+                        "/var/mobile/Library/Preferences/a.plist")
+                    && !RecipeImport.reachable(
+                        "/private/var/mobile/Library/../Preferences/a.plist")
+                    && !RecipeImport.reachable("/System/Library/a.plist")
+                    && (try? RecipeImport.parse(
+                        data: Data("nope".utf8),
+                        fileName: "x.bin") { _ in nil }) == nil,
+                "recipe import: formats, diff and reach")
+        },
+        definition(
+            "auto-nfc-tag",
+            "NFCタグ読み書き", "NFC Tag Reader and Writer",
+            "NFC 标签读写", "Leer y escribir etiquetas NFC",
+            "NFCタグ読み書きがその他のツールにあり、テキストとURLの記録を作って読み戻せ、空やURLでない入力では作らないことを確認します。実タグには触れません。",
+            "Confirm NFC Tag Reader and Writer is in More Tools, that text and URL records can be made and read back, and that empty or non-URL input makes nothing. No real tag is touched.",
+            "确认更多工具中有 NFC 标签读写，文本与 URL 记录可创建并读回，空输入或非 URL 输入不会创建任何内容。不触碰真实标签。",
+            "Confirma que Leer y escribir etiquetas NFC está en Más herramientas, que los registros de texto y URL se pueden crear y leer, y que una entrada vacía o que no sea URL no crea nada. No se toca ninguna etiqueta real."
+        ) { _ in
+            let text = NFCTag.makePayload(text: "hello",
+                                          isURL: false)
+            let url = NFCTag.makePayload(
+                text: "https://example.com", isURL: true)
+            return verdict(
+                MoreFeature.nfcTag.listedInMoreTools
+                    && !MoreFeature.nfcTag.dangerous
+                    && text.map { NFCTag.describe($0).value }
+                        == "hello"
+                    && url.map { NFCTag.describe($0).value }
+                        == "https://example.com"
+                    && NFCTag.makePayload(text: "  ",
+                                          isURL: false) == nil
+                    && NFCTag.makePayload(text: "not a url",
+                                          isURL: true) == nil
+                    && NFCTag.decodeURI(Data([0x04])
+                        + Data("example.com".utf8))
+                        == "https://example.com"
+                    && NFCTag.decodeURI(Data([0xFF])) == nil,
+                "NFC tag: records and decoding")
+        },
+        definition(
+            "auto-file-vault",
+            "暗号化ファイル金庫", "Encrypted File Vault",
+            "加密文件金库", "Caja fuerte de archivos cifrados",
+            "暗号化ファイル金庫がその他のツールにあり、正しいパスワードでだけ中身が戻り、違うパスワードや壊れたデータでは開けないことを確認します。実ファイルは変更しません。",
+            "Confirm Encrypted File Vault is in More Tools, that only the correct password brings the contents back, and that a wrong password or broken data cannot open it. No real file is changed.",
+            "确认更多工具中有加密文件金库，只有正确密码能恢复内容，错误密码或损坏数据无法打开。不更改真实文件。",
+            "Confirma que Caja fuerte de archivos cifrados está en Más herramientas, que solo la contraseña correcta recupera el contenido y que una contraseña incorrecta o datos dañados no pueden abrirlo. No se cambia ningún archivo real."
+        ) { _ in
+            let plain = Data("vault round trip".utf8)
+            let blob = try? FileVault.encrypt(
+                plain, password: "correct horse",
+                iterations: 1_000)
+            return verdict(
+                MoreFeature.fileVault.listedInMoreTools
+                    && !MoreFeature.fileVault.dangerous
+                    && FileVault.iterations >= 100_000
+                    && blob != nil
+                    && blob.map { $0 != plain } == true
+                    && blob.flatMap {
+                        FileVault.decrypt($0,
+                                          password: "correct horse",
+                                          iterations: 1_000)
+                    } == plain
+                    && blob.flatMap {
+                        FileVault.decrypt($0,
+                                          password: "wrong",
+                                          iterations: 1_000)
+                    } == nil
+                    && FileVault.decrypt(Data([0x00, 0x01]),
+                                         password: "correct horse",
+                                         iterations: 1_000) == nil,
+                "file vault: encrypt and decrypt")
         },
         definition(
             "auto-deleted-items",

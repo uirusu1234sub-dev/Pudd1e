@@ -61,8 +61,12 @@ struct ToolsView: View {
         var list: [Item] = [
         // Management first; the three customization hubs sit
         // later, after browsing and creation.
-        Item(route: .individualSettings, section: L("管理"), title: L("個別設定"), symbol: "list.bullet.rectangle.fill", color: .indigo, detail: L("Gestaltの全項目を1つずつ切り替えます"),
-             keywords: CL("Gestalt キー編集 危険な項目 危険な項目の有効化", "Gestalt key editing dangerous items enable dangerous items", "Gestalt 键编辑 危险项目 启用危险项目", "Gestalt edición de claves elementos peligrosos activar elementos peligrosos")),
+        Item(route: .recipeImport, section: L("管理"),
+             title: MoreFeature.recipeImport.title,
+             symbol: MoreFeature.recipeImport.symbol,
+             color: MoreFeature.recipeImport.color,
+             detail: MoreFeature.recipeImport.detail,
+             keywords: CL("改造レシピ 取り込み cowperation Cowabunga PureKFD tweak.json 差分 プレビュー 適用 復元 危険な項目", "modification recipe import cowperation Cowabunga PureKFD tweak.json diff preview apply restore dangerous items", "修改配方 导入 cowperation Cowabunga PureKFD tweak.json 差异 预览 应用 恢复 危险项目", "receta de modificación importar cowperation Cowabunga PureKFD tweak.json diferencias vista previa aplicar restaurar elementos peligrosos")),
         Item(route: .backups, section: L("管理"), title: L("バックアップ"),
              symbol: "clock.arrow.circlepath", color: .green,
              detail: CL("作成、復元、書き出し", "Create, restore and export", "创建、恢复与导出", "Crear, restaurar y exportar"),
@@ -78,6 +82,30 @@ struct ToolsView: View {
              color: MoreFeature.splashAds.color,
              detail: MoreFeature.splashAds.detail,
              keywords: CL("広告 起動画面 キャッシュ 封鎖", "ads splash cache block", "广告 启动 缓存 封锁", "anuncios inicio caché bloquear")),
+        Item(route: .screenTime, section: L("管理"),
+             title: MoreFeature.screenTime.title,
+             symbol: MoreFeature.screenTime.symbol,
+             color: MoreFeature.screenTime.color,
+             detail: MoreFeature.screenTime.detail,
+             keywords: CL("スクリーンタイム ScreenTimeAgent 無効化 制限 再起動", "Screen Time ScreenTimeAgent disable restrictions restart", "屏幕使用时间 ScreenTimeAgent 禁用 限制 重启", "Tiempo de uso ScreenTimeAgent desactivar restricciones reinicio")),
+        Item(route: .resolution, section: L("管理"),
+             title: MoreFeature.resolution.title,
+             symbol: MoreFeature.resolution.symbol,
+             color: MoreFeature.resolution.color,
+             detail: MoreFeature.resolution.detail,
+             keywords: CL("解像度 キャンバス 画面サイズ プリセット 手動 縦横比 リスプリング 再起動", "resolution canvas display size presets manual aspect ratio respring restart", "分辨率 画布 屏幕尺寸 预设 手动 纵横比 注销 重启", "resolución lienzo tamaño de pantalla preajustes manual relación de aspecto respring reinicio")),
+        Item(route: .alertBehavior, section: L("管理"),
+             title: MoreFeature.alertBehavior.title,
+             symbol: MoreFeature.alertBehavior.symbol,
+             color: MoreFeature.alertBehavior.color,
+             detail: MoreFeature.alertBehavior.detail,
+             keywords: CL("警告 SIMカード 画面共有 通知バナー App Switcher スナップショット SBSuppressNoSimAlert SBAllowNotificationsDuringScreenSharing SBDisableSnapshots リスプリング 再起動", "alerts No SIM screen sharing notification banners App Switcher snapshots SBSuppressNoSimAlert SBAllowNotificationsDuringScreenSharing SBDisableSnapshots respring restart", "警告 SIM 卡 屏幕共享 通知横幅 App 切换器 快照 SBSuppressNoSimAlert SBAllowNotificationsDuringScreenSharing SBDisableSnapshots 注销 重启", "avisos sin SIM pantalla compartida banners selector de apps instantáneas SBSuppressNoSimAlert SBAllowNotificationsDuringScreenSharing SBDisableSnapshots respring reinicio")),
+        Item(route: .watchPairing, section: L("管理"),
+             title: MoreFeature.watchPairing.title,
+             symbol: MoreFeature.watchPairing.symbol,
+             color: MoreFeature.watchPairing.color,
+             detail: MoreFeature.watchPairing.detail,
+             keywords: CL("Apple Watch ペアリング 互換 watchOS NanoRegistry 古い 新しい 再起動", "Apple Watch pairing compatibility watchOS NanoRegistry older newer restart", "Apple Watch 配对 兼容性 watchOS NanoRegistry 旧款 更新 重启", "Apple Watch enlace compatibilidad watchOS NanoRegistry antiguo nuevo reinicio")),
         Item(route: .ringtones, section: L("管理"),
              title: MoreFeature.ringtones.title,
              symbol: MoreFeature.ringtones.symbol,
@@ -90,6 +118,12 @@ struct ToolsView: View {
         Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
         Item(route: .wallpaper, section: L("作成"), title: L("壁紙"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認と壁紙の作成"),
              keywords: CL("壁紙 tendies batter 常時表示", "wallpaper tendies batter always-on display", "壁纸 tendies batter 全天候显示", "fondo tendies batter pantalla siempre activa")),
+        Item(route: .fontProfile, section: L("作成"),
+             title: MoreFeature.fontProfile.title,
+             symbol: MoreFeature.fontProfile.symbol,
+             color: MoreFeature.fontProfile.color,
+             detail: MoreFeature.fontProfile.detail,
+             keywords: CL("フォント プロファイル 構成プロファイル ttf otf TrueType OpenType インストール", "font profile configuration profile ttf otf TrueType OpenType install", "字体 描述文件 配置描述文件 ttf otf TrueType OpenType 安装", "fuente perfil perfil de configuración ttf otf TrueType OpenType instalar")),
         Item(route: .candidates, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              title: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              symbol: "paintpalette.fill", color: .pink,
@@ -99,12 +133,18 @@ struct ToolsView: View {
              title: CL("その他のツール", "More Tools", "更多工具", "Más herramientas"),
              symbol: "wrench.and.screwdriver.fill", color: .orange,
              detail: CL("アプリデータ、共有、診断など", "App data, sharing, diagnostics and more", "应用数据、共享、诊断等", "Datos de apps, uso compartido, diagnóstico y más"),
-             keywords: CL("アプリデータのバックアップ・移行 証明書が切れる前のアプリデータ退避 Wi-Fiファイル共有 ストレージ分析と重複ファイル探し クラッシュログの確認 ボイスメモとSafariブックマークの書き出し ネットワーク診断 ショートカット連携", "App Data Backup and Transfer Evacuate App Data Before Signing Expires Wi-Fi File Sharing Storage Analysis and Duplicates Crash Logs Export Voice Memos and Safari Bookmarks Network Diagnostics Shortcuts", "应用数据备份与迁移 签名到期前暂存应用数据 Wi-Fi 文件共享 存储分析与重复文件 崩溃日志 导出语音备忘录与 Safari 书签 网络诊断 快捷指令", "Copia y transferencia de datos de apps Resguardar datos antes de que caduque la firma Compartir archivos por Wi-Fi Análisis de almacenamiento y duplicados Registros de fallos Exportar notas de voz y marcadores de Safari Diagnóstico de red Atajos")),
+             keywords: CL("スクリーンタイムの無効化 解像度変更 iPad向け表示調整 フローティングタブバー Stage Manager Dock ウィンドウ アニメーション速度 警告と共有の挙動 アプリデータのバックアップ・移行 証明書が切れる前のアプリデータ退避 Wi-Fiファイル共有 ストレージ分析と重複ファイル探し クラッシュログの確認 ボイスメモとSafariブックマークの書き出し ネットワーク診断 ショートカット連携 NFCタグ読み書き タグ テキスト URL 暗号化ファイル金庫 パスワード 暗号化 保管", "Disable Screen Time Display Resolution iPad Display Settings floating tab bar Stage Manager Dock windows Animation Speed Alerts and Sharing Behaviour App Data Backup and Transfer Evacuate App Data Before Signing Expires Wi-Fi File Sharing Storage Analysis and Duplicates Crash Logs Export Voice Memos and Safari Bookmarks Network Diagnostics Shortcuts NFC Tag Reader and Writer tag text URL Encrypted File Vault password encrypt keep", "禁用屏幕使用时间 分辨率更改 iPad 显示设置 浮动标签栏 台前调度 程序坞 窗口 动画速度 警告与共享行为 应用数据备份与迁移 签名到期前暂存应用数据 Wi-Fi 文件共享 存储分析与重复文件 崩溃日志 导出语音备忘录与 Safari 书签 网络诊断 快捷指令 NFC 标签读写 标签 文本 URL 加密文件金库 密码 加密 保管", "Desactivar Tiempo de uso Resolución de pantalla Ajustes de pantalla del iPad barra de pestañas flotante Organizador visual Dock ventanas Velocidad de animación Comportamiento de avisos y uso compartido Copia y transferencia de datos de apps Resguardar datos antes de que caduque la firma Compartir archivos por Wi-Fi Análisis de almacenamiento y duplicados Registros de fallos Exportar notas de voz y marcadores de Safari Diagnóstico de red Atajos Leer y escribir etiquetas NFC etiqueta texto URL Caja fuerte de archivos cifrados contraseña cifrar guardar")),
         Item(route: .workshops, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              title: CL("工房と監査", "Workshops and Audit", "工坊与审计", "Talleres y auditoría"),
              symbol: "hammer.fill", color: .indigo,
              detail: CL("部分リセット、書き出し、ロック画面、センサーなど", "Partial reset, exports, lock screen, sensors and more", "部分重置、导出、锁定屏幕、传感器等", "Restablecimiento parcial, exportaciones, pantalla bloqueada, sensores y más"),
              keywords: CL("アプリごとの部分リセット アプリごとの強制言語・地域設定 アプリ内Webデータの監査と削除 構成プロファイル工房 ロック画面フットノート文字 ロック画面の挙動調整 ホーム画面と通知まわりの小物 メッセージのアーカイブと書き出し 写真ライブラリの原本監査と書き出し 留守番電話と通話履歴の書き出し Podcastとミュージックの統計と書き出し センサー工房", "Per-App Partial Reset Per-App Language and Region In-App Web Data Audit and Removal Configuration Profile Workshop Lock Screen Footnote Lock Screen Behavior Home Screen and Notification Extras Messages Archive and Export Photo Library Originals Audit and Export Voicemail and Call History Export Podcast and Music Statistics and Export Sensor Workshop", "按应用部分重置 按应用强制语言与地区 应用内 Web 数据审计与删除 配置描述文件工坊 锁定屏幕脚注文字 锁定屏幕行为调整 主屏幕与通知小调整 信息存档与导出 照片图库原图审计与导出 语音信箱与通话记录导出 播客与音乐统计与导出 传感器工坊", "Restablecimiento parcial por app Idioma y región por app Auditoría y borrado de datos web Taller de perfiles de configuración Texto al pie de la pantalla bloqueada Comportamiento de la pantalla bloqueada Extras de inicio y notificaciones Archivo y exportación de mensajes Auditoría y exportación de originales Exportar buzón de voz y llamadas Estadísticas y exportación de podcasts y música Taller de sensores")),
+        Item(route: .animationSpeed, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
+             title: MoreFeature.animationSpeed.title,
+             symbol: MoreFeature.animationSpeed.symbol,
+             color: MoreFeature.animationSpeed.color,
+             detail: MoreFeature.animationSpeed.detail,
+             keywords: CL("アニメーション 速度 速い 遅い UIAnimationDragCoefficient リスプリング 再起動", "animation speed faster slower UIAnimationDragCoefficient respring restart", "动画 速度 更快 更慢 UIAnimationDragCoefficient 注销 重启", "animación velocidad más rápida más lenta UIAnimationDragCoefficient respring reinicio")),
         Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue,
              detail: CL("匿名で送信、ログと解析結果", "Send anonymously with logs and analysis", "匿名发送，附日志与分析结果", "Envío anónimo con registros y análisis"),
              keywords: CL("結果 送信 ログ 解析 Gmail メール", "results send logs analysis email", "结果 发送 日志 分析 邮件", "resultados enviar registros análisis correo")),
@@ -226,7 +266,6 @@ struct ToolsView: View {
                 case .feedback: FeedbackView()
                 case .languageFeedback: LanguageFeedbackView()
                 case .developer: DeveloperView()
-                case .individualSettings: IndividualSettingsView()
                 case .files: FileBrowserView()
                 case .apps: AppsView()
                 case .backups: BackupsView(showsSettingsButton: false)
@@ -239,6 +278,13 @@ struct ToolsView: View {
                 case .workshops: WorkshopsView()
                 case .splashAds: MoreDetailView(feature: .splashAds)
                 case .ringtones: MoreDetailView(feature: .ringtones)
+                case .screenTime: MoreDetailView(feature: .screenTime)
+                case .resolution: MoreDetailView(feature: .resolution)
+                case .animationSpeed: MoreDetailView(feature: .animationSpeed)
+                case .recipeImport: MoreDetailView(feature: .recipeImport)
+                case .alertBehavior: MoreDetailView(feature: .alertBehavior)
+                case .watchPairing: MoreDetailView(feature: .watchPairing)
+                case .fontProfile: MoreDetailView(feature: .fontProfile)
                 }
             }
         }

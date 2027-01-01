@@ -3,15 +3,16 @@
 import SwiftUI
 
 enum ToolRoute: String, Hashable, CaseIterable {
-    case profilesAndCode, feedback, languageFeedback, developer, individualSettings, files, apps, backups, history
+    case profilesAndCode, feedback, languageFeedback, developer, files, apps, backups, history
     case wallpaper
     case appearance
     case spoof, candidates, moreFeatures, workshops
-    case splashAds, ringtones
+    case splashAds, ringtones, screenTime, resolution, animationSpeed, alertBehavior
+    case watchPairing, fontProfile, recipeImport
 }
 
 /// Destinations below the presets tab. The key editor lives at
-/// the bottom of Presets; individual settings live in Tools.
+/// the bottom of Presets.
 enum PresetRoute: String, Hashable, CaseIterable {
     case keys
 }
