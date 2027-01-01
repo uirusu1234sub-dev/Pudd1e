@@ -4,7 +4,7 @@
 
 iPhone / iPad 向けの MobileGestalt カスタマイズアプリです。脱獄せずに機能フラグを切り替え、通常は表示されない設定や機能を試すことができます。設定の適用、バックアップ、復元はすべて端末上だけで完結します。
 
-最初の公開バージョンは **27** で、2027年1月1日の公開を予定しています。リリース版 **27** を準備中で、まだ公開されていません。
+最初の公開バージョン **27** を、2027年1月1日に公開しました。
 
 画面は日本語、英語、中国語（簡体字）、スペイン語に対応し、システム言語にも合わせられます。ライト／ダークはシステム設定に自動で追従し、アイコンには SF Symbols を使用しています。アプリアイコンは背景のないLiquid Glassのレイヤー形式で、ライト／ダーク／ホーム画面の色合い表示でも形と階調が保たれるよう調整しています。
 
@@ -43,7 +43,7 @@ Dynamic Island を常に描画する設定は、何も表示されていない�
 
 ## インストール
 
-IPA は [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases) で公開します。最初の公開バージョン 27 は 2027年1月1日の公開を予定しています。
+IPA は [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases) で公開しています。最新版は [Pudd1e 27](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases/download/v27/Pudd1e-27.ipa) です。
 
 1. IPA をダウンロードします
 2. siboot、SideStore、AltStore などで署名してインストールします。PC は不要です
