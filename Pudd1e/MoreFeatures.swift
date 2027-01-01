@@ -1798,7 +1798,7 @@ struct MoreAppDataView: View {
             let source = safety.appendingPathComponent(sub).path
             guard FileManager.default.fileExists(atPath: source)
             else { continue }
-            let done = (try? store.withAccessPath(container) {
+            let done = (try? store.withAccessPath(container) { () -> Void in
                 let destination = container + "/" + sub
                 MoreFiles.flushTree(destination)
                 if FileManager.default.fileExists(atPath: destination) {
@@ -2139,7 +2139,7 @@ struct MoreEvacuationView: View {
                 let source = safety.appendingPathComponent(sub).path
                 guard FileManager.default.fileExists(atPath: source)
                 else { continue }
-                let ok = (try? store.withAccessPath(container) {
+                let ok = (try? store.withAccessPath(container) { () -> Void in
                     let destination = container + "/" + sub
                     MoreFiles.flushTree(destination)
                     if FileManager.default
