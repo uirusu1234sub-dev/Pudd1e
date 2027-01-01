@@ -4,7 +4,7 @@
 
 A MobileGestalt customization app for iPhone and iPad. Switch feature flags without a jailbreak and try settings and features that are normally hidden. Applying changes, backing up, and restoring all happen entirely on the device.
 
-The first public release is **27**, planned for January 1, 2027. Release **27** is being prepared and has not been published yet.
+The first public release, **27**, was published on January 1, 2027.
 
 The interface is available in Japanese, English, Simplified Chinese, and Spanish, and can follow the system language. Light and dark modes follow the system setting, icons are SF Symbols, and the app icon uses background-free layered Liquid Glass artwork adjusted to keep its shape and tones in light, dark and the Home Screen tinted appearance.
 
@@ -43,7 +43,7 @@ The always-render Dynamic Island setting keeps Dynamic Island itself drawn even 
 
 ## Installation
 
-The IPA is published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases). The first public release, 27, is planned for January 1, 2027.
+The IPA is published at [Pudd1e-releases](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases). The latest release is [Pudd1e 27](https://github.com/uirusu1234sub-dev/Pudd1e-releases/releases/download/v27/Pudd1e-27.ipa).
 
 1. Download the IPA
 2. Sign and install it with siboot, SideStore, AltStore, or similar. No computer is needed
