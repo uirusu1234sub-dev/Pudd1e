@@ -69,7 +69,7 @@ The first public release is 27. After that, versions follow the release date as 
 
 ## Updates
 
-The app checks for new versions at launch (at most every 6 hours) and in Info > Software Update, and notifies you with a tab badge and a Home notice. Download the IPA from the update screen and pass it to your signing tool via the share sheet. iOS does not allow an app to install an IPA directly.
+The app checks for new versions at launch (at most every 6 hours) and in Info > Software Update. Beta builds also look at GitHub pre-releases as update candidates, while release builds never offer a beta as an update. It notifies you with a tab badge and a Home notice. Download the IPA from the update screen and pass it to your signing tool via the share sheet. iOS does not allow an app to install an IPA directly.
 
 ## Feedback
 

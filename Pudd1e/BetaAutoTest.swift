@@ -2370,6 +2370,14 @@ enum BetaAutoTestCatalogue {
             "ipaURL":"https://example.com/Pudd1e-27.ipa"}
             """.utf8)
             let parsed = (try? UpdateChecker.parse(manifest)) ?? nil
+            let withBeta = Data("""
+            {"version":"27","build":15,"notes":"n",\
+            "ipaURL":"https://example.com/Pudd1e-27.ipa",\
+            "prerelease":{"version":"27.1 Beta 1","build":15,\
+            "notes":"b",\
+            "ipaURL":"https://example.com/Pudd1e-27.1-Beta1.ipa"}}
+            """.utf8)
+            let candidates = (try? UpdateChecker.parseAll(withBeta)) ?? []
             return verdict(
                 UpdateChecker.isNewer("27", than: "27 Release Beta 1")
                     && UpdateChecker.isNewer(
@@ -2383,6 +2391,13 @@ enum BetaAutoTestCatalogue {
                         "27.2.3 Beta 4", than: "27.2.3 Beta 3")
                     && !UpdateChecker.isNewer("27 Beta 12", than: "27")
                     && parsed?.version == "27"
+                    && candidates.count == 2
+                    && candidates.contains {
+                        $0.version == "27.1 Beta 1"
+                            && $0.prerelease == true
+                    }
+                    && UpdateChecker.isNewer("27.1 Beta 1",
+                                             than: "27")
                     && UpdateChecker.isIPAURL(
                         "https://example.com/Pudd1e-27.ipa")
                     && !UpdateChecker.isIPAURL(

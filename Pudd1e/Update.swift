@@ -7,7 +7,12 @@
 //
 //   { "version": "27", "build": 16, "notes": "…",
 //     "ipaURL": "https://…/Pudd1e-27.ipa",
-//     "releasedAt": "2027-01-01" }
+//     "releasedAt": "2027-01-01",
+//     "prerelease": { "version": "27.1 Beta 1", … } }
+//
+// The optional prerelease entry points at the newest GitHub
+// pre-release. Beta builds consider it as an update candidate;
+// release builds never offer a beta as an update.
 //
 // One IPA is published per version, for iOS 26 and later.
 // A GitHub Releases "latest" API URL also works: tag_name / body /
@@ -22,6 +27,9 @@ struct UpdateInfo: Codable, Equatable {
     var notes: String
     var ipaURL: String
     var releasedAt: String?
+    /// True when this candidate is a beta / pre-release.
+    /// Optional so caches written by older builds still decode.
+    var prerelease: Bool?
 }
 
 @MainActor
@@ -99,8 +107,30 @@ final class UpdateChecker: ObservableObject {
     /// Is `info` newer than the installed build? A same-version
     /// re-release counts when its build number is higher.
     func isNewerThanInstalled(_ info: UpdateInfo) -> Bool {
-        Self.isNewer(info.version, than: currentVersion)
+        // A release build is never offered a beta as an
+        // update. Beta builds may move to a newer beta or
+        // to the release.
+        if !BetaBuild.isBeta(version: currentVersion),
+           info.prerelease == true
+            || BetaBuild.isBeta(version: info.version) {
+            return false
+        }
+        return Self.isNewer(info.version, than: currentVersion)
             || (info.version == currentVersion && (info.build ?? 0) > currentBuild)
+    }
+
+    /// The best update candidate for the installed build:
+    /// the newest entry that is actually newer, honouring
+    /// the release/beta rule above.
+    func bestCandidate(from candidates: [UpdateInfo]) -> UpdateInfo? {
+        candidates
+            .filter { isNewerThanInstalled($0) }
+            .max { a, b in
+                if a.version != b.version {
+                    return Self.isNewer(b.version, than: a.version)
+                }
+                return (a.build ?? 0) < (b.build ?? 0)
+            }
     }
 
     func checkOnLaunch() async {
@@ -145,13 +175,13 @@ final class UpdateChecker: ObservableObject {
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
                 throw URLError(.badServerResponse)
             }
-            let parsed = try Self.parse(data)
+            let candidates = try Self.parseAll(data)
             lastChecked = Date()
             UserDefaults.standard.set(Date().timeIntervalSince1970,
                                       forKey: "poth0le.updateLastCheck")
-            // nil means the manifest carries no IPA yet: that
-            // is "no update here", not an error.
-            if let info = parsed, isNewerThanInstalled(info) {
+            // No candidate means the manifest carries no IPA
+            // yet: that is "no update here", not an error.
+            if let info = bestCandidate(from: candidates) {
                 available = info
                 notifyIfNeeded(info)
                 if let encoded = try? JSONEncoder().encode(info) {
@@ -177,44 +207,94 @@ final class UpdateChecker: ObservableObject {
     /// Returns nil when the manifest carries no usable IPA yet:
     /// that is "no update here", not an error.
     static func parse(_ data: Data) throws -> UpdateInfo? {
+        try parseAll(data).first { $0.prerelease != true }
+    }
+
+    /// Every update candidate in the payload: the release
+    /// entry plus the optional pre-release entry, or a
+    /// GitHub Releases list (newest first, pre-releases
+    /// included) / latest payload.
+    static func parseAll(_ data: Data) throws -> [UpdateInfo] {
+        struct Entry: Decodable {
+            var version: String
+            var build: Int?
+            var notes: String?
+            var ipaURL: String?
+            var releasedAt: String?
+            func info(prerelease: Bool) -> UpdateInfo? {
+                guard let ipaURL, UpdateChecker.isIPAURL(ipaURL) else {
+                    return nil
+                }
+                return UpdateInfo(version: version,
+                                  build: build,
+                                  notes: notes ?? "",
+                                  ipaURL: ipaURL,
+                                  releasedAt: releasedAt,
+                                  prerelease: prerelease)
+            }
+        }
         struct Manifest: Decodable {
             var version: String
             var build: Int?
             var notes: String?
             var ipaURL: String?
             var releasedAt: String?
+            var prerelease: Entry?
         }
         if let manifest = try? JSONDecoder().decode(Manifest.self, from: data) {
-            guard let ipaURL = manifest.ipaURL, isIPAURL(ipaURL) else {
-                return nil
-            }
-            return UpdateInfo(version: manifest.version,
-                              build: manifest.build,
-                              notes: manifest.notes ?? "",
-                              ipaURL: ipaURL,
-                              releasedAt: manifest.releasedAt)
+            let stable = Entry(version: manifest.version,
+                               build: manifest.build,
+                               notes: manifest.notes,
+                               ipaURL: manifest.ipaURL,
+                               releasedAt: manifest.releasedAt)
+                .info(prerelease: false)
+            let beta = manifest.prerelease?.info(prerelease: true)
+            return [stable, beta].compactMap { $0 }
         }
         struct Release: Decodable {
             struct Asset: Decodable { let name: String; let browser_download_url: String }
             let tag_name: String
             let body: String?
             let published_at: String?
+            let prerelease: Bool?
             let assets: [Asset]
+            var info: UpdateInfo? {
+                // Tags look like v27 or v27.1-beta1; the
+                // version shown is derived from the IPA
+                // asset name when it carries one.
+                let tag = tag_name.trimmingCharacters(
+                    in: CharacterSet(charactersIn: "vV"))
+                let asset = assets.first {
+                    $0.name.hasSuffix(".ipa")
+                }
+                guard let ipa = asset,
+                      UpdateChecker.isIPAURL(ipa.browser_download_url)
+                else { return nil }
+                var version = tag
+                if let range = ipa.name.range(of: "Pudd1e-"),
+                   ipa.name.hasSuffix(".ipa") {
+                    version = String(ipa.name[range.upperBound...]
+                        .dropLast(4))
+                        .replacingOccurrences(of: "-Beta",
+                                              with: " Beta ")
+                        .replacingOccurrences(of: "-beta",
+                                              with: " Beta ")
+                        .replacingOccurrences(of: "  ",
+                                              with: " ")
+                }
+                return UpdateInfo(
+                    version: version, build: nil,
+                    notes: body ?? "",
+                    ipaURL: ipa.browser_download_url,
+                    releasedAt: published_at,
+                    prerelease: prerelease ?? false)
+            }
+        }
+        if let list = try? JSONDecoder().decode([Release].self, from: data) {
+            return list.compactMap(\.info)
         }
         let release = try JSONDecoder().decode(Release.self, from: data)
-        let version = release.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
-        let wanted = "Pudd1e-\(version).ipa"
-        let asset = release.assets.first { $0.name == wanted }
-            ?? release.assets.first {
-                $0.name.hasSuffix(".ipa") && $0.name.contains(version)
-            }
-        guard let ipa = asset, isIPAURL(ipa.browser_download_url) else {
-            return nil
-        }
-        return UpdateInfo(version: version, build: nil,
-                          notes: release.body ?? "",
-                          ipaURL: ipa.browser_download_url,
-                          releasedAt: release.published_at)
+        return [release.info].compactMap { $0 }
     }
 
     /// Detection-based reminder: the moment a newly published
