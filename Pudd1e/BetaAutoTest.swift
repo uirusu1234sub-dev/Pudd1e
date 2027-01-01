@@ -53,7 +53,9 @@ struct BetaAutoTestEvidence {
 }
 
 @MainActor
-final class BetaAutoTestContext {}
+final class BetaAutoTestContext {
+    var photoRoundTrip: Bool?
+}
 
 struct BetaAutoTestDefinition: Identifiable {
     let id: String
@@ -566,32 +568,29 @@ enum BetaAutoTestCatalogue {
         return (extra["key"] as? NSNumber)?.intValue == 1
     }
 
-    /// The removed Quick Start-style sphere, background
-    /// pixels, camera reading, effect playback and photo
-    /// reading test must not return to the catalogue or
-    /// the routes. Legitimate camera features elsewhere,
-    /// such as Wi-Fi file-sharing captures, are untouched.
-    private static func quickStartIsAbsent() -> Bool {
-        !containsAny(catalogueText, [
-            "青い粒子", "青い粒の球", "背景の細かい画素",
-            "カメラで読み取る", "読み取りテスト",
-            "エフェクト再生",
-            "blue particles", "blue-grain sphere",
-            "fine background pixels", "Read with the Camera",
-            "Reading Test", "Effect Playback",
-            "partículas azules", "esfera de granos azules",
-            "píxeles finos de fondo",
-            "Leer con la cámara", "prueba de lectura",
-            "Reproducción de efectos",
-            "蓝色粒子", "蓝色粒子球", "细小背景像素",
-            "用相机读取", "读取测试", "效果播放",
-        ]) && !ToolRoute.allCases.contains {
-            let route = $0.rawValue.lowercased()
-            return route.contains("effectplayback")
-                || route.contains("photoread")
-                || route.contains("quickstart")
-                || route.contains("particle")
-        }
+    /// The Quick Start sphere, background pixels, camera
+    /// reading, effect playback and photo reading test
+    /// live only inside the Developer item. There are no
+    /// separate Tools routes for them, and the ordinary
+    /// catalogue reaches them only through the one
+    /// Developer item and its search words.
+    private static func quickStartIsDeveloperOnly() -> Bool {
+        let developer = DeveloperView
+            .catalogueTextForAutomaticTests
+        return BetaFeatures.shared.isVisible
+            && ToolRoute.allCases.contains(.developer)
+            && developer.contains(BetaEffectPlaybackView.title)
+            && developer.contains(BetaPhotoReadTestView.title)
+            && !ToolRoute.allCases.contains {
+                let route = $0.rawValue.lowercased()
+                return route.contains("effectplayback")
+                    || route.contains("photoread")
+                    || route.contains("quickstart")
+                    || route.contains("particle")
+                    || route.contains("betaautotest")
+                    || route == "diagnostics"
+                    || route == "log"
+            }
     }
 
     private static func selectionStorageOK(
@@ -715,6 +714,109 @@ enum BetaAutoTestCatalogue {
               let number = traits["ArtworkDeviceSubType"] as? NSNumber
         else { return nil }
         return number.intValue
+    }
+
+    private static func photoRoundTrip(
+        _ context: BetaAutoTestContext) async -> Bool {
+        if let cached = context.photoRoundTrip { return cached }
+        let ids = Presets.all.map(\.id)
+        let on: Set<Int> = [0, 3, 17, 42]
+        let hash = ParticleCode.listHash(ids)
+        let result = await Task.detached(priority: .userInitiated) {
+            () -> Bool in
+            // The flat pattern, as the camera would capture
+            // it: first as rendered, then small and off
+            // centre in a capture frame, then rotated. The
+            // reader has to find the disc by itself in each.
+            guard let image = ParticleCode.render(
+                    onIndices: on, count: ids.count,
+                    listHash: hash, dark: true)
+            else { return false }
+            func reads(_ candidate: UIImage) -> Bool {
+                guard let decoded = ParticleCode.decode(candidate)
+                else { return false }
+                return Set(decoded.indices) == on
+                    && decoded.count == ids.count
+                    && decoded.listHash == hash
+            }
+            func captured(rotation: CGFloat) -> UIImage {
+                let size = CGSize(width: 900, height: 1200)
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                format.opaque = true
+                let renderer = UIGraphicsImageRenderer(
+                    size: size, format: format)
+                return renderer.image { context in
+                    UIColor.black.setFill()
+                    context.fill(CGRect(origin: .zero, size: size))
+                    let side: CGFloat = 470
+                    let rect = CGRect(
+                        x: (size.width - side) / 2,
+                        y: size.height * 0.36 - side / 2,
+                        width: side, height: side)
+                    context.cgContext.saveGState()
+                    context.cgContext.translateBy(
+                        x: rect.midX, y: rect.midY)
+                    context.cgContext.rotate(by: rotation)
+                    context.cgContext.translateBy(
+                        x: -rect.midX, y: -rect.midY)
+                    image.draw(in: rect)
+                    context.cgContext.restoreGState()
+                }
+            }
+            return reads(image)
+                && reads(captured(rotation: 0))
+                && reads(captured(rotation: 0.14))
+        }.value
+        context.photoRoundTrip = result
+        return result
+    }
+
+    private static func temporalRoundTrip() -> Bool {
+        let long = String(repeating: "設定コード0123456789", count: 260)
+        let chunks = TemporalPixelCode.chunks(for: long)
+        var collected: [Int: [UInt8]] = [:]
+        for chunk in chunks {
+            var soft = TemporalPixelCode.softValues(for: chunk)
+            // Stand in for the turning grains and panels
+            // covering the background: the first copy of
+            // every seventh header bit and every seventh
+            // data bit is wiped out, and the remaining
+            // copies have to outvote the loss.
+            let dataBitCount = (chunk.count - 9) * 8
+            for position in stride(
+                from: 0, to: 72, by: 7) {
+                let slot = TemporalPixelCode.headerSlots[position]
+                if slot % 2 == 0 {
+                    soft.a[slot / 2] = 0
+                } else {
+                    soft.b[slot / 2] = 0
+                }
+            }
+            for position in stride(
+                from: 0, to: dataBitCount, by: 7) {
+                let slot = TemporalPixelCode.dataSlots[position]
+                if slot % 2 == 0 {
+                    soft.a[slot / 2] = 0
+                } else {
+                    soft.b[slot / 2] = 0
+                }
+            }
+            guard let decoded = TemporalPixelCode.chunk(
+                    fromSoftA: soft.a, softB: soft.b)
+            else { return false }
+            collected[decoded.index] = decoded.data
+        }
+        guard TemporalPixelCode
+                .dataRepetitions(forDataBitCount: 3024) == 9,
+              TemporalPixelCode.columns == 128,
+              TemporalPixelCode.rows == 214,
+              TemporalPixelCode.dataCapacity == 2123,
+              TemporalPixelCode.dataCapacity > 1789,
+              TemporalPixelCode.assemble(
+                collected, count: chunks.count) == long
+        else { return false }
+        return true
     }
 
     private static var reportedChecks: [String: Check] { [
@@ -1109,10 +1211,10 @@ enum BetaAutoTestCatalogue {
         },
         "quick-start-camera-absent": { _ in
             verdict(
-                quickStartIsAbsent()
+                quickStartIsDeveloperOnly()
                     && ToolRoute.allCases.contains(
                         .profilesAndCode),
-                "camera reading: absent")
+                "camera reading: developer only")
         },
         "dangerous-name-settings": { _ in
             verdict(!L("危険な項目の有効化").isEmpty)
@@ -1165,8 +1267,20 @@ enum BetaAutoTestCatalogue {
                 "languages: \(AppLanguage.allCases.count)")
         },
         "quick-start-sphere-absent": { _ in
-            verdict(quickStartIsAbsent(),
-                    "blue-grain sphere: absent")
+            let particles = ParticleCode.displayParticles(
+                onIndices: [0, 3, 17, 42],
+                count: Presets.all.count,
+                listHash: ParticleCode.listHash(
+                    Presets.all.map(\.id)))
+            let inside = particles.allSatisfy {
+                $0.x * $0.x + $0.y * $0.y <= 1.01
+            }
+            return verdict(
+                inside && particles.count > 4
+                    && ParticleCode.uniformRadius >= 0.02
+                    && quickStartIsDeveloperOnly(),
+                "blue-grain sphere: developer only, "
+                    + "grains: \(particles.count)")
         },
         "pudd1eshare-plain-emblem": { _ in
             let emblem = renderedSize(Pudd1eShareEmblemView(
@@ -1175,7 +1289,7 @@ enum BetaAutoTestCatalogue {
             return verdict(
                 emblem.width >= 200 && emblem.height >= 200
                     && catalogueText.contains("Pudd1eShare")
-                    && quickStartIsAbsent(),
+                    && quickStartIsDeveloperOnly(),
                 "emblem: \(emblem)")
         },
         "particle-photo": { _ in
@@ -1199,13 +1313,17 @@ enum BetaAutoTestCatalogue {
                 "guardar como vídeo", "cargar desde vídeo",
             ]), "video save and load: absent")
         },
-        "old-pattern-reading-absent": { _ in
-            verdict(quickStartIsAbsent(),
-                    "older pattern reading: absent")
+        "old-pattern-reading-absent": { context in
+            let ok = await photoRoundTrip(context)
+            return verdict(
+                ok && quickStartIsDeveloperOnly(),
+                "older pattern reading: developer only")
         },
         "background-pixel-data-absent": { _ in
-            verdict(quickStartIsAbsent(),
-                    "background-pixel data: absent")
+            verdict(
+                temporalRoundTrip()
+                    && quickStartIsDeveloperOnly(),
+                "background-pixel data: developer only")
         },
         "profile-code-unified": { _ in
             let store = isolatedStore()
@@ -1251,7 +1369,7 @@ enum BetaAutoTestCatalogue {
             return verdict(
                 stream.flatMap(NearbySharePacket.decode) == code
                     && catalogueText.contains("Pudd1eShare")
-                    && quickStartIsAbsent(),
+                    && quickStartIsDeveloperOnly(),
                 "string, JSON and Pudd1eShare: detected")
         },
         "offline-normal": { _ in
@@ -1279,7 +1397,7 @@ enum BetaAutoTestCatalogue {
             return verdict(
                 !NetworkStatus.offlineMessage.isEmpty
                     && notice.height > 0
-                    && ToolRoute.allCases.contains(.diagnostics),
+                    && ToolRoute.allCases.contains(.developer),
                 "network: notice")
         },
         "result-message-fit": { _ in
@@ -1325,7 +1443,15 @@ enum BetaAutoTestCatalogue {
             return verdict(
                 !containsAny(catalogueText, [
                     "Watch文字盤", "デーモン無効化",
-                ]) && ids.contains("languageFeedback"))
+                ]) && ids.contains("languageFeedback")
+                    && ids.contains("developer")
+                    && ids.contains("quickStart")
+                    && ids.contains("effectPlayback")
+                    && ids.contains("photoReadTest")
+                    && ids.contains("autoTest")
+                    && ids.contains("deviceInfo")
+                    && ids.contains("diagnostics")
+                    && ids.contains("log"))
         },
         "feature-test-send-review": { _ in
             let raw = FeatureTestStore.save([
@@ -1377,7 +1503,13 @@ enum BetaAutoTestCatalogue {
                     && !Pudd1eShareEmblemView.pulseIsActive(
                         isActive: true, reduceMotion: true)
                     && !Pudd1eShareEmblemView.pulseIsActive(
-                        isActive: false, reduceMotion: false),
+                        isActive: false, reduceMotion: false)
+                    && ParticleCode.sphereAnimationPaused(
+                        reduceMotion: true, isVisible: true)
+                    && ParticleCode.sphereAnimationPaused(
+                        reduceMotion: false, isVisible: false)
+                    && !ParticleCode.sphereAnimationPaused(
+                        reduceMotion: false, isVisible: true),
                 "Reduce Motion: "
                 + "\(UIAccessibility.isReduceMotionEnabled)")
         },
@@ -1444,12 +1576,6 @@ enum BetaAutoTestCatalogue {
             "写真・動画から読み込む", "ファイルから読み込む",
             "Save to Photos", "Save to File", "Save as Video",
             "Load from Photo or Video", "Load from File",
-            "青い粒子", "青い粒の球", "背景の細かい画素",
-            "カメラで読み取る", "読み取りテスト",
-            "エフェクト再生",
-            "blue particles", "blue-grain sphere",
-            "fine background pixels", "Read with the Camera",
-            "Reading Test", "Effect Playback",
             "SLM",
         ])
     }
@@ -1469,14 +1595,16 @@ enum BetaAutoTestCatalogue {
     private static var additionalDefinitions: [BetaAutoTestDefinition] { [
         definition(
             "auto-beta-gate",
-            "ベータ機能の表示", "Beta feature visibility",
-            "测试功能的显示", "Visibilidad de funciones beta",
-            "ベータ版では自動テストが表示され、正式版では製作者名を5回続けてタップした起動中だけ表示されることを確認します。",
-            "Confirm automatic tests are shown in beta builds, and in a release build only during the launch in which the creator name was tapped five times in a row.",
-            "确认测试版显示自动测试，正式版仅在连续点按五次制作者名称的那次启动期间显示。",
-            "Confirma que las pruebas automáticas se muestran en betas y, en una versión final, solo durante el inicio en el que se tocó cinco veces seguidas el nombre del creador."
+            "デベロッパーの表示", "Developer visibility",
+            "开发者的显示", "Visibilidad de Desarrollador",
+            "ベータ版ではツールにデベロッパーが表示され、正式版では製作者名を5回続けてタップした起動中だけ表示され、自動テストなどのデベロッパー項目がその中だけにあることを確認します。",
+            "Confirm Developer is shown in Tools in beta builds, and in a release build only during the launch in which the creator name was tapped five times in a row, with automatic tests and the other developer items only inside it.",
+            "确认测试版在工具中显示开发者，正式版仅在连续点按五次制作者名称的那次启动期间显示，且自动测试等开发者项目仅在其中。",
+            "Confirma que Desarrollador se muestra en Herramientas en betas y, en una versión final, solo durante el inicio en el que se tocó cinco veces seguidas el nombre del creador, con las pruebas automáticas y demás elementos de desarrollador solo dentro."
         ) { _ in
             verdict(BetaFeatures.shared.isVisible
+                    && ToolRoute.allCases.contains(.developer)
+                    && catalogueText.contains(DeveloperView.title)
                     && BetaBuild.isBeta(version: "27 Release Beta 1")
                     && BetaBuild.isBeta(version: "27 Beta 12")
                     && BetaBuild.isBeta(version: "27.2.3 Beta 4")
@@ -1746,17 +1874,17 @@ enum BetaAutoTestCatalogue {
         },
         definition(
             "auto-quick-start-absent",
-            "クイックスタート表示がない",
-            "No Quick Start-style display",
-            "没有快速开始式显示",
-            "Sin presentación tipo Inicio rápido",
-            "青い粒の球、背景の細かい画素、カメラ読み取り、エフェクト再生、読み取りテストが一覧と項目のどちらにもないことを確認します。",
-            "Confirm the blue-grain sphere, fine background pixels, camera reading, effect playback and the reading test are absent from the catalogue and the routes.",
-            "确认蓝色粒子球、细小背景像素、相机读取、效果播放和读取测试都不在列表与项目中。",
-            "Confirma que la esfera de granos azules, los píxeles finos de fondo, la lectura con la cámara, la reproducción de efectos y la prueba de lectura no están en el catálogo ni en las rutas."
+            "クイックスタートはデベロッパーの中だけ",
+            "Quick Start only in Developer",
+            "快速开始仅在开发者中",
+            "Inicio rápido solo en Desarrollador",
+            "青い粒の球、背景の細かい画素、カメラ読み取り、エフェクト再生、読み取りテストがツール ＞ デベロッパーの中だけにあり、別々のツール項目や経路がないことを確認します。",
+            "Confirm the blue-grain sphere, fine background pixels, camera reading, effect playback and the reading test are only inside Tools > Developer, with no separate Tools items or routes.",
+            "确认蓝色粒子球、细小背景像素、相机读取、效果播放和读取测试仅在“工具 > 开发者”中，没有单独的工具项目或路径。",
+            "Confirma que la esfera de granos azules, los píxeles finos de fondo, la lectura con la cámara, la reproducción de efectos y la prueba de lectura solo están en Herramientas > Desarrollador, sin elementos ni rutas separados."
         ) { _ in
-            verdict(quickStartIsAbsent(),
-                    "Quick Start-style display: absent")
+            verdict(quickStartIsDeveloperOnly(),
+                    "Quick Start: developer only")
         },
         definition(
             "auto-unified-old-code",
@@ -2014,10 +2142,10 @@ enum BetaAutoTestCatalogue {
             "Pudd1eShare automatic receiving",
             "Pudd1eShare 自动接收",
             "Recepción automática de Pudd1eShare",
-            "送る側だけが押し、受け取る側は近づけるだけで自動で受け取れること、近接判定、設定コードの往復、バックグラウンド受信の宣言、送受信画面がSF Symbolsと進み具合で示されること、接続・共有中・完了・失敗の自然な効果音ファイルが入っていることを確認します。自動テストでは共有を開始せず、音も鳴らしません。",
-            "Confirm only the sending side presses, the receiving side receives automatically when brought close, proximity detection, settings-code round trip, the background receiving declaration, that the sending and receiving screens use SF Symbols and progress, and that the natural sound-effect files for connecting, sharing, completion and failure are bundled. Automatic tests do not start sharing or play sound.",
-            "确认只有发送方需要按下，接收方靠近即可自动接收，并确认接近判定、设置代码往返、后台接收声明、发送和接收画面使用 SF Symbols 与进度显示，且连接、共享、完成、失败的自然音效文件已包含。自动测试不会启动共享或播放声音。",
-            "Confirma que solo quien envía pulsa, quien recibe lo hace automáticamente al acercarse, la detección de proximidad, la ida y vuelta del código, la declaración de recepción en segundo plano, que las pantallas de envío y recepción usan SF Symbols y progreso, y que los archivos de efectos naturales de conexión, uso compartido, finalización y fallo están incluidos. Las pruebas no inician el uso compartido ni reproducen sonido."
+            "送る側だけが押し、受け取る側は近づけるだけで自動で受け取れること、近接判定、設定コードの往復、バックグラウンド受信の宣言、通常の送受信画面がデベロッパー表示中もSF Symbolsと進み具合で示され、青い粒の球はデベロッパーのクイックスタートとエフェクト再生の中だけにあること、接続・共有中・完了・失敗の自然な効果音ファイルが入っていることを確認します。自動テストでは共有を開始せず、音も鳴らしません。",
+            "Confirm only the sending side presses, the receiving side receives automatically when brought close, proximity detection, settings-code round trip, the background receiving declaration, that the ordinary sending and receiving screens use SF Symbols and progress even while Developer is shown, and that the blue-grain sphere is only in Developer > Quick Start and Effect Playback, and that the natural sound-effect files for connecting, sharing, completion and failure are bundled. Automatic tests do not start sharing or play sound.",
+            "确认只有发送方需要按下，接收方靠近即可自动接收，并确认接近判定、设置代码往返、后台接收声明、普通发送和接收画面即使显示开发者也使用 SF Symbols 与进度显示，蓝色粒子球仅在“开发者 > 快速开始”和“效果播放”中，且连接、共享、完成、失败的自然音效文件已包含。自动测试不会启动共享或播放声音。",
+            "Confirma que solo quien envía pulsa, quien recibe lo hace automáticamente al acercarse, la detección de proximidad, la ida y vuelta del código, la declaración de recepción en segundo plano, que las pantallas normales de envío y recepción usan SF Symbols y progreso incluso al mostrar Desarrollador, y que la esfera de granos azules solo está en Desarrollador > Inicio rápido y Reproducción de efectos, y que los archivos de efectos naturales de conexión, uso compartido, finalización y fallo están incluidos. Las pruebas no inician el uso compartido ni reproducen sonido."
         ) { _ in
             let code = "pudd1e2:{\"presets\":[\"example\"]}"
             let stream = NearbySharePacket.stream(for: code)
@@ -2050,10 +2178,116 @@ enum BetaAutoTestCatalogue {
                     && emblem.width >= 200
                     && emblem.height >= 200
                     && soundsBundled
-                    && quickStartIsAbsent(),
+                    && quickStartIsDeveloperOnly(),
                 "Pudd1eShare: \(backgroundModes), "
                     + "emblem: \(emblem), "
                     + "sounds: \(soundsBundled)")
+        },
+        definition(
+            "auto-particle-data",
+            "粒と画素のデータ形式",
+            "Grain and pixel data formats",
+            "粒子与像素数据格式",
+            "Formatos de granos y píxeles",
+            "均一な粒、128×214の背景画素（1画素に2ビット、短いコードほど多く繰り返し、誤り訂正付き）が粒に隠れても往復し、カメラで読める旧形式の模様も往復することを確認します。",
+            "Confirm uniform grains, that the 128 by 214 background pixels — two bits per pixel, repeated more often for shorter codes, with error correction — round-trip even with copies covered, and that the older camera-readable pattern round-trips.",
+            "确认均匀粒子、128×214 背景像素（每像素 2 比特，代码越短重复越多，并带纠错）在部分副本被遮挡时仍可往返，且相机可读的旧格式图案也可往返。",
+            "Confirma granos uniformes, que los píxeles de fondo 128×214 —dos bits por píxel, repetidos más veces cuanto más corto es el código, con corrección de errores— van y vuelven aunque se cubran copias, y que el patrón antiguo legible con la cámara también."
+        ) { context in
+            let photo = await photoRoundTrip(context)
+            return verdict(photo && temporalRoundTrip()
+                           && ParticleCode.uniformRadius > 0)
+        },
+        definition(
+            "auto-beta-effect-playback",
+            "デベロッパーの中のエフェクト再生",
+            "Effect playback in Developer",
+            "开发者中的效果播放",
+            "Reproducción de efectos en Desarrollador",
+            "Pudd1eShareのする側とされる側、カメラで読み込んだ後の3つのエフェクトを画面全体で再生でき、する側は3次元で回る球から丸い球が吸い込まれ、される側は丸い球へ入ってきて、カメラで読み込んだ後は画面そのものが外へ開く向きが正しく、最初と最後はゆっくり、途中は速い滑らかな動きで段階同士が継ぎ目なくつながり、接続・吸い込み・流入・完了・失敗の5つの自然な効果音ファイルが入っていて意図して再生でき、ツール ＞ デベロッパーの中だけにあり、する側の説明文がアプリ内に表示されないことを確認します。自動テストでは音を鳴らしません。",
+            "Confirm the three effects — Pudd1eShare sending, Pudd1eShare receiving and after reading with the camera — can be played over the whole display, that sending goes from the sphere turning in three dimensions to the round sphere being sucked in, receiving streams back into the round sphere, and after a camera read the pictured screen opens back outward, that motion is smooth and ease-in-out with seamless joins between phases, and that the five natural sound-effect files — connection, sucked-in, streaming-in, completion and failure — are bundled and can be played on purpose, only inside Tools > Developer, and that no explanatory caption for the sending effect appears in the app. Automatic tests do not play sound.",
+            "确认可以在整个画面上主动播放 Pudd1eShare 发送方、接收方和相机读取后的 3 种效果，发送方从三维旋转的球体变为圆球被吸入，接收方流入形成圆球，相机读取后画面向外展开，动作平滑且先慢后快再慢、阶段之间无缝衔接，连接、吸入、流入、完成、失败 5 种自然音效文件已包含并可主动播放，且仅在“工具 > 开发者”中，发送方效果的说明文字也不会显示在应用内。自动测试不会播放声音。",
+            "Confirma que los tres efectos —envío de Pudd1eShare, recepción de Pudd1eShare y después de leer con la cámara— se pueden reproducir en toda la pantalla, que el envío pasa de la esfera girando en tres dimensiones a la esfera redonda absorbida, la recepción entra formando la esfera redonda y tras leer con la cámara la pantalla se abre hacia fuera, que el movimiento es suave, despacio al principio y al final y más rápido en el medio, con uniones sin costuras entre fases, y que los cinco archivos de efectos naturales —conexión, absorción, entrada, finalización y fallo— están incluidos y se pueden reproducir a propósito, solo dentro de Herramientas > Desarrollador y sin que aparezca en la app un texto explicativo del efecto de envío. Las pruebas automáticas no reproducen sonido."
+        ) { _ in
+            let soundNames = [
+                "Pudd1eShareConnect", "Pudd1eShareInward",
+                "Pudd1eShareOutward", "Pudd1eShareSuccess",
+                "Pudd1eShareFailure",
+            ]
+            let soundsBundled = soundNames.allSatisfy { name in
+                Bundle.main.url(
+                    forResource: name, withExtension: "wav",
+                    subdirectory: "Sounds") != nil
+                    || Bundle.main.url(
+                        forResource: name,
+                        withExtension: "wav") != nil
+            }
+            let easingIsEaseInOut =
+                ParticleEffectMotion.easeInOut(0) == 0
+                && ParticleEffectMotion.easeInOut(1) == 1
+                && ParticleEffectMotion.easeInOut(0.25) < 0.25
+                && ParticleEffectMotion.easeInOut(0.75) > 0.75
+            let warpJoinsSeamlessly = abs(
+                ParticleSphereView.screenWarpStrength(
+                    phase: .gathering(0.85),
+                    direction: .inward, elapsed: 0)
+                - ParticleSphereView.screenWarpStrength(
+                    phase: .transferring(0),
+                    direction: .inward, elapsed: 0)) < 0.12
+                && abs(
+                    ParticleSphereView.screenWarpStrength(
+                        phase: .transferring(1),
+                        direction: .inward, elapsed: 0)
+                    - ParticleSphereView.screenWarpStrength(
+                        phase: .complete,
+                        direction: .inward, elapsed: 0)) < 0.001
+            return verdict(
+                BetaFeatures.shared.isVisible
+                    && ToolRoute.allCases.contains(.developer)
+                    && BetaEffectKind.allCases.count == 3
+                    && BetaEffectKind.pudd1eShareSender.detail == nil
+                    && BetaEffectKind.allCases.map(\.direction)
+                        == [.inward, .outward, .outward]
+                    && BetaEffectSoundKind.allCases.count == 5
+                    && ParticleSphereView.screenWarpStrength(
+                        phase: .transferring(0.5),
+                        direction: .inward, elapsed: 0) > 0
+                    && ParticleSphereView.screenWarpStrength(
+                        phase: .transferring(0.5),
+                        direction: .outward, elapsed: 0) < 0
+                    && ParticleSphereView.screenWarpStrength(
+                        phase: .idle,
+                        direction: .inward, elapsed: 0) == 0
+                    && soundsBundled
+                    && easingIsEaseInOut
+                    && warpJoinsSeamlessly
+                    && catalogueText.contains(
+                        BetaEffectPlaybackView.title),
+                "effects: \(BetaEffectKind.allCases.count), "
+                    + "sounds: \(BetaEffectSoundKind.allCases.count), "
+                    + "bundled: \(soundsBundled), "
+                    + "easing: \(easingIsEaseInOut), "
+                    + "seamless: \(warpJoinsSeamlessly)")
+        },
+        definition(
+            "auto-beta-photo-read-test",
+            "デベロッパーの中の読み取りテスト",
+            "Reading test in Developer",
+            "开发者中的读取测试",
+            "Prueba de lectura en Desarrollador",
+            "ツール ＞ デベロッパーの中に読み取りテストがあり、写真から背景の画素や青い粒子の模様を読み取って結果だけを示し、デベロッパーを表示していないときは出ないことを確認します。自動テストでは写真を選びません。",
+            "Confirm the reading test is in Tools > Developer, reading the background pixels or blue-particle pattern from a photo and showing only the result, and that it does not appear while Developer is hidden. Automatic tests do not choose a photo.",
+            "确认读取测试在“工具 > 开发者”中，可从照片读取背景像素或蓝色粒子图案并只显示结果，且未显示开发者时不出现。自动测试不会选择照片。",
+            "Confirma que la prueba de lectura está en Herramientas > Desarrollador, leyendo los píxeles de fondo o el patrón de partículas azules desde una foto y mostrando solo el resultado, y que no aparece sin mostrar Desarrollador. Las pruebas automáticas no eligen una foto."
+        ) { _ in
+            verdict(
+                BetaFeatures.shared.isVisible
+                    && catalogueText.contains(
+                        BetaPhotoReadTestView.title)
+                    && DeveloperView.catalogueTextForAutomaticTests
+                        .contains(BetaPhotoReadTestView.title)
+                    && ToolRoute.allCases.contains(.developer),
+                "photo-read-test: developer only")
         },
         definition(
             "auto-photo-permission",

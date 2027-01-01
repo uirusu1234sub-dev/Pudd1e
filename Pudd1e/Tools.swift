@@ -106,8 +106,8 @@ struct ToolsView: View {
              detail: CL("部分リセット、書き出し、ロック画面、センサーなど", "Partial reset, exports, lock screen, sensors and more", "部分重置、导出、锁定屏幕、传感器等", "Restablecimiento parcial, exportaciones, pantalla bloqueada, sensores y más"),
              keywords: CL("アプリごとの部分リセット アプリごとの強制言語・地域設定 アプリ内Webデータの監査と削除 構成プロファイル工房 Pudd1e自身の代替アイコン ロック画面フットノート文字 ロック画面の挙動調整 ホーム画面と通知まわりの小物 メッセージのアーカイブと書き出し 写真ライブラリの原本監査と書き出し 留守番電話と通話履歴の書き出し Podcastとミュージックの統計と書き出し センサー工房", "Per-App Partial Reset Per-App Language and Region In-App Web Data Audit and Removal Configuration Profile Workshop Alternate Pudd1e Icon Lock Screen Footnote Lock Screen Behavior Home Screen and Notification Extras Messages Archive and Export Photo Library Originals Audit and Export Voicemail and Call History Export Podcast and Music Statistics and Export Sensor Workshop", "按应用部分重置 按应用强制语言与地区 应用内 Web 数据审计与删除 配置描述文件工坊 Pudd1e 自身的备用图标 锁定屏幕脚注文字 锁定屏幕行为调整 主屏幕与通知小调整 信息存档与导出 照片图库原图审计与导出 语音信箱与通话记录导出 播客与音乐统计与导出 传感器工坊", "Restablecimiento parcial por app Idioma y región por app Auditoría y borrado de datos web Taller de perfiles de configuración Icono alternativo de Pudd1e Texto al pie de la pantalla bloqueada Comportamiento de la pantalla bloqueada Extras de inicio y notificaciones Archivo y exportación de mensajes Auditoría y exportación de originales Exportar buzón de voz y llamadas Estadísticas y exportación de podcasts y música Taller de sensores")),
         Item(route: .feedback, section: L("その他"), title: L("フィードバック"), symbol: "paperplane.fill", color: .blue,
-             detail: CL("匿名で送信、ログと解析結果、機能テスト", "Send anonymously with logs and analysis, feature tests", "匿名发送，附日志与分析结果、功能测试", "Envío anónimo con registros y análisis, prueba de funciones"),
-             keywords: CL("機能テスト 結果 送信 ログ 解析 Gmail メール", "feature tests results send logs analysis email", "功能测试 结果 发送 日志 分析 邮件", "prueba de funciones resultados enviar registros análisis correo")),
+             detail: CL("匿名で送信、ログと解析結果", "Send anonymously with logs and analysis", "匿名发送，附日志与分析结果", "Envío anónimo con registros y análisis"),
+             keywords: CL("結果 送信 ログ 解析 Gmail メール", "results send logs analysis email", "结果 发送 日志 分析 邮件", "resultados enviar registros análisis correo")),
         Item(route: .languageFeedback, section: L("その他"),
              title: CL("言語のフィードバック", "Language Feedback",
                        "语言反馈", "Comentarios sobre el idioma"),
@@ -120,38 +120,22 @@ struct ToolsView: View {
                           "language translation wording text correction feedback",
                           "语言 翻译 措辞 文字 修正 反馈",
                           "idioma traducción redacción texto corrección comentarios")),
-        Item(route: .diagnostics, section: L("その他"), title: L("診断と設定"), symbol: "stethoscope", color: .red, detail: L("経路・接続診断"),
-             keywords: CL("アクセス経路 hotd0g 接続診断 デバイス情報", "access route hotd0g connection diagnostics device information", "访问路径 hotd0g 连接诊断 设备信息", "ruta de acceso hotd0g diagnóstico de conexión información del dispositivo")),
         Item(route: .appearance, section: L("その他"), title: L("外観"), symbol: "paintbrush.fill", color: .purple, detail: L("アクセントカラー"),
              keywords: CL("アクセントカラー 言語 テーマ", "accent color language theme", "强调色 语言 主题", "color de acento idioma tema")),
-        Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
         ]
-        // Beta features: the automatic tests, which judge
-        // every reported problem and standing instruction
-        // in the app itself. They appear in beta builds,
+        // Developer features: one item holding the tests,
+        // diagnostics, log, device information and the
+        // Quick Start items. They appear in beta builds,
         // and in a release build only after the creator
         // name in Info has been tapped five times in a
         // row during this launch.
         if BetaFeatures.shared.isVisible {
-            let autoItem = Item(
-                route: .betaAutoTest, section: L("その他"),
-                title: CL("自動テスト", "Automatic Tests",
-                          "自动测试", "Pruebas automáticas"),
-                symbol: "checkmark.shield.fill", color: .green,
-                detail: CL("アプリ自身が全項目を自動で確認します",
-                           "The app checks every item automatically",
-                           "应用自动确认全部项目",
-                           "La app comprueba cada elemento automáticamente"),
-                keywords: CL("自動 テスト ベータ 全項目 確認 不具合",
-                             "automatic tests beta reported problems check",
-                             "自动 测试 测试版 全项目 确认 问题",
-                             "pruebas automáticas beta problemas informados comprobación"))
-            if let position = list.firstIndex(
-                where: { $0.route == .languageFeedback }) {
-                list.insert(autoItem, at: position + 1)
-            } else {
-                list.append(autoItem)
-            }
+            list.append(Item(
+                route: .developer, section: L("その他"),
+                title: DeveloperView.title,
+                symbol: "hammer.fill", color: .indigo,
+                detail: DeveloperView.detail,
+                keywords: DeveloperView.keywords))
         }
         return list
     }
@@ -241,16 +225,14 @@ struct ToolsView: View {
                 case .profilesAndCode: ProfilesAndCodeView()
                 case .feedback: FeedbackView()
                 case .languageFeedback: LanguageFeedbackView()
-                case .betaAutoTest: BetaAutoTestView()
+                case .developer: DeveloperView()
                 case .individualSettings: IndividualSettingsView()
                 case .files: FileBrowserView()
                 case .apps: AppsView()
                 case .backups: BackupsView(showsSettingsButton: false)
                 case .history: HistoryView()
                 case .wallpaper: WallpaperView()
-                case .diagnostics: DiagnosticsView()
                 case .appearance: AppearanceView()
-                case .log: LogView()
                 case .spoof: SpoofView()
                 case .candidates: CandidatesView()
                 case .moreFeatures: MoreFeaturesView()
@@ -270,8 +252,11 @@ struct ToolsView: View {
 /// shared as JSON, as a short string, or with Pudd1eShare.
 /// Restoring accepts a pasted string or JSON, or settings
 /// received with Pudd1eShare. Existing profiles and settings
-/// codes remain readable.
+/// codes remain readable. The Developer item opens this same
+/// screen with the Quick Start sphere and camera reading
+/// added; the ordinary screen never shows them.
 struct ProfilesAndCodeView: View {
+    var showsQuickStart = false
     @EnvironmentObject var store: Store
     @State private var newName = ""
     @State private var deleting: Profile?
@@ -279,16 +264,28 @@ struct ProfilesAndCodeView: View {
     @State private var importText = ""
     @State private var resultText = ""
     @State private var saveResultText = ""
+    @State private var showingCamera = false
     @State private var showingPudd1eShare = false
+    @State private var showingCameraEffect = false
+    @State private var cameraEffectPhase: ParticleTransferPhase = .idle
+    @State private var cameraEffectParticles:
+        [ParticleCode.DisplayParticle] = []
+    @State private var cameraEffectTask: Task<Void, Never>?
     @State private var nearbySendCode = ""
     @ObservedObject private var shareReceiver =
         Pudd1eShareReceiver.shared
 
     private var loadFailureText: String {
-        CL("読み込めませんでした。プロファイルのJSON、または設定コードを確認してください。",
-           "Could not load it. Check that it is profile JSON or a settings code.",
-           "无法载入。请确认它是配置文件 JSON 或设置代码。",
-           "No se pudo cargar. Comprueba que sea JSON de perfil o un código de ajustes.")
+        if showsQuickStart {
+            return CL("読み取れませんでした。プロファイルのJSON、設定コード、またはカメラを向けた青い粒子の模様を確認してください。",
+                      "Could not read it. Check that it is profile JSON, a settings code, or a blue-particle pattern shown to the camera.",
+                      "无法读取。请确认它是配置文件 JSON、设置代码，或对准相机的蓝色粒子图案。",
+                      "No se pudo leer. Comprueba que sea JSON de perfil, un código de ajustes o un patrón de partículas azules mostrado a la cámara.")
+        }
+        return CL("読み込めませんでした。プロファイルのJSON、または設定コードを確認してください。",
+                  "Could not load it. Check that it is profile JSON or a settings code.",
+                  "无法载入。请确认它是配置文件 JSON 或设置代码。",
+                  "No se pudo cargar. Comprueba que sea JSON de perfil o un código de ajustes.")
     }
 
     @ViewBuilder
@@ -398,6 +395,13 @@ struct ProfilesAndCodeView: View {
         !onIDs.isEmpty || currentPayload.profile != nil
     }
 
+    private var particleOnIndices: Set<Int> {
+        Set(Presets.all.enumerated()
+            .filter { store.isPresetOn($0.element)
+                && !Self.identifierPresetIDs.contains($0.element.id) }
+            .map { $0.offset })
+    }
+
     var body: some View {
         List {
             Section {
@@ -436,6 +440,17 @@ struct ProfilesAndCodeView: View {
                     showingPudd1eShare = true
                 } label: {
                     VStack(spacing: 16) {
+                        if showsQuickStart {
+                            ParticleSphereView(
+                                particles: ParticleCode.displayParticles(
+                                    onIndices: particleOnIndices,
+                                    count: Presets.all.count,
+                                    listHash: ParticleCode.listHash(
+                                        Presets.all.map(\.id))),
+                                code: currentCode)
+                                .frame(width: 190, height: 190)
+                                .accessibilityHidden(true)
+                        }
                         HStack(spacing: 14) {
                             Image(systemName: "iphone.radiowaves.left.and.right")
                                 .font(.system(
@@ -589,7 +604,16 @@ struct ProfilesAndCodeView: View {
             Section {
                 // No receiving button: Pudd1eShare receiving
                 // starts by itself when a sender is brought
-                // close.
+                // close. Camera reading is part of the
+                // Developer Quick Start variant only.
+                if showsQuickStart,
+                   UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button { showingCamera = true } label: {
+                        Label(CL("カメラで読み取る", "Read with the Camera",
+                                 "用相机读取", "Leer con la cámara"),
+                              systemImage: "camera.viewfinder")
+                    }
+                }
                 TextEditor(text: $importText)
                     .frame(minHeight: 80)
                     .font(.system(.footnote, design: .monospaced))
@@ -603,14 +627,24 @@ struct ProfilesAndCodeView: View {
             } header: {
                 Text(L("復元"))
             } footer: {
-                Text(CL("文字列やJSONを貼り付けると、プロファイルか設定コードかを自動で判別して復元します。Pudd1eShareで受け取った設定も、確認してから復元を予約します。復元は予約として積まれます。適用するまでは変わりません。",
-                        "Pasting a string or JSON detects whether it is a profile or a settings code and restores it. Settings received with Pudd1eShare are also staged only after confirmation. Restoration is staged and does not change anything until it is applied.",
-                        "粘贴字符串或 JSON 后，会自动判别它是配置文件还是设置代码并恢复。通过 Pudd1eShare 接收的设置也会在确认后暂存恢复。恢复只会暂存，在应用之前不会更改任何内容。",
-                        "Al pegar un texto o JSON se detecta si es un perfil o un código de ajustes para restaurarlo. Los ajustes recibidos con Pudd1eShare también se preparan solo tras confirmarlos. La restauración queda en espera y no cambia nada hasta aplicarla."))
+                if showsQuickStart {
+                    Text(CL("カメラを向けると自動で読み取ります。文字列やJSONを貼り付けても、プロファイルか設定コードかを自動で判別して復元します。復元は予約として積まれます。適用するまでは変わりません。",
+                            "Point the camera and it reads automatically. Pasting a string or JSON also detects whether it is a profile or a settings code and restores it. Restoration is staged and does not change anything until it is applied.",
+                            "将相机对准后会自动读取。粘贴字符串或 JSON 也会自动判别它是配置文件还是设置代码并恢复。恢复只会暂存，在应用之前不会更改任何内容。",
+                            "Apunta la cámara y leerá automáticamente. Al pegar un texto o JSON también se detecta si es un perfil o un código de ajustes para restaurarlo. La restauración queda en espera y no cambia nada hasta aplicarla."))
+                } else {
+                    Text(CL("文字列やJSONを貼り付けると、プロファイルか設定コードかを自動で判別して復元します。Pudd1eShareで受け取った設定も、確認してから復元を予約します。復元は予約として積まれます。適用するまでは変わりません。",
+                            "Pasting a string or JSON detects whether it is a profile or a settings code and restores it. Settings received with Pudd1eShare are also staged only after confirmation. Restoration is staged and does not change anything until it is applied.",
+                            "粘贴字符串或 JSON 后，会自动判别它是配置文件还是设置代码并恢复。通过 Pudd1eShare 接收的设置也会在确认后暂存恢复。恢复只会暂存，在应用之前不会更改任何内容。",
+                            "Al pegar un texto o JSON se detecta si es un perfil o un código de ajustes para restaurarlo. Los ajustes recibidos con Pudd1eShare también se preparan solo tras confirmarlos. La restauración queda en espera y no cambia nada hasta aplicarla."))
+                }
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L("プロファイルと設定コード"))
+        .navigationTitle(showsQuickStart
+            ? CL("クイックスタート", "Quick Start",
+                 "快速开始", "Inicio rápido")
+            : L("プロファイルと設定コード"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             refreshExports()
@@ -637,9 +671,29 @@ struct ProfilesAndCodeView: View {
         } message: {
             Text(deleting?.name ?? "")
         }
+        .fullScreenCover(isPresented: $showingCameraEffect) {
+            CameraReadEffectView(
+                particles: cameraEffectParticles,
+                phase: cameraEffectPhase,
+                message: resultText) {
+                finishCameraEffect()
+            }
+        }
+        .fullScreenCover(isPresented: $showingCamera) {
+            CameraPicker(isPresented: $showingCamera) { image in
+                loadFromPhoto(image)
+            }
+        }
         .fullScreenCover(isPresented: $showingPudd1eShare) {
             Pudd1eShareSenderView(
-                code: nearbySendCode) { _ in }
+                code: nearbySendCode,
+                quickStartParticles: showsQuickStart
+                    ? ParticleCode.displayParticles(
+                        onIndices: particleOnIndices,
+                        count: Presets.all.count,
+                        listHash: ParticleCode.listHash(
+                            Presets.all.map(\.id)))
+                    : nil) { _ in }
         }
     }
 
@@ -819,6 +873,161 @@ struct ProfilesAndCodeView: View {
         resultText = self.loadFailureText
     }
 
+    // MARK: - Camera capture
+
+    /// The fine background pixels behind the turning
+    /// sphere carry the whole unified code, so a capture
+    /// of the sending screen restores through the same
+    /// path as a pasted string. Captures of an older
+    /// blue-particle pattern still read as preset state.
+    private func loadFromPhoto(_ image: UIImage) {
+        if let code = TemporalPixelCode.decodePhoto(image) {
+            restore(fromText: code)
+            startCameraEffect(particles:
+                cameraEffectParticles(forCode: code))
+            return
+        }
+        guard let decoded = ParticleCode.decode(image) else {
+            resultText = self.loadFailureText
+            return
+        }
+        let ids: [String]
+        if decoded.count == Presets.all.count,
+           decoded.listHash == ParticleCode.listHash(Presets.all.map(\.id)) {
+            ids = decoded.indices
+                .filter { $0 >= 0 && $0 < Presets.all.count }
+                .map { Presets.all[$0].id }
+        } else if decoded.count < Presets.all.count,
+                  decoded.listHash == ParticleCode.listHash(
+                      Array(Presets.all.prefix(decoded.count)).map(\.id)) {
+            // Patterns from before presets were appended carry
+            // the shorter list; the indices still line up.
+            ids = decoded.indices
+                .filter { $0 >= 0 && $0 < decoded.count }
+                .map { Presets.all[$0].id }
+        } else {
+            // Patterns from before the AOD low-update preset was
+            // removed carry one extra entry at its old position;
+            // map the remaining indices onto the current list.
+            var oldIDs = Presets.all.map(\.id)
+            let removedIndex = 8
+            oldIDs.insert("aodLowUpdate", at: removedIndex)
+            guard decoded.count == oldIDs.count,
+                  decoded.listHash == ParticleCode.listHash(oldIDs) else {
+                resultText = self.loadFailureText
+                return
+            }
+            ids = decoded.indices.compactMap { index in
+                if index == removedIndex { return nil }
+                let mapped = index < removedIndex ? index : index - 1
+                guard mapped >= 0, mapped < Presets.all.count else { return nil }
+                return Presets.all[mapped].id
+            }
+        }
+        let stagedCount = restore(ids: Set(ids))
+        store.recordLastReadSettings(presetIDs: ids,
+                                     profile: nil)
+        resultText = L("青い配置を読み取りました。") + " "
+            + L("\(stagedCount)件のプリセット変更を予約しました。")
+        // The pattern the camera just read streams back in
+        // as the blue sphere, with sound, before settling
+        // into the staged result underneath.
+        let onIndices = Set(ids.compactMap { id in
+            Presets.all.firstIndex { $0.id == id }
+        })
+        startCameraEffect(particles:
+            ParticleCode.displayParticles(
+                onIndices: onIndices,
+                count: Presets.all.count,
+                listHash: ParticleCode.listHash(
+                    Presets.all.map(\.id))))
+    }
+
+    /// Preset grains for the celebration after a
+    /// background-code capture, taken from the code
+    /// itself when it carries preset state.
+    private func cameraEffectParticles(
+        forCode code: String) -> [ParticleCode.DisplayParticle] {
+        var text = code
+            .components(separatedBy: .whitespacesAndNewlines)
+            .joined()
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        while text.count % 4 != 0 { text += "=" }
+        if let data = Data(base64Encoded: text),
+           let decoded = String(data: data, encoding: .utf8),
+           decoded.hasPrefix("pudd1e2:"),
+           let json = String(decoded.dropFirst("pudd1e2:".count))
+               .data(using: .utf8),
+           let payload = try? JSONDecoder().decode(
+               UnifiedPayload.self, from: json),
+           let presets = payload.presets {
+            let onIndices = Set(presets.compactMap { id in
+                Presets.all.firstIndex { $0.id == id }
+            })
+            return ParticleCode.displayParticles(
+                onIndices: onIndices,
+                count: Presets.all.count,
+                listHash: ParticleCode.listHash(
+                    Presets.all.map(\.id)))
+        }
+        return ParticleCode.displayParticles(
+            onIndices: particleOnIndices,
+            count: Presets.all.count,
+            listHash: ParticleCode.listHash(Presets.all.map(\.id)))
+    }
+
+    /// Camera-read celebration: the grains gather, stream
+    /// in from the centre and settle into the sphere around
+    /// the checkmark, reusing the Pudd1eShare receiving
+    /// effect and its natural sampled sounds. It closes by
+    /// itself, and can also be closed at any time.
+    private func startCameraEffect(
+        particles: [ParticleCode.DisplayParticle]) {
+        cameraEffectTask?.cancel()
+        cameraEffectParticles = particles
+        cameraEffectPhase = .gathering(0.85)
+        showingCameraEffect = true
+        let sound = Pudd1eShareSoundPlayer.shared
+        sound.playConnect()
+        cameraEffectTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(550))
+            guard !Task.isCancelled else { return }
+            cameraEffectPhase = .transferring(0)
+            sound.startTransfer(direction: .outward)
+            // Update at display pace. Progress itself is
+            // even; ParticleSphereView applies the
+            // ease-in-out curve to the visible motion, so
+            // it is slow at the start and end and faster
+            // in the middle, with no visible steps.
+            let startedAt = Date()
+            while true {
+                try? await Task.sleep(for: .milliseconds(16))
+                guard !Task.isCancelled else { return }
+                let elapsed = Date().timeIntervalSince(startedAt)
+                if elapsed >= 1.6 { break }
+                cameraEffectPhase =
+                    .transferring(elapsed / 1.6)
+            }
+            cameraEffectPhase = .transferring(1)
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            cameraEffectPhase = .complete
+            sound.playSuccess()
+            UINotificationFeedbackGenerator()
+                .notificationOccurred(.success)
+            try? await Task.sleep(for: .milliseconds(1700))
+            guard !Task.isCancelled else { return }
+            finishCameraEffect()
+        }
+    }
+
+    private func finishCameraEffect() {
+        cameraEffectTask?.cancel()
+        cameraEffectTask = nil
+        Pudd1eShareSoundPlayer.shared.stopTransfer()
+        showingCameraEffect = false
+    }
 }
 
 // MARK: - Backups / History
@@ -1698,38 +1907,6 @@ struct FeedbackView: View {
                 if !resultText.isEmpty {
                     Text(resultText).font(.footnote).foregroundStyle(.secondary)
                 }
-            }
-            Section {
-                NavigationLink(destination: FeatureTestsView()) {
-                    RowLabel(
-                        title: CL("機能テスト", "Feature Tests",
-                                  "功能测试", "Prueba de funciones"),
-                        detail: CL("全ての機能を開いて結果を付け、送信できます",
-                                   "Open every feature, record results and send them",
-                                   "打开全部功能，记录并发送结果",
-                                   "Abre cada función, anota resultados y envíalos"),
-                        symbol: "checklist", color: .green)
-                }
-                if betaFeatures.isVisible {
-                    NavigationLink(destination: BetaAutoTestView()) {
-                        RowLabel(
-                            title: CL("自動テスト", "Automatic Tests",
-                                      "自动测试", "Pruebas automáticas"),
-                            detail: CL("アプリ自身が全項目を自動で確認します",
-                                       "The app checks every item automatically",
-                                       "应用自动确认全部项目",
-                                       "La app comprueba cada elemento automáticamente"),
-                            symbol: "checkmark.shield.fill", color: .green)
-                    }
-                }
-            } header: {
-                Text(CL("機能テスト", "Feature Tests",
-                        "功能测试", "Prueba de funciones"))
-            } footer: {
-                Text(CL("付けた結果とメモは、フィードバックを送信すると自動で一緒に送信されます。機能テストの画面から内容を確認して、結果だけを匿名で送信することもできます。ログと解析結果も同じように添えられます。",
-                        "Recorded results and memos are sent along automatically whenever you send feedback. You can also review and send just the results anonymously from the Feature Tests screen. Logs and analysis can be attached the same way.",
-                        "记录的结果与备注会在发送反馈时自动一并发送。也可以在功能测试画面确认内容后，仅匿名发送结果。日志与分析结果也可以同样附加。",
-                        "Los resultados y notas anotados se envían automáticamente junto con cualquier comentario que envíes. También puedes revisar y enviar solo los resultados de forma anónima desde la pantalla de prueba de funciones. Los registros y el análisis se pueden adjuntar igual."))
             }
         }
         .navigationTitle(L("フィードバック"))

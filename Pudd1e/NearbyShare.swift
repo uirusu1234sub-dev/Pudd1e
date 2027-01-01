@@ -1077,14 +1077,21 @@ struct Pudd1eShareEmblemView: View {
 
 struct Pudd1eShareSenderView: View {
     let code: String
+    /// Blue grains for the Developer Quick Start variant.
+    /// The ordinary Pudd1eShare screen passes nil and keeps
+    /// the plain emblem.
+    let quickStartParticles: [ParticleCode.DisplayParticle]?
     let onReceive: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var engine: NearbyShareEngine
+    @State private var previousBrightness: CGFloat?
 
     init(code: String,
+         quickStartParticles: [ParticleCode.DisplayParticle]? = nil,
          onReceive: @escaping (String) -> Void) {
         self.code = code
+        self.quickStartParticles = quickStartParticles
         self.onReceive = onReceive
         _engine = StateObject(wrappedValue: NearbyShareEngine(
             mode: .share, code: code, onReceive: onReceive))
@@ -1176,19 +1183,62 @@ struct Pudd1eShareSenderView: View {
         }
     }
 
+    private var transferPhase: ParticleTransferPhase {
+        switch engine.state {
+        case .idle, .waiting, .bluetoothOff, .unauthorized,
+             .unsupported, .timedOut, .failed:
+            return .idle
+        case .found(let rssi):
+            let intensity = min(
+                1, max(0.15,
+                       Double(rssi + 85) / 30))
+            return .gathering(intensity)
+        case .connecting:
+            return .gathering(0.85)
+        case .transferring(let progress):
+            return .transferring(progress)
+        case .done:
+            return .complete
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(.systemBackground)
-                    .ignoresSafeArea()
+                if let quickStartParticles {
+                    // Developer Quick Start: the grains keep
+                    // turning in three dimensions while it
+                    // waits, with the settings in the fine
+                    // background pixels for the other
+                    // iPhone's camera, and the round sphere
+                    // is sucked in once settings move.
+                    ParticleSphereView(
+                        particles: quickStartParticles, code: code,
+                        transferPhase: transferPhase,
+                        transferDirection: .inward,
+                        presentation: .roundEffect)
+                        .accessibilityLabel(CL(
+                            "青い粒子の球",
+                            "Sphere of blue particles",
+                            "蓝色粒子球",
+                            "Esfera de partículas azules"))
+                        .animation(
+                            .easeInOut(duration: 0.38),
+                            value: transferPhase)
+                } else {
+                    Color(.systemBackground)
+                        .ignoresSafeArea()
+                }
                 VStack(spacing: 14) {
                     Spacer(minLength: 0)
-                    Pudd1eShareEmblemView(
-                        symbol: emblemSymbol,
-                        isActive: emblemIsActive,
-                        isComplete: engine.state == .done,
-                        isFailed: engine.state == .failed
-                            || engine.state == .timedOut)
+                    if quickStartParticles == nil {
+                        Pudd1eShareEmblemView(
+                            symbol: emblemSymbol,
+                            isActive: emblemIsActive,
+                            isComplete: engine.state == .done,
+                            isFailed: engine.state == .failed
+                                || engine.state == .timedOut)
+                    }
                     Spacer(minLength: 0)
                     VStack(spacing: 14) {
                         if case .transferring(let progress) =
@@ -1242,6 +1292,12 @@ struct Pudd1eShareSenderView: View {
             }
             .onAppear {
                 Pudd1eShareReceiver.shared.pauseForSending()
+                if quickStartParticles != nil {
+                    if previousBrightness == nil {
+                        previousBrightness = UIScreen.main.brightness
+                    }
+                    UIScreen.main.brightness = 1
+                }
                 UIApplication.shared.isIdleTimerDisabled = true
                 engine.start()
             }
@@ -1249,6 +1305,10 @@ struct Pudd1eShareSenderView: View {
                 engine.stop()
                 Pudd1eShareSoundPlayer.shared.stopTransfer()
                 Pudd1eShareReceiver.shared.resumeAfterSending()
+                if let previousBrightness {
+                    UIScreen.main.brightness = previousBrightness
+                    self.previousBrightness = nil
+                }
                 UIApplication.shared.isIdleTimerDisabled = false
             }
             .onChange(of: engine.state) { oldState, newState in
@@ -1261,6 +1321,11 @@ struct Pudd1eShareSenderView: View {
                 }
             }
         }
+        // The screen another iPhone reads is always in
+        // light appearance. The ordinary emblem screen
+        // follows the system appearance.
+        .preferredColorScheme(
+            quickStartParticles == nil ? nil : .light)
     }
 
     private func handleSound(
@@ -1486,6 +1551,11 @@ struct Pudd1eShareReceiverView: View {
     var body: some View {
         NavigationStack {
             ZStack {
+                // The automatically opening receiving
+                // screen is an ordinary screen, so it
+                // always uses the plain emblem. The
+                // blue-grain receiving effect is shown
+                // only in Developer > Effect Playback.
                 Color(.systemBackground)
                     .ignoresSafeArea()
                 VStack(spacing: 14) {

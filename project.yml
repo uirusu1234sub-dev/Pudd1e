@@ -52,7 +52,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UIRequiresFullScreen: YES
-        INFOPLIST_KEY_NSCameraUsageDescription: "Wi-Fiファイル共有で撮影したものを共有するために使います。"
+        INFOPLIST_KEY_NSCameraUsageDescription: "設定コードの読み込みと、Wi-Fiファイル共有で撮影したものを共有するために使います。"
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Pudd1eShareで近くのiPhoneへ設定を共有したり、近づけられたiPhoneから設定を受け取ったりするために使います。"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Wi-Fiファイル共有で、同じWi-Fiのパソコンとファイルをやり取りするために使います。"
         INFOPLIST_KEY_UIFileSharingEnabled: YES

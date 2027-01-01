@@ -3,11 +3,12 @@
 // numbered, feeding the beta automatic tests: the app
 // judges each item itself, so there is no separate manual
 // checklist screen any more. Item details state the
-// condition that must hold. Beta features are shown in
-// beta builds. In a release build they stay hidden until
-// the creator name in Info is tapped five times in a row;
-// that reveal lives only in memory, so relaunching the
-// app hides them again.
+// condition that must hold. Developer features are shown
+// in beta builds. In a release build they stay hidden
+// until the creator name in Info is tapped five times in
+// a row; that reveal lives only in memory, so relaunching
+// the app hides them again. They all live inside the one
+// Developer item in Tools.
 import SwiftUI
 
 enum BetaBuild {
@@ -21,8 +22,8 @@ enum BetaBuild {
     }
 }
 
-/// Whether beta features are visible right now. Beta
-/// builds always show them. A release build hides them
+/// Whether developer features are visible right now.
+/// Beta builds always show them. A release build hides them
 /// until the creator name is tapped five times in a row
 /// in Info. The reveal is deliberately not persisted:
 /// it is plain in-memory state, so every app relaunch
@@ -315,12 +316,12 @@ enum BetaReportedProblems {
                 "确认备份画面中“导出”不换行，长语言或大字体时整个按钮移到下一行。",
                 "Confirma que Exportar no se parte en Copias y que con idiomas largos o texto grande todo el botón pasa a la siguiente línea.")),
         item("quick-start-camera-absent",
-             CL("カメラ読み取りがない", "No camera reading",
-                "没有相机读取", "Sin lectura con la cámara"),
-             CL("プロファイルと設定コードの復元にカメラ読み取りがなく、文字列やJSONの貼り付けとPudd1eShareだけで復元できることを確認します。",
-                "Confirm restoration in Profiles and Settings Code has no camera reading, and works by pasting a string or JSON and with Pudd1eShare.",
-                "确认配置文件与设置代码的恢复没有相机读取，只能粘贴字符串或 JSON，或使用 Pudd1eShare。",
-                "Confirma que la restauración en Perfiles y código de ajustes no tiene lectura con la cámara y funciona pegando un texto o JSON y con Pudd1eShare.")),
+             CL("カメラ読み取りはデベロッパーの中だけ", "Camera reading only in Developer",
+                "相机读取仅在开发者中", "Lectura con la cámara solo en Desarrollador"),
+             CL("通常のプロファイルと設定コードの復元にカメラ読み取りがなく、カメラ読み取りはツール ＞ デベロッパー ＞ クイックスタートの中だけにあることを確認します。",
+                "Confirm ordinary Profiles and Settings Code restoration has no camera reading, and camera reading is only in Tools > Developer > Quick Start.",
+                "确认普通的配置文件与设置代码恢复没有相机读取，相机读取仅在“工具 > 开发者 > 快速开始”中。",
+                "Confirma que la restauración normal en Perfiles y código de ajustes no tiene lectura con la cámara y que esta solo está en Herramientas > Desarrollador > Inicio rápido.")),
         item("dangerous-name-settings",
              CL("設定の名前が新しい", "The settings name is updated",
                 "设置名称已更新", "El nombre del ajuste está actualizado"),
@@ -364,19 +365,19 @@ enum BetaReportedProblems {
                 "切换语言，确认勾选标记移动，重新打开画面后选择仍保留。",
                 "Cambia de idioma, confirma que la marca se mueve y reabre la pantalla para ver que la elección permanece.")),
         item("quick-start-sphere-absent",
-             CL("青い粒の球がない", "No blue-grain sphere",
-                "没有蓝色粒子球", "Sin esfera de granos azules"),
-             CL("Pudd1eShareの枠、送る側の画面、受け取る側の画面のどこにも、青い粒の球や背景の細かい画素がないことを確認します。",
-                "Confirm there is no blue-grain sphere or fine background pixels in the Pudd1eShare frame, on the sending screen or on the receiving screen.",
-                "确认 Pudd1eShare 框、发送画面和接收画面中都没有蓝色粒子球或细小背景像素。",
-                "Confirma que no hay esfera de granos azules ni píxeles finos de fondo en el marco de Pudd1eShare, la pantalla de envío ni la de recepción.")),
+             CL("青い粒の球はデベロッパーの中だけ", "Blue-grain sphere only in Developer",
+                "蓝色粒子球仅在开发者中", "Esfera de granos azules solo en Desarrollador"),
+             CL("通常のPudd1eShareの枠と送受信画面に青い粒の球や背景の細かい画素がなく、青い粒の球はツール ＞ デベロッパーの中だけにあることを確認します。",
+                "Confirm the ordinary Pudd1eShare frame and sending and receiving screens have no blue-grain sphere or fine background pixels, and the sphere is only inside Tools > Developer.",
+                "确认普通的 Pudd1eShare 框以及发送和接收画面没有蓝色粒子球或细小背景像素，蓝色粒子球仅在“工具 > 开发者”中。",
+                "Confirma que el marco normal de Pudd1eShare y las pantallas de envío y recepción no tienen esfera de granos azules ni píxeles finos de fondo, y que la esfera solo está en Herramientas > Desarrollador.")),
         item("pudd1eshare-plain-emblem",
              CL("Pudd1eShareが通常の表示になっている", "Pudd1eShare uses a plain display",
                 "Pudd1eShare 使用普通显示", "Pudd1eShare usa una presentación normal"),
-             CL("大きめのPudd1eShareの枠と送受信画面が、SF Symbols、状態の文言、進み具合で示されることを確認します。",
-                "Confirm the large Pudd1eShare frame and the sending and receiving screens show SF Symbols, status wording and progress.",
-                "确认较大的 Pudd1eShare 框以及发送和接收画面使用 SF Symbols、状态文案和进度显示。",
-                "Confirma que el marco grande de Pudd1eShare y las pantallas de envío y recepción muestran SF Symbols, texto de estado y progreso.")),
+             CL("大きめのPudd1eShareの枠と通常の送受信画面が、デベロッパーを表示しているときもSF Symbols、状態の文言、進み具合で示され、青い粒の球はデベロッパーのクイックスタートとエフェクト再生の中だけにあることを確認します。",
+                "Confirm that the large Pudd1eShare frame and ordinary sending and receiving screens show SF Symbols, status wording and progress even while Developer is shown, and that the blue-grain sphere is only in Developer > Quick Start and Effect Playback.",
+                "确认即使显示开发者，较大的 Pudd1eShare 框以及普通发送和接收画面仍使用 SF Symbols、状态文案和进度显示，蓝色粒子球仅在“开发者 > 快速开始”和“效果播放”中。",
+                "Confirma que el marco grande de Pudd1eShare y las pantallas normales de envío y recepción muestran SF Symbols, texto de estado y progreso incluso al mostrar Desarrollador, y que la esfera de granos azules solo está en Desarrollador > Inicio rápido y Reproducción de efectos.")),
         item("particle-photo",
              CL("写真とファイルの保存・読み込み項目がない", "No photo or file save and load items",
                 "没有照片与文件的保存和载入项目", "Sin guardar ni cargar fotos o archivos"),
@@ -392,19 +393,19 @@ enum BetaReportedProblems {
                 "确认配置文件与设置代码中没有保存为视频和从视频载入项目。",
                 "Confirma que Perfiles y código de ajustes no tiene guardar como vídeo ni cargar desde vídeo.")),
         item("old-pattern-reading-absent",
-             CL("古い模様の読み取りがない", "No older-pattern reading",
-                "没有旧图案读取", "Sin lectura de patrones antiguos"),
-             CL("以前の青い粒子の模様をカメラや写真から読み取る項目がなく、画面全体の歪みエフェクトも出ないことを確認します。",
-                "Confirm there is no item that reads an older blue-particle pattern with the camera or from a photo, and no full-display warp effect appears.",
-                "确认没有用相机或从照片读取旧蓝色粒子图案的项目，也不会出现全屏扭曲效果。",
-                "Confirma que no hay ningún elemento que lea un patrón antiguo de partículas azules con la cámara o desde una foto, ni aparece un efecto de deformación de toda la pantalla.")),
+             CL("古い模様の読み取りはデベロッパーの中だけ", "Older-pattern reading only in Developer",
+                "旧图案读取仅在开发者中", "Lectura de patrones antiguos solo en Desarrollador"),
+             CL("以前の青い粒子の模様をカメラや写真から読み取る項目と画面全体の歪みエフェクトが、ツール ＞ デベロッパーの中だけにあることを確認します。",
+                "Confirm reading an older blue-particle pattern with the camera or from a photo, and the full-display warp effect, are only inside Tools > Developer.",
+                "确认用相机或从照片读取旧蓝色粒子图案的项目和全屏扭曲效果仅在“工具 > 开发者”中。",
+                "Confirma que leer un patrón antiguo de partículas azules con la cámara o desde una foto, y el efecto de deformación de toda la pantalla, solo están en Herramientas > Desarrollador.")),
         item("background-pixel-data-absent",
-             CL("背景画素のデータがない", "No background-pixel data",
-                "没有背景像素数据", "Sin datos en píxeles de fondo"),
-             CL("送る側の画面がカメラ読み取りのためにライト表示へ固定されず、背景の画素に設定コードが書き込まれないことを確認します。",
-                "Confirm the sending screen is not fixed to light appearance for camera reading and no settings code is written into background pixels.",
-                "确认发送画面不会为相机读取固定为浅色外观，背景像素中也不会写入设置代码。",
-                "Confirma que la pantalla de envío no se fija en apariencia clara para leer con la cámara y que ningún código se escribe en los píxeles de fondo.")),
+             CL("背景画素のデータはデベロッパーの中だけ", "Background-pixel data only in Developer",
+                "背景像素数据仅在开发者中", "Datos en píxeles de fondo solo en Desarrollador"),
+             CL("通常の送る側の画面がライト表示へ固定されず背景の画素に設定コードが書き込まれず、背景画素のデータはツール ＞ デベロッパー ＞ クイックスタートの中だけにあることを確認します。",
+                "Confirm the ordinary sending screen is not fixed to light appearance and writes no settings code into background pixels, and background-pixel data is only in Tools > Developer > Quick Start.",
+                "确认普通发送画面不固定为浅色外观，背景像素中不写入设置代码，背景像素数据仅在“工具 > 开发者 > 快速开始”中。",
+                "Confirma que la pantalla normal de envío no se fija en apariencia clara ni escribe código en los píxeles de fondo, y que esos datos solo están en Herramientas > Desarrollador > Inicio rápido.")),
         item("profile-code-unified",
              CL("プロファイルと設定コードが統一されている", "Profiles and codes are unified",
                 "配置文件与设置代码已统一", "Perfiles y códigos están unificados"),
@@ -471,10 +472,10 @@ enum BetaReportedProblems {
         item("deleted-items-absent",
              CL("削除済み項目が出てこない", "Deleted items do not appear",
                 "已删除项目不出现", "Los elementos eliminados no aparecen"),
-             CL("AI、IPAのインストール、アイコンメーカー、PosterBoard、Live Activity、ウィジェット、青い粒の球、カメラ読み取り、エフェクト再生、読み取りテストなどの削除済み項目が出てこないことを確認します。",
-                "Confirm deleted items such as AI, IPA installation, icon maker, PosterBoard, Live Activity, widgets, the blue-grain sphere, camera reading, effect playback and the reading test do not appear.",
-                "确认 AI、IPA 安装、图标制作、PosterBoard、Live Activity、小组件、蓝色粒子球、相机读取、效果播放和读取测试等已删除项目不出现。",
-                "Confirma que no aparecen elementos eliminados como IA, instalación de IPA, creador de iconos, PosterBoard, Live Activity, widgets, la esfera de granos azules, la lectura con la cámara, la reproducción de efectos ni la prueba de lectura.")),
+             CL("AI、IPAのインストール、アイコンメーカー、PosterBoard、Live Activity、ウィジェットなどの削除済み項目が出てこず、青い粒の球、カメラ読み取り、エフェクト再生、読み取りテストはツール ＞ デベロッパーの中だけにあることを確認します。",
+                "Confirm deleted items such as AI, IPA installation, icon maker, PosterBoard, Live Activity and widgets do not appear, and the blue-grain sphere, camera reading, effect playback and reading test are only inside Tools > Developer.",
+                "确认 AI、IPA 安装、图标制作、PosterBoard、Live Activity、小组件等已删除项目不出现，蓝色粒子球、相机读取、效果播放和读取测试仅在“工具 > 开发者”中。",
+                "Confirma que no aparecen elementos eliminados como IA, instalación de IPA, creador de iconos, PosterBoard, Live Activity ni widgets, y que la esfera de granos azules, la lectura con la cámara, la reproducción de efectos y la prueba de lectura solo están en Herramientas > Desarrollador.")),
         item("feature-tests-catalogue",
              CL("機能テストの一覧が正しい", "Feature-test list is correct",
                 "功能测试列表正确", "La lista de la prueba de funciones es correcta"),

@@ -123,6 +123,7 @@ enum FeatureTestTarget {
     case home, presets, packs, individual, keys, island, tools
     case files, apps, wallpaper, spoof, appearance
     case respring, profiles, history, diagnostics, log
+    case developer, quickStart, effectPlayback, photoReadTest, autoTest, deviceInfo
     case backups, about, feedback, languageFeedback, update, language, settings
     case candidate(CandidateFeature)
     case more(MoreFeature)
@@ -153,6 +154,7 @@ enum FeatureTestCatalogue {
     static var workshopSection: String {
         CL("工房と監査", "Workshops and Audit", "工坊与审计", "Talleres y auditoría")
     }
+    static var developerSection: String { DeveloperView.title }
     /// Built once per language: rebuilding the whole
     /// catalogue on every access (the list, the progress
     /// count and the summary each asked for it) stuttered
@@ -169,7 +171,7 @@ enum FeatureTestCatalogue {
             cachedLanguage = language
             cachedSections = [basicSection, toolsSection,
                               customizationSection, moreSection,
-                              workshopSection]
+                              workshopSection, developerSection]
             cachedItems = makeItems()
         }
         return (cachedSections, cachedItems)
@@ -229,14 +231,14 @@ enum FeatureTestCatalogue {
             item("history", toolsSection, L("変更履歴"),
                  L("適用と復元の記録"),
                  "list.bullet.clipboard.fill", .orange, .history),
-            item("diagnostics", toolsSection, L("診断と設定"),
+            item("diagnostics", developerSection, L("診断と設定"),
                  L("経路・接続診断"),
                  "stethoscope", .red, .diagnostics),
-            item("log", toolsSection, L("ログ"),
+            item("log", developerSection, L("ログ"),
                  L("アクセス層の記録"),
                  "terminal.fill", .gray, .log),
             item("feedback", toolsSection, L("フィードバック"),
-                 CL("匿名で送信、機能テスト", "Send anonymously, feature tests", "匿名发送、功能测试", "Envío anónimo, prueba de funciones"),
+                 CL("匿名で送信、ログと解析結果", "Send anonymously with logs and analysis", "匿名发送，附日志与分析结果", "Envío anónimo con registros y análisis"),
                  "paperplane.fill", .blue, .feedback),
             item("languageFeedback", toolsSection,
                  CL("言語のフィードバック", "Language Feedback",
@@ -255,6 +257,28 @@ enum FeatureTestCatalogue {
             item("settings", toolsSection, L("設定"),
                  CL("右上の丸い設定ボタンから開きます", "Opens from the round settings button at the top right", "从右上角的圆形设置按钮打开", "Se abre con el botón redondo de ajustes de arriba a la derecha"),
                  "gearshape.fill", .gray, .settings),
+            item("developer", developerSection, DeveloperView.title,
+                 DeveloperView.detail,
+                 "hammer.fill", .indigo, .developer),
+            item("quickStart", developerSection,
+                 CL("クイックスタート", "Quick Start", "快速开始", "Inicio rápido"),
+                 CL("青い粒の球とカメラ読み取り", "Blue-grain sphere and camera reading", "蓝色粒子球与相机读取", "Esfera de granos azules y lectura con la cámara"),
+                 "camera.viewfinder", .blue, .quickStart),
+            item("effectPlayback", developerSection,
+                 BetaEffectPlaybackView.title,
+                 BetaEffectPlaybackView.detail,
+                 "sparkles", .purple, .effectPlayback),
+            item("photoReadTest", developerSection,
+                 BetaPhotoReadTestView.title,
+                 BetaPhotoReadTestView.detail,
+                 "photo.fill", .cyan, .photoReadTest),
+            item("autoTest", developerSection,
+                 CL("自動テスト", "Automatic Tests", "自动测试", "Pruebas automáticas"),
+                 CL("アプリ自身が全項目を自動で確認します", "The app checks every item automatically", "应用自动确认全部项目", "La app comprueba cada elemento automáticamente"),
+                 "checkmark.shield.fill", .green, .autoTest),
+            item("deviceInfo", developerSection, L("デバイス情報"),
+                 L("機種、OS、容量"),
+                 "iphone", .gray, .deviceInfo),
         ]
         for feature in CandidateFeature.allCases {
             list.append(item("candidate.\(feature.rawValue)",
@@ -746,6 +770,37 @@ struct FeatureTestDetailView: View {
             }
         case .log:
             NavigationLink(destination: LogView()) {
+                RowLabel(title: item.title, detail: item.detail,
+                         symbol: item.symbol, color: item.color)
+            }
+        case .developer:
+            NavigationLink(destination: DeveloperView()) {
+                RowLabel(title: item.title, detail: item.detail,
+                         symbol: item.symbol, color: item.color)
+            }
+        case .quickStart:
+            NavigationLink(destination: ProfilesAndCodeView(
+                showsQuickStart: true)) {
+                RowLabel(title: item.title, detail: item.detail,
+                         symbol: item.symbol, color: item.color)
+            }
+        case .effectPlayback:
+            NavigationLink(destination: BetaEffectPlaybackView()) {
+                RowLabel(title: item.title, detail: item.detail,
+                         symbol: item.symbol, color: item.color)
+            }
+        case .photoReadTest:
+            NavigationLink(destination: BetaPhotoReadTestView()) {
+                RowLabel(title: item.title, detail: item.detail,
+                         symbol: item.symbol, color: item.color)
+            }
+        case .autoTest:
+            NavigationLink(destination: BetaAutoTestView()) {
+                RowLabel(title: item.title, detail: item.detail,
+                         symbol: item.symbol, color: item.color)
+            }
+        case .deviceInfo:
+            NavigationLink(destination: DeviceInfoView()) {
                 RowLabel(title: item.title, detail: item.detail,
                          symbol: item.symbol, color: item.color)
             }

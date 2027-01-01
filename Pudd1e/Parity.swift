@@ -108,12 +108,6 @@ struct SpoofView: View {
             } footer: {
                 Text(L("予約した変更は「キー編集」の適用で書き込まれます。機種を偽装するとFace IDやカメラなどに影響することがあります。適用前に必ずバックアップを確認し、問題があれば復元してください。"))
             }
-            Section(L("デバイス情報")) {
-                NavigationLink(destination: DeviceInfoView()) {
-                    RowLabel(title: L("デバイス情報"), detail: L("機種、OS、容量"),
-                             symbol: "iphone", color: .gray)
-                }
-            }
             Section(L("プリセット")) {
                 Text(L("よく使う組み合わせは「プリセット」タブの機種偽装プリセットからも予約できます。"))
                     .font(.footnote).foregroundStyle(.secondary)
