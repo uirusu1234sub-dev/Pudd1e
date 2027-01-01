@@ -12,6 +12,11 @@ Almost every feature works offline. The internet is needed only for checking for
 
 [日本語](README.md)
 
+## Articles
+
+- [Pudd1e Notes (blog)](https://pudd1e-notes.blogspot.com/)
+- [note (Japanese)](https://note.com/pudd1e_notes/n/n1cbcc1d1c7bc)
+
 ## Features
 
 | Category | Details |
