@@ -52,6 +52,16 @@ enum L10n {
             resolvedLock.unlock()
         }
 
+    /// Drops the resolved-language cache at once, instead
+    /// of waiting for the defaults-change notification.
+    /// The beta automatic tests switch language inside one
+    /// synchronous check and must see each language now.
+    static func invalidateResolvedCache() {
+        resolvedLock.lock()
+        cachedResolved = nil
+        resolvedLock.unlock()
+    }
+
     static var resolved: String {
         _ = defaultsObserver
         resolvedLock.lock()

@@ -47,6 +47,14 @@ static void GXHLog(NSString *format, ...) {
         NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
         NSString *path = [documents stringByAppendingPathComponent:@"gestaltx.log"];
         NSString *payload = [[@"[splork] " stringByAppendingString:line] stringByAppendingString:@"\n"];
+        // Keep the log bounded: past about 1 MB it
+        // starts over instead of growing forever.
+        NSDictionary *attrs = [[NSFileManager defaultManager]
+            attributesOfItemAtPath:path error:nil];
+        if ([attrs fileSize] > 1000000) {
+            [[NSFileManager defaultManager] removeItemAtPath:path
+                                                        error:nil];
+        }
         NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:path];
         if (handle) { [handle seekToEndOfFile]; [handle writeData:[payload dataUsingEncoding:NSUTF8StringEncoding]]; [handle closeFile]; }
         else { [payload writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]; }

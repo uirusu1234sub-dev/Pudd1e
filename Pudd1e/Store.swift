@@ -586,8 +586,26 @@ final class Store: ObservableObject {
                     self.root = root
                     self.rootItems = root
                     self.extra = root["CacheExtra"] as? [String: Any] ?? [:]
-                    self.staged.removeAll()
-                    self.stagedIslandRender = nil
+                    // Reservations added or changed while
+                    // applying were not part of this apply:
+                    // subtract only the snapshot that was
+                    // applied, and keep the rest reserved.
+                    for (key, change) in changes {
+                        switch (self.staged[key], change) {
+                        case (.some(.remove), .remove):
+                            self.staged.removeValue(forKey: key)
+                        case (.some(.set(let current)),
+                              .set(let applied))
+                            where Self.sameValueAndKind(current, applied):
+                            self.staged.removeValue(forKey: key)
+                        default:
+                            break
+                        }
+                    }
+                    if self.stagedIslandRender == islandRender {
+                        self.stagedIslandRender = nil
+                    }
+                    self.pruneStagedNoOps()
                     if let backupName { self.lastBackupName = backupName }
                     self.busy = false
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -646,29 +664,91 @@ final class Store: ObservableObject {
                     NSLocalizedDescriptionKey: L("編集後の内容が正しいplistにならなかったため、書き込んでいません。")])
             }
             let data = try PropertyListSerialization.data(fromPropertyList: root, format: .binary, options: 0)
-            try data.write(to: url)
-            // Verify by re-reading.
-            let verify = try Data(contentsOf: url)
-            guard let check = try PropertyListSerialization.propertyList(from: verify, options: [], format: nil) as? [String: Any],
-                  let checkExtra = check["CacheExtra"] as? [String: Any] else {
-                throw NSError(domain: "Pudd1e", code: -4, userInfo: [
-                    NSLocalizedDescriptionKey: L("書き込み後の確認ができませんでした。バックアップから戻すことを検討してください。")])
-            }
-            for (key, change) in changes {
-                switch change {
-                case .set(let value):
-                    guard let got = checkExtra[key], Self.sameValueAndKind(got, value) else {
-                        throw NSError(domain: "Pudd1e", code: -5, userInfo: [
-                            NSLocalizedDescriptionKey: L("キー \(key) が書き込まれたか確認できませんでした。")])
-                    }
-                case .remove:
-                    guard checkExtra[key] == nil else {
-                        throw NSError(domain: "Pudd1e", code: -6, userInfo: [
-                            NSLocalizedDescriptionKey: L("キー \(key) が削除されたか確認できませんでした。")])
+            do {
+                try data.write(to: url)
+                // Verify by re-reading.
+                let verify = try Data(contentsOf: url)
+                guard let check = try PropertyListSerialization.propertyList(from: verify, options: [], format: nil) as? [String: Any],
+                      let checkExtra = check["CacheExtra"] as? [String: Any] else {
+                    throw NSError(domain: "Pudd1e", code: -4, userInfo: [:])
+                }
+                for (key, change) in changes {
+                    switch change {
+                    case .set(let value):
+                        guard let got = checkExtra[key], Self.sameValueAndKind(got, value) else {
+                            throw NSError(domain: "Pudd1e", code: -5, userInfo: [:])
+                        }
+                    case .remove:
+                        guard checkExtra[key] == nil else {
+                            throw NSError(domain: "Pudd1e", code: -6, userInfo: [:])
+                        }
                     }
                 }
+            } catch {
+                // Writing or verifying failed: put the
+                // original back and confirm it by reading
+                // it again, instead of leaving a state
+                // that could not be verified.
+                let restored = (try? originalData.write(to: url)) != nil
+                    && (try? Data(contentsOf: url)) == originalData
+                throw NSError(domain: "Pudd1e", code: -4, userInfo: [
+                    NSLocalizedDescriptionKey: restored
+                        ? CL("書き込み後の確認ができなかったため、変更前の状態に戻しました。バックアップ：\(name)",
+                             "The change could not be verified after writing, so the previous state has been restored. Backup: \(name)",
+                             "写入后无法确认更改，因此已恢复更改前的状态。备份：\(name)",
+                             "No se pudo verificar el cambio tras escribirlo, así que se restauró el estado anterior. Copia: \(name)")
+                        : CL("書き込み後の確認ができず、変更前の状態にも戻せませんでした。バックアップ「\(name)」から復元してください。",
+                             "The change could not be verified after writing, and the previous state could not be restored either. Restore from the backup \u{201c}\(name)\u{201d}.",
+                             "写入后无法确认更改，也无法恢复更改前的状态。请从备份“\(name)”恢复。",
+                             "No se pudo verificar el cambio tras escribirlo ni restaurar el estado anterior. Restaura desde la copia «\(name)».")])
             }
             return name
+        }
+    }
+
+    /// Restores MobileGestalt backup data only after
+    /// checking it is a plist dictionary whose CacheExtra
+    /// is also a dictionary. The state from before the
+    /// restore is backed up first; after writing, the
+    /// file is read back and compared, and a mismatch
+    /// puts the previous state back.
+    nonisolated func restoreMobileGestaltData(_ data: Data) throws {
+        guard let parsed = try? PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil) as? [String: Any],
+              parsed["CacheExtra"] is [String: Any] else {
+            throw NSError(domain: "Pudd1e", code: -15, userInfo: [
+                NSLocalizedDescriptionKey: CL(
+                    "バックアップがCacheExtraを含むMobileGestalt plistではなかったため、何も変更していません。",
+                    "The backup was not a MobileGestalt plist containing CacheExtra, so nothing was changed.",
+                    "该备份不是包含 CacheExtra 的 MobileGestalt plist，因此未更改任何内容。",
+                    "La copia no era un plist de MobileGestalt con CacheExtra, así que no se cambió nada.")])
+        }
+        try withAccess {
+            let url = URL(fileURLWithPath: Self.devicePath)
+            let current = try Data(contentsOf: url)
+            _ = try Self.writePreChangeBackup(
+                data: current, prefix: "backup-",
+                directory: Self.backupsDirectory)
+            do {
+                try data.write(to: url)
+                guard try Data(contentsOf: url) == data else {
+                    throw NSError(domain: "Pudd1e", code: -16,
+                                  userInfo: [:])
+                }
+            } catch {
+                let restored = (try? current.write(to: url)) != nil
+                    && (try? Data(contentsOf: url)) == current
+                throw NSError(domain: "Pudd1e", code: -16, userInfo: [
+                    NSLocalizedDescriptionKey: restored
+                        ? CL("復元後の確認ができなかったため、復元前の状態に戻しました。",
+                             "The restore could not be verified, so the state from before the restore has been put back.",
+                             "无法确认恢复结果，因此已恢复到恢复前的状态。",
+                             "No se pudo verificar la restauración, así que se volvió al estado anterior a la restauración.")
+                        : CL("復元後の確認ができず、復元前の状態にも戻せませんでした。バックアップから復元してください。",
+                             "The restore could not be verified, and the state from before the restore could not be put back either. Restore from a backup.",
+                             "无法确认恢复结果，也无法恢复到恢复前的状态。请从备份恢复。",
+                             "No se pudo verificar la restauración ni volver al estado anterior. Restaura desde una copia de seguridad.")])
+            }
         }
     }
 
@@ -688,15 +768,7 @@ final class Store: ObservableObject {
                         NSLocalizedDescriptionKey: L("バックアップがまだありません。")])
                 }
                 let data = try Data(contentsOf: latest)
-                try self.withAccess {
-                    // Restoring is itself a change: keep the state
-                    // from before the restore as its own backup.
-                    let current = try Data(contentsOf: URL(fileURLWithPath: Self.devicePath))
-                    _ = try Self.writePreChangeBackup(
-                        data: current, prefix: "backup-",
-                        directory: Self.backupsDirectory)
-                    try data.write(to: URL(fileURLWithPath: Self.devicePath))
-                }
+                try self.restoreMobileGestaltData(data)
                 let root = try self.readRoot()
                 await MainActor.run {
                     self.root = root

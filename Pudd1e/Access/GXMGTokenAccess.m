@@ -41,6 +41,14 @@ static void GXMLog(NSString *format, ...) {
         if (documents.length) {
             NSString *path = [documents stringByAppendingPathComponent:@"gestaltx.log"];
             NSString *payload = [tagged stringByAppendingString:@"\n"];
+            // Keep the log bounded: past about 1 MB it
+            // starts over instead of growing forever.
+            NSDictionary *attrs = [[NSFileManager defaultManager]
+                attributesOfItemAtPath:path error:nil];
+            if ([attrs fileSize] > 1000000) {
+                [[NSFileManager defaultManager] removeItemAtPath:path
+                                                            error:nil];
+            }
             NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:path];
             if (handle) {
                 [handle seekToEndOfFile];
@@ -593,8 +601,8 @@ static int64_t GXMGRaceTokenForGroup(NSString *group, NSMutableDictionary<NSStri
                movedContainer, containerError, installedLink, linkError);
         if (mgToken.length) {
             NSString *tokenPath = GXMGTokenPath(mgToken);
-            GXMLog(@"race WIN parent token path=%@ tail=%@", tokenPath,
-                   mgToken.length > 180 ? [mgToken substringFromIndex:mgToken.length - 180] : mgToken);
+            // Never log token contents, not even the tail.
+            GXMLog(@"race WIN parent token path=%@", tokenPath);
             if (![tokenPath hasPrefix:GXMGSystemGroupCaches]) {
                 GXMLog(@"race token path mismatch; ignoring");
                 continue;
@@ -603,7 +611,6 @@ static int64_t GXMGRaceTokenForGroup(NSString *group, NSMutableDictionary<NSStri
             if (handle >= 0) {
                 diagnostics[@"raceAttempts"] = @(attempt + 1);
                 diagnostics[@"raceDelay"] = @(delay);
-                diagnostics[@"tokenTail"] = mgToken.length > 200 ? [mgToken substringFromIndex:mgToken.length - 200] : mgToken;
                 return handle;
             }
             GXMLog(@"race consume failed handle=%lld errno=%d", (long long)handle, errno);
@@ -682,7 +689,6 @@ static int64_t GXMGSymlinkTokenForGroup(NSString *group, NSMutableDictionary<NSS
     GXMGEnsureRealCaches(containerPath);
     NSString *caches = [containerPath stringByAppendingPathComponent:@"Library/Caches"];
     __block int64_t acquired = GXMGTokenErrorSymlinkFailed;
-    __block NSString *tokenTail = @"";
     NSError *restoreError = nil;
     BOOL restored = GXWithTemporaryCacheLink([NSURL fileURLWithPath:caches], GXMGSystemGroupCaches, ^int64_t {
         // iOS 26 uses a different value for the high query flag bits
@@ -697,10 +703,10 @@ static int64_t GXMGSymlinkTokenForGroup(NSString *group, NSMutableDictionary<NSS
             NSArray<NSString *> *tokens = nil;
             lastPaths = GXMGQuery(group, 3, flags, &tokens);
             NSString *token = (tokens.count && tokens.firstObject.length) ? tokens.firstObject : nil;
-            tokenTail = token.length > 180 ? [token substringFromIndex:token.length - 180] : (token ?: @"");
-            GXMLog(@"symlink query flags=0x%llx group=%@ count=%lu tok=%d tail=%@",
+            // Never log token contents, not even the tail.
+            GXMLog(@"symlink query flags=0x%llx group=%@ count=%lu tok=%d",
                    (unsigned long long)flags, group, (unsigned long)lastPaths.count,
-                   token ? 1 : 0, tokenTail.length ? tokenTail : @"-");
+                   token ? 1 : 0);
             if (!token.length) continue;
             NSString *tokenPath = GXMGTokenPath(token);
             if (![tokenPath hasPrefix:GXMGSystemGroupCaches]) {
@@ -726,7 +732,6 @@ static int64_t GXMGSymlinkTokenForGroup(NSString *group, NSMutableDictionary<NSS
         GXMLog(@"symlink Caches restore failed: %@", restoreError.localizedDescription ?: @"unknown");
     }
     if (acquired >= 0) {
-        diagnostics[@"symlinkTokenTail"] = tokenTail;
         diagnostics[@"symlinkGroup"] = group;
     }
     return acquired;

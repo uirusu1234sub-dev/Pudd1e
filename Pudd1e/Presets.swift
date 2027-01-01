@@ -181,18 +181,36 @@ enum Presets {
         Preset(id: "aodFlipbookCount5", category: L("常時表示"), title: L("フリップブック件数 5"),
                detail: L("フリップブックのエントリー数を5件にします。受け付けられる範囲はビルドにより異なります。"),
                symbol: "5.circle.fill", values: ["qqrspu7CpuPdZwSDxNY+Fg": NSNumber(value: 5)], caution: true),
-        Preset(id: "homeBar2436", category: L("ディスプレイ"), title: L("ホームバー 2436（iPhone Xと同じ）"),
-               detail: L("ArtworkDeviceSubTypeを2436にします。機種によってはホームバーが表示されることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "homeBar2436", category: L("ディスプレイ"), title: CL("ホームバー 2436（iPhone Xと同じ）",
+                         "Home Bar 2436 (same as iPhone X)",
+                         "主屏幕条 2436（与 iPhone X 相同）",
+                         "Barra de inicio 2436 (igual que iPhone X)"),
+               detail: CL("ArtworkDeviceSubTypeを2436にします。機種によってはホームバーが表示されることがあります。表示に問題がある場合は、オフに戻してください。",
+                          "Sets ArtworkDeviceSubType to 2436. On some models the home bar may appear. If there are display issues, turn it back off.",
+                          "将 ArtworkDeviceSubType 设置为 2436。在某些机型上可能会显示主屏幕条。如显示出现问题，请将其关闭。",
+                          "Establece ArtworkDeviceSubType en 2436. En algunos modelos puede aparecer la barra de inicio. Si hay problemas de visualización, vuelve a desactivarlo."),
                symbol: "minus.rectangle.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": NSNumber(value: 2436)]],
                caution: true, merge: true),
-        Preset(id: "subtype2556", category: L("ディスプレイ"), title: L("サブタイプ 2556（iPhone 14 Proと同じ）"),
-               detail: L("ArtworkDeviceSubTypeを2556にします。iPhone 14 Proと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "subtype2556", category: L("ディスプレイ"), title: CL("サブタイプ 2556（iPhone 14 Proと同じ）",
+                         "Subtype 2556 (same as iPhone 14 Pro)",
+                         "子类型 2556（与 iPhone 14 Pro 相同）",
+                         "Subtipo 2556 (igual que iPhone 14 Pro)"),
+               detail: CL("ArtworkDeviceSubTypeを2556にします。iPhone 14 Proと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。",
+                          "Sets ArtworkDeviceSubType to 2556. This is the same value as iPhone 14 Pro. The placement of Dynamic Island may change. If there are display issues, turn it back off.",
+                          "将 ArtworkDeviceSubType 设置为 2556。这与 iPhone 14 Pro 的值相同。Dynamic Island 的位置可能会改变。如显示出现问题，请将其关闭。",
+                          "Establece ArtworkDeviceSubType en 2556. Es el mismo valor que iPhone 14 Pro. La posición de Dynamic Island puede cambiar. Si hay problemas de visualización, vuelve a desactivarlo."),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": NSNumber(value: 2556)]],
                caution: true, merge: true),
-        Preset(id: "subtype2736", category: L("ディスプレイ"), title: L("サブタイプ 2736（iPhone Airと同じ）"),
-               detail: L("ArtworkDeviceSubTypeを2736にします。iPhone Airと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "subtype2736", category: L("ディスプレイ"), title: CL("サブタイプ 2736（iPhone Airと同じ）",
+                         "Subtype 2736 (same as iPhone Air)",
+                         "子类型 2736（与 iPhone Air 相同）",
+                         "Subtipo 2736 (igual que iPhone Air)"),
+               detail: CL("ArtworkDeviceSubTypeを2736にします。iPhone Airと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。",
+                          "Sets ArtworkDeviceSubType to 2736. This is the same value as iPhone Air. The placement of Dynamic Island may change. If there are display issues, turn it back off.",
+                          "将 ArtworkDeviceSubType 设置为 2736。这与 iPhone Air 的值相同。Dynamic Island 的位置可能会改变。如显示出现问题，请将其关闭。",
+                          "Establece ArtworkDeviceSubType en 2736. Es el mismo valor que iPhone Air. La posición de Dynamic Island puede cambiar. Si hay problemas de visualización, vuelve a desactivarlo."),
                symbol: "rectangle.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": NSNumber(value: 2736)]],
                caution: true, merge: true),
@@ -315,23 +333,47 @@ enum Presets {
         Preset(id: "regionCA", category: L("インテリジェンス"), title: L("地域コード カナダ（C）"),
                detail: L("地域コードをCに変更します。販売地域のサフィックスはそのままです。"),
                symbol: "globe.americas.fill", values: ["h63QSdBCiT/z0WU6rdQv6Q": "C"], caution: true),
-        Preset(id: "subtype2796", category: L("ディスプレイ"), title: L("サブタイプ 2796（iPhone 14 Pro Maxと同じ）"),
-               detail: L("ArtworkDeviceSubTypeを2796にします。iPhone 14 Pro Maxと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "subtype2796", category: L("ディスプレイ"), title: CL("サブタイプ 2796（iPhone 14 Pro Maxと同じ）",
+                         "Subtype 2796 (same as iPhone 14 Pro Max)",
+                         "子类型 2796（与 iPhone 14 Pro Max 相同）",
+                         "Subtipo 2796 (igual que iPhone 14 Pro Max)"),
+               detail: CL("ArtworkDeviceSubTypeを2796にします。iPhone 14 Pro Maxと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。",
+                          "Sets ArtworkDeviceSubType to 2796. This is the same value as iPhone 14 Pro Max. The placement of Dynamic Island may change. If there are display issues, turn it back off.",
+                          "将 ArtworkDeviceSubType 设置为 2796。这与 iPhone 14 Pro Max 的值相同。Dynamic Island 的位置可能会改变。如显示出现问题，请将其关闭。",
+                          "Establece ArtworkDeviceSubType en 2796. Es el mismo valor que iPhone 14 Pro Max. La posición de Dynamic Island puede cambiar. Si hay problemas de visualización, vuelve a desactivarlo."),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": NSNumber(value: 2796)]],
                caution: true, merge: true),
-        Preset(id: "subtype2976", category: L("ディスプレイ"), title: L("サブタイプ 2976（iPhone 15 Pro Maxと同じ）"),
-               detail: L("ArtworkDeviceSubTypeを2976にします。iPhone 15 Pro Maxと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "subtype2976", category: L("ディスプレイ"), title: CL("サブタイプ 2976（iPhone 15 Pro Maxと同じ）",
+                         "Subtype 2976 (same as iPhone 15 Pro Max)",
+                         "子类型 2976（与 iPhone 15 Pro Max 相同）",
+                         "Subtipo 2976 (igual que iPhone 15 Pro Max)"),
+               detail: CL("ArtworkDeviceSubTypeを2976にします。iPhone 15 Pro Maxと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。",
+                          "Sets ArtworkDeviceSubType to 2976. This is the same value as iPhone 15 Pro Max. The placement of Dynamic Island may change. If there are display issues, turn it back off.",
+                          "将 ArtworkDeviceSubType 设置为 2976。这与 iPhone 15 Pro Max 的值相同。Dynamic Island 的位置可能会改变。如显示出现问题，请将其关闭。",
+                          "Establece ArtworkDeviceSubType en 2976. Es el mismo valor que iPhone 15 Pro Max. La posición de Dynamic Island puede cambiar. Si hay problemas de visualización, vuelve a desactivarlo."),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": NSNumber(value: 2976)]],
                caution: true, merge: true),
-        Preset(id: "subtype2622", category: L("ディスプレイ"), title: L("サブタイプ 2622（iPhone 16 Proと同じ）"),
-               detail: L("ArtworkDeviceSubTypeを2622にします。iPhone 16 Proと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "subtype2622", category: L("ディスプレイ"), title: CL("サブタイプ 2622（iPhone 16 Proと同じ）",
+                         "Subtype 2622 (same as iPhone 16 Pro)",
+                         "子类型 2622（与 iPhone 16 Pro 相同）",
+                         "Subtipo 2622 (igual que iPhone 16 Pro)"),
+               detail: CL("ArtworkDeviceSubTypeを2622にします。iPhone 16 Proと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。",
+                          "Sets ArtworkDeviceSubType to 2622. This is the same value as iPhone 16 Pro. The placement of Dynamic Island may change. If there are display issues, turn it back off.",
+                          "将 ArtworkDeviceSubType 设置为 2622。这与 iPhone 16 Pro 的值相同。Dynamic Island 的位置可能会改变。如显示出现问题，请将其关闭。",
+                          "Establece ArtworkDeviceSubType en 2622. Es el mismo valor que iPhone 16 Pro. La posición de Dynamic Island puede cambiar. Si hay problemas de visualización, vuelve a desactivarlo."),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": NSNumber(value: 2622)]],
                caution: true, merge: true),
-        Preset(id: "subtype2868", category: L("ディスプレイ"), title: L("サブタイプ 2868（iPhone 16 Pro Maxと同じ）"),
-               detail: L("ArtworkDeviceSubTypeを2868にします。iPhone 16 Pro Maxと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。"),
+        Preset(id: "subtype2868", category: L("ディスプレイ"), title: CL("サブタイプ 2868（iPhone 16 Pro Maxと同じ）",
+                         "Subtype 2868 (same as iPhone 16 Pro Max)",
+                         "子类型 2868（与 iPhone 16 Pro Max 相同）",
+                         "Subtipo 2868 (igual que iPhone 16 Pro Max)"),
+               detail: CL("ArtworkDeviceSubTypeを2868にします。iPhone 16 Pro Maxと同じ値です。Dynamic Islandの配置が変わることがあります。表示に問題がある場合は、オフに戻してください。",
+                          "Sets ArtworkDeviceSubType to 2868. This is the same value as iPhone 16 Pro Max. The placement of Dynamic Island may change. If there are display issues, turn it back off.",
+                          "将 ArtworkDeviceSubType 设置为 2868。这与 iPhone 16 Pro Max 的值相同。Dynamic Island 的位置可能会改变。如显示出现问题，请将其关闭。",
+                          "Establece ArtworkDeviceSubType en 2868. Es el mismo valor que iPhone 16 Pro Max. La posición de Dynamic Island puede cambiar. Si hay problemas de visualización, vuelve a desactivarlo."),
                symbol: "capsule.portrait.fill",
                values: ["oPeik/9e8lQWMszEjbPzng": ["ArtworkDeviceSubType": NSNumber(value: 2868)]],
                caution: true, merge: true),
@@ -383,9 +425,15 @@ extension Preset {
         case "parallaxOff": return L("壁紙の視差効果を無効化")
         case "hdrPhoto": return L("写真をHDRで表示")
         case "pwm": return L("PWM調光として扱う")
-        case "homeBar2436": return L("ホームバーを表示")
-        case "subtype2556": return L("iPhone 14 Proと同じ値")
-        case "subtype2736": return L("iPhone Airと同じ値")
+        case "homeBar2436":
+            return CL("ホームバーを表示", "Show the home bar",
+                      "显示主屏幕条", "Mostrar la barra de inicio")
+        case "subtype2556":
+            return CL("iPhone 14 Proと同じ値", "Same value as iPhone 14 Pro",
+                      "与 iPhone 14 Pro 相同的值", "Mismo valor que iPhone 14 Pro")
+        case "subtype2736":
+            return CL("iPhone Airと同じ値", "Same value as iPhone Air",
+                      "与 iPhone Air 相同的值", "Mismo valor que iPhone Air")
         case "bootChime": return L("起動・終了音の設定")
         case "chargeLimit": return L("充電上限の設定")
         case "tapToWake": return L("タップでスリープ解除の設定")
@@ -420,10 +468,18 @@ extension Preset {
         case "regionTW": return L("地域コード TA")
         case "regionUK": return L("地域コード B")
         case "regionCA": return L("地域コード C")
-        case "subtype2796": return L("iPhone 14 Pro Maxと同じ値")
-        case "subtype2976": return L("iPhone 15 Pro Maxと同じ値")
-        case "subtype2622": return L("iPhone 16 Proと同じ値")
-        case "subtype2868": return L("iPhone 16 Pro Maxと同じ値")
+        case "subtype2796":
+            return CL("iPhone 14 Pro Maxと同じ値", "Same value as iPhone 14 Pro Max",
+                      "与 iPhone 14 Pro Max 相同的值", "Mismo valor que iPhone 14 Pro Max")
+        case "subtype2976":
+            return CL("iPhone 15 Pro Maxと同じ値", "Same value as iPhone 15 Pro Max",
+                      "与 iPhone 15 Pro Max 相同的值", "Mismo valor que iPhone 15 Pro Max")
+        case "subtype2622":
+            return CL("iPhone 16 Proと同じ値", "Same value as iPhone 16 Pro",
+                      "与 iPhone 16 Pro 相同的值", "Mismo valor que iPhone 16 Pro")
+        case "subtype2868":
+            return CL("iPhone 16 Pro Maxと同じ値", "Same value as iPhone 16 Pro Max",
+                      "与 iPhone 16 Pro Max 相同的值", "Mismo valor que iPhone 16 Pro Max")
         case "subtype2670":
             return CL("対応機種名は未確認", "Model not confirmed",
                       "机型未确认", "Modelo sin confirmar")

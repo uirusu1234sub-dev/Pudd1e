@@ -64,20 +64,69 @@ enum IslandRender {
         PreferencesCache.flush(path: path)
     }
 
-    private static func readDictionary() -> [String: Any] {
+    /// The current file as data and dictionary. A file
+    /// that exists but cannot be read as a plist
+    /// dictionary is an error, never an empty dictionary:
+    /// writing the empty dictionary over it would erase
+    /// every other preference in the file. Only a file
+    /// that does not exist yet starts from empty.
+    private static func readExisting() throws
+        -> (data: Data?, dict: [String: Any]) {
         flush()
+        guard FileManager.default.fileExists(atPath: path) else {
+            return (nil, [:])
+        }
         guard let data = FileManager.default.contents(atPath: path),
               let obj = try? PropertyListSerialization.propertyList(
                   from: data, options: [], format: nil),
-              let dict = obj as? [String: Any] else { return [:] }
-        return dict
+              let dict = obj as? [String: Any] else {
+            throw NSError(domain: "Pudd1e", code: -17, userInfo: [
+                NSLocalizedDescriptionKey: CL(
+                    "現在の設定ファイルが読み取れなかったため、何も変更していません。",
+                    "The current settings file could not be read, so nothing was changed.",
+                    "无法读取当前设置文件，因此未更改任何内容。",
+                    "No se pudo leer el archivo de ajustes actual, así que no se cambió nada.")])
+        }
+        return (data, dict)
+    }
+
+    /// Puts the previous file back after a failed write
+    /// or verification (removing the file again when
+    /// there was none), and confirms the result.
+    private static func rollBack(to originalData: Data?) -> Bool {
+        do {
+            if let originalData {
+                try originalData.write(to: URL(fileURLWithPath: path))
+            } else if FileManager.default.fileExists(atPath: path) {
+                try FileManager.default.removeItem(atPath: path)
+            }
+        } catch {
+            return false
+        }
+        flush()
+        if let originalData {
+            // Compare contents, not bytes: cfprefsd may
+            // rewrite the same preferences in its own form.
+            guard let now = FileManager.default.contents(atPath: path),
+                  let before = (try? PropertyListSerialization
+                      .propertyList(from: originalData, options: [],
+                                    format: nil)) as? [String: Any],
+                  let after = (try? PropertyListSerialization
+                      .propertyList(from: now, options: [],
+                                    format: nil)) as? [String: Any]
+            else { return false }
+            return NSDictionary(dictionary: before)
+                .isEqual(to: after)
+        }
+        return !FileManager.default.fileExists(atPath: path)
     }
 
     /// Current on-disk state. Throws when the access layer
     /// cannot reach the preferences directory.
     static func isOn(store: Store) throws -> Bool {
         try store.withAccessPath(directory) {
-            (readDictionary()[key] as? NSNumber)?.boolValue ?? false
+            (try readExisting().dict[key] as? NSNumber)?
+                .boolValue ?? false
         }
     }
 
@@ -85,13 +134,16 @@ enum IslandRender {
     /// re-reading the file.
     static func set(_ on: Bool, store: Store) throws {
         try store.withAccessPath(directory) {
-            flush()
+            // Read strictly first: an existing file that
+            // cannot be read must not be replaced by an
+            // almost-empty dictionary.
+            let existing = try readExisting()
             // Keep the state from before this change as its own
             // backup, restorable from the Backups tab. If the
             // backup cannot be kept, nothing is changed.
             let originalData: Data
-            if let existing = FileManager.default.contents(atPath: path) {
-                originalData = existing
+            if let existingData = existing.data {
+                originalData = existingData
             } else {
                 originalData = try PropertyListSerialization.data(
                     fromPropertyList: [String: Any](),
@@ -100,7 +152,7 @@ enum IslandRender {
             _ = try Store.writePreChangeBackup(
                 data: originalData, prefix: "backup-",
                 directory: Store.globalPreferencesBackupsDirectory)
-            var dict = readDictionary()
+            var dict = existing.dict
             if on {
                 dict[key] = NSNumber(value: true)
                 dict.removeValue(forKey: neverKey)
@@ -111,19 +163,25 @@ enum IslandRender {
                 throw NSError(domain: "Pudd1e", code: -10, userInfo: [
                     NSLocalizedDescriptionKey: L("編集後の内容が正しいplistにならなかったため、書き込んでいません。")])
             }
-            let data: Data
             do {
-                data = try PropertyListSerialization.data(
+                let data = try PropertyListSerialization.data(
                     fromPropertyList: dict, format: .binary, options: 0)
                 try data.write(to: URL(fileURLWithPath: path))
+                flush()
+                let check = try readExisting().dict
+                let checkOn = (check[key] as? NSNumber)?
+                    .boolValue ?? false
+                guard checkOn == on,
+                      !on || check[neverKey] == nil else {
+                    throw NSError(domain: "Pudd1e", code: -11,
+                                  userInfo: [:])
+                }
             } catch {
-                throw writeFailure()
-            }
-            flush()
-            let check = (readDictionary()[key] as? NSNumber)?.boolValue ?? false
-            guard check == on else {
-                throw NSError(domain: "Pudd1e", code: -11, userInfo: [
-                    NSLocalizedDescriptionKey: L("書き込み後の確認ができませんでした。")])
+                // Writing or verifying failed: put the
+                // previous file back and say whether that
+                // worked, instead of claiming a restore
+                // that never happened.
+                throw writeFailure(restored: rollBack(to: existing.data))
             }
         }
     }
@@ -131,10 +189,16 @@ enum IslandRender {
     /// the current state as a new backup first.
     static func restore(data: Data, store: Store) throws {
         try store.withAccessPath(directory) {
-            flush()
+            guard let intended = (try? PropertyListSerialization
+                    .propertyList(from: data, options: [], format: nil))
+                    as? [String: Any] else {
+                throw NSError(domain: "Pudd1e", code: -13, userInfo: [
+                    NSLocalizedDescriptionKey: L("バックアップが読み取れなかったため、何も変更していません。")])
+            }
+            let existing = try readExisting()
             let currentData: Data
-            if let existing = FileManager.default.contents(atPath: path) {
-                currentData = existing
+            if let existingData = existing.data {
+                currentData = existingData
             } else {
                 currentData = try PropertyListSerialization.data(
                     fromPropertyList: [String: Any](),
@@ -143,29 +207,39 @@ enum IslandRender {
             _ = try Store.writePreChangeBackup(
                 data: currentData, prefix: "backup-",
                 directory: Store.globalPreferencesBackupsDirectory)
-            guard (try? PropertyListSerialization.propertyList(
-                from: data, options: [], format: nil)) is [String: Any] else {
-                throw NSError(domain: "Pudd1e", code: -13, userInfo: [
-                    NSLocalizedDescriptionKey: L("バックアップが読み取れなかったため、何も変更していません。")])
-            }
             do {
                 try data.write(to: URL(fileURLWithPath: path))
+                flush()
+                // Confirm every restored item is in the
+                // file now; cfprefsd may keep its own
+                // items alongside them.
+                let check = try readExisting().dict
+                for (itemKey, itemValue) in intended {
+                    guard let got = check[itemKey],
+                          Store.valuesEqual(got, itemValue) else {
+                        throw NSError(domain: "Pudd1e", code: -18,
+                                      userInfo: [:])
+                    }
+                }
             } catch {
-                throw writeFailure()
+                throw writeFailure(restored: rollBack(to: existing.data))
             }
-            flush()
         }
     }
 
     /// Plain sentence in the selected language instead of
     /// Foundation's English permission message.
-    private static func writeFailure() -> NSError {
+    private static func writeFailure(restored: Bool) -> NSError {
         NSError(domain: "Pudd1e", code: -14, userInfo: [
-            NSLocalizedDescriptionKey: CL(
-                "設定ファイルに書き込めなかったため、変更を適用できませんでした。元の状態に戻しました。",
-                "The settings file could not be written, so the change was not applied. The previous state has been restored.",
-                "无法写入设置文件，因此未应用更改。已恢复原状。",
-                "No se pudo escribir el archivo de ajustes, así que no se aplicó el cambio. Se restauró el estado anterior.")])
+            NSLocalizedDescriptionKey: restored
+                ? CL("設定ファイルに書き込めなかったため、変更を適用できませんでした。元の状態に戻しました。",
+                     "The settings file could not be written, so the change was not applied. The previous state has been restored.",
+                     "无法写入设置文件，因此未应用更改。已恢复原状。",
+                     "No se pudo escribir el archivo de ajustes, así que no se aplicó el cambio. Se restauró el estado anterior.")
+                : CL("設定ファイルに書き込めず、元の状態にも戻せませんでした。バックアップから復元してください。",
+                     "The settings file could not be written, and the previous state could not be restored either. Restore from a backup.",
+                     "无法写入设置文件，也无法恢复原状。请从备份恢复。",
+                     "No se pudo escribir el archivo de ajustes ni restaurar el estado anterior. Restaura desde una copia de seguridad.")])
     }
 }
 

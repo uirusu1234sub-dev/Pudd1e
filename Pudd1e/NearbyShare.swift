@@ -184,6 +184,10 @@ final class NearbyShareEngine: NSObject, ObservableObject {
     private var lastProgress = 0.0
     private var announcedFound = false
     private var finished = false
+    /// Set by stop(): Bluetooth callbacks already queued
+    /// on the main actor must not revive a stopped
+    /// engine, present a screen, or deliver settings.
+    private var stopped = false
     private var timeout: Timer?
 
     init(mode: NearbyShareMode, code: String,
@@ -198,6 +202,7 @@ final class NearbyShareEngine: NSObject, ObservableObject {
 
     func start() {
         guard state == .idle else { return }
+        stopped = false
         state = .waiting
         if !passive {
             armTimeout(seconds: 120)
@@ -224,6 +229,7 @@ final class NearbyShareEngine: NSObject, ObservableObject {
     }
 
     func stop() {
+        stopped = true
         timeout?.invalidate()
         timeout = nil
         peripheralManager?.stopAdvertising()
@@ -242,7 +248,7 @@ final class NearbyShareEngine: NSObject, ObservableObject {
     /// been brought close enough to trigger the automatic
     /// connection. Passive receiving never needs it.
     var canConnectNow: Bool {
-        guard mode == .receive, peer != nil, !finished,
+        guard mode == .receive, peer != nil, !finished, !stopped,
               !transferStarted else { return false }
         if case .found = state { return true }
         return false
@@ -254,7 +260,7 @@ final class NearbyShareEngine: NSObject, ObservableObject {
     /// iPhones any closer.
     func connectNow() {
         guard mode == .receive, let peer,
-              let centralManager, !finished else { return }
+              let centralManager, !finished, !stopped else { return }
         if case .connecting = state { return }
         state = .connecting
         if passive {
@@ -274,19 +280,19 @@ final class NearbyShareEngine: NSObject, ObservableObject {
     }
 
     private func timeOut() {
-        guard !finished else { return }
+        guard !finished, !stopped else { return }
         state = .timedOut
         stop()
     }
 
     private func fail() {
-        guard !finished else { return }
+        guard !finished, !stopped else { return }
         state = .failed
         stop()
     }
 
     private func succeed() {
-        guard !finished else { return }
+        guard !finished, !stopped else { return }
         finished = true
         state = .done
         UINotificationFeedbackGenerator()
@@ -302,7 +308,7 @@ final class NearbyShareEngine: NSObject, ObservableObject {
     /// One progress value for the sending/receiving screen.
     /// It never moves backwards.
     private func publishTransferProgress() {
-        guard !finished else { return }
+        guard !finished, !stopped else { return }
         transferStarted = true
         let progress = mode == .receive
             ? incomingProgress : outgoingProgress
@@ -333,6 +339,7 @@ extension NearbyShareEngine: CBPeripheralManagerDelegate {
     nonisolated func peripheralManagerDidUpdateState(
         _ peripheral: CBPeripheralManager) {
         Task { @MainActor in
+            guard !self.stopped else { return }
             switch peripheral.state {
             case .poweredOn:
                 let characteristic = CBMutableCharacteristic(
@@ -367,6 +374,7 @@ extension NearbyShareEngine: CBPeripheralManagerDelegate {
         _ peripheral: CBPeripheralManager,
         didAdd service: CBService, error: Error?) {
         Task { @MainActor in
+            guard !self.stopped else { return }
             guard error == nil else { self.fail(); return }
             peripheral.startAdvertising([
                 CBAdvertisementDataServiceUUIDsKey: [Self.serviceUUID],
@@ -385,6 +393,7 @@ extension NearbyShareEngine: CBPeripheralManagerDelegate {
         central: CBCentral,
         didSubscribeTo characteristic: CBCharacteristic) {
         Task { @MainActor in
+            guard !self.stopped else { return }
             // The receiving iPhone connected by itself when
             // it was brought close. Start streaming at once.
             if self.outgoingTotal == 0 {
@@ -407,6 +416,7 @@ extension NearbyShareEngine: CBPeripheralManagerDelegate {
         central: CBCentral,
         didUnsubscribeFrom characteristic: CBCharacteristic) {
         Task { @MainActor in
+            guard !self.stopped else { return }
             // The receiver disconnects once the whole packet
             // has arrived and passed its CRC check.
             if self.outgoingComplete {
@@ -418,11 +428,14 @@ extension NearbyShareEngine: CBPeripheralManagerDelegate {
 
     nonisolated func peripheralManagerIsReady(
         toUpdateSubscribers peripheral: CBPeripheralManager) {
-        Task { @MainActor in self.pumpOutgoing() }
+        Task { @MainActor in
+            guard !self.stopped else { return }
+            self.pumpOutgoing()
+        }
     }
 
     private func pumpOutgoing() {
-        guard let peripheralManager, let characteristic,
+        guard !stopped, let peripheralManager, let characteristic,
               let central = characteristic.subscribedCentrals?.first
         else { return }
         let chunkSize = max(20, central.maximumUpdateValueLength)
@@ -457,6 +470,7 @@ extension NearbyShareEngine: CBCentralManagerDelegate,
         _ central: CBCentralManager,
         willRestoreState dict: [String: Any]) {
         Task { @MainActor in
+            guard !self.stopped else { return }
             // Relaunched by iOS for a Pudd1eShare event:
             // pick up any sender it was already connected
             // to, and let the powered-on state restart the
@@ -478,6 +492,7 @@ extension NearbyShareEngine: CBCentralManagerDelegate,
     nonisolated func centralManagerDidUpdateState(
         _ central: CBCentralManager) {
         Task { @MainActor in
+            guard !self.stopped else { return }
             switch central.state {
             case .poweredOn:
                 central.scanForPeripherals(
@@ -512,7 +527,7 @@ extension NearbyShareEngine: CBCentralManagerDelegate,
         didDiscover peripheral: CBPeripheral,
         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         Task { @MainActor in
-            guard !self.finished, !self.transferStarted
+            guard !self.stopped, !self.finished, !self.transferStarted
             else { return }
             if case .connecting = self.state { return }
             if case .transferring = self.state { return }
@@ -561,6 +576,7 @@ extension NearbyShareEngine: CBCentralManagerDelegate,
         _ central: CBCentralManager,
         didConnect peripheral: CBPeripheral) {
         Task { @MainActor in
+            guard !self.stopped else { return }
             peripheral.delegate = self
             peripheral.discoverServices([Self.serviceUUID])
         }
@@ -569,7 +585,10 @@ extension NearbyShareEngine: CBCentralManagerDelegate,
     nonisolated func centralManager(
         _ central: CBCentralManager,
         didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        Task { @MainActor in self.fail() }
+        Task { @MainActor in
+            guard !self.stopped else { return }
+            self.fail()
+        }
     }
 
     nonisolated func centralManager(
@@ -577,7 +596,7 @@ extension NearbyShareEngine: CBCentralManagerDelegate,
         didDisconnectPeripheral peripheral: CBPeripheral,
         error: Error?) {
         Task { @MainActor in
-            guard !self.finished else { return }
+            guard !self.stopped, !self.finished else { return }
             if self.incomingComplete {
                 self.succeed()
             } else {
@@ -590,7 +609,7 @@ extension NearbyShareEngine: CBCentralManagerDelegate,
         _ peripheral: CBPeripheral,
         didDiscoverServices error: Error?) {
         Task { @MainActor in
-            guard error == nil,
+            guard !self.stopped, error == nil,
                   let service = peripheral.services?.first(
                     where: { $0.uuid == Self.serviceUUID })
             else { self.fail(); return }
@@ -604,7 +623,7 @@ extension NearbyShareEngine: CBCentralManagerDelegate,
         didDiscoverCharacteristicsFor service: CBService,
         error: Error?) {
         Task { @MainActor in
-            guard error == nil,
+            guard !self.stopped, error == nil,
                   let characteristic = service.characteristics?.first(
                     where: { $0.uuid == Self.characteristicUUID })
             else { self.fail(); return }
@@ -620,7 +639,7 @@ extension NearbyShareEngine: CBCentralManagerDelegate,
         didUpdateValueFor characteristic: CBCharacteristic,
         error: Error?) {
         Task { @MainActor in
-            guard error == nil, let value = characteristic.value
+            guard !self.stopped, error == nil, let value = characteristic.value
             else { return }
             self.incoming.append(value)
             guard self.incoming.count
@@ -673,6 +692,11 @@ final class Pudd1eShareReceiver: ObservableObject {
     private var restartTask: Task<Void, Never>?
     private var wantsListening = false
     private var pausedForSending = false
+    /// Bumped whenever listening stops or restarts, so
+    /// state and received-code events already queued by
+    /// a previous engine are dropped instead of opening
+    /// the receiving screen after the fact.
+    private var generation = 0
 
     private init() {}
 
@@ -696,6 +720,7 @@ final class Pudd1eShareReceiver: ObservableObject {
     /// While this iPhone is the sender, it does not also
     /// listen for other senders.
     func pauseForSending() {
+        generation += 1
         pausedForSending = true
         restartTask?.cancel()
         restartTask = nil
@@ -714,12 +739,14 @@ final class Pudd1eShareReceiver: ObservableObject {
     }
 
     func confirmStage() {
+        generation += 1
         pendingCodeToStage = presentation?.code
         presentation = nil
         scheduleRestart(after: 2)
     }
 
     func cancel() {
+        generation += 1
         presentation = nil
         scheduleRestart(after: 3)
     }
@@ -734,14 +761,23 @@ final class Pudd1eShareReceiver: ObservableObject {
         restartTask = nil
         engineCancellable?.cancel()
         engine?.stop()
+        generation += 1
+        let engineGeneration = generation
         let engine = NearbyShareEngine(
             mode: .receive, code: "", passive: true
         ) { [weak self] code in
-            self?.received(code)
+            guard let self, self.generation == engineGeneration
+            else { return }
+            self.received(code)
         }
         self.engine = engine
         engineCancellable = engine.$state.sink { [weak self] state in
-            Task { @MainActor in self?.handle(state) }
+            Task { @MainActor in
+                guard let self,
+                      self.generation == engineGeneration
+                else { return }
+                self.handle(state)
+            }
         }
         isListening = true
         engine.start()
@@ -1252,6 +1288,140 @@ struct Pudd1eShareSenderView: View {
     }
 }
 
+
+/// What a received code contains, shown on the
+/// confirmation screen before anything is staged: the
+/// presets it turns on, the profile name and how many
+/// keys it changes, and whether caution items are
+/// included. Decoding mirrors the restore entry in the
+/// profiles and settings code screen (unified string,
+/// unified JSON, profile JSON, and the older preset
+/// list form); an unreadable code says so instead of
+/// asking for a blind confirmation.
+struct ReceivedSettingsSummary {
+    var presetTitles: [String] = []
+    var profileName: String?
+    var changedKeyCount = 0
+    var hasCaution = false
+    var readable = false
+
+    static func decode(_ code: String) -> ReceivedSettingsSummary {
+        struct Payload: Decodable {
+            var presets: [String]?
+            var profile: Profile?
+        }
+        func summary(presets: [String]?,
+                     profile: Profile?) -> ReceivedSettingsSummary {
+            var result = ReceivedSettingsSummary()
+            result.readable = presets != nil || profile != nil
+            let ids = Set(presets ?? [])
+            let on = Presets.all.filter { ids.contains($0.id) }
+            result.presetTitles = on.map(\.title)
+            result.hasCaution = on.contains { $0.caution }
+            if let profile {
+                let name = profile.name.trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+                result.profileName = name.isEmpty ? nil : name
+                result.changedKeyCount = profile.values.count
+                let cautionKeys = Set(Presets.all
+                    .filter { $0.caution }
+                    .flatMap { $0.values.keys })
+                if profile.values.keys.contains(where: {
+                    Store.identityKeys.contains($0)
+                        || cautionKeys.contains($0)
+                }) {
+                    result.hasCaution = true
+                }
+            }
+            return result
+        }
+        let trimmed = code.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if let data = trimmed.data(using: .utf8),
+           let payload = try? JSONDecoder().decode(
+               Payload.self, from: data),
+           payload.presets != nil || payload.profile != nil {
+            return summary(presets: payload.presets,
+                           profile: payload.profile)
+        }
+        if let data = trimmed.data(using: .utf8),
+           let profile = try? JSONDecoder().decode(
+               Profile.self, from: data) {
+            return summary(presets: nil, profile: profile)
+        }
+        var text = trimmed
+            .components(separatedBy: .whitespacesAndNewlines).joined()
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        while text.count % 4 != 0 { text += "=" }
+        let decoded: String?
+        if trimmed.hasPrefix("pudd1e") || trimmed.hasPrefix("poth0le") {
+            decoded = trimmed
+        } else if let data = Data(base64Encoded: text) {
+            decoded = String(data: data, encoding: .utf8)
+        } else {
+            decoded = nil
+        }
+        if let decoded, decoded.hasPrefix("pudd1e2:"),
+           let data = String(decoded.dropFirst("pudd1e2:".count))
+               .data(using: .utf8),
+           let payload = try? JSONDecoder().decode(
+               Payload.self, from: data) {
+            return summary(presets: payload.presets,
+                           profile: payload.profile)
+        }
+        if let decoded {
+            for prefix in ["pudd1e1:", "poth0le1:"]
+            where decoded.hasPrefix(prefix) {
+                let ids = decoded.dropFirst(prefix.count)
+                    .split(separator: ",").map(String.init)
+                return summary(presets: ids, profile: nil)
+            }
+        }
+        return ReceivedSettingsSummary()
+    }
+
+    /// Lines for the confirmation screen, in the selected
+    /// language. Preset titles are already localized.
+    var lines: [String] {
+        guard readable else {
+            return [CL("受け取った設定の内容を確認できませんでした。",
+                       "The contents of the received settings could not be checked.",
+                       "无法确认接收到的设置内容。",
+                       "No se pudo comprobar el contenido de los ajustes recibidos.")]
+        }
+        var lines: [String] = []
+        if presetTitles.isEmpty {
+            lines.append(CL("オンになるプリセット：なし",
+                            "Presets to turn on: none",
+                            "将开启的预设：无",
+                            "Preajustes que se activarán: ninguno"))
+        } else {
+            lines.append(CL("オンになるプリセット：\(presetTitles.joined(separator: "、"))",
+                            "Presets to turn on: \(presetTitles.joined(separator: ", "))",
+                            "将开启的预设：\(presetTitles.joined(separator: "、"))",
+                            "Preajustes que se activarán: \(presetTitles.joined(separator: ", "))"))
+        }
+        if let profileName {
+            lines.append(CL("プロファイル：\(profileName)",
+                            "Profile: \(profileName)",
+                            "配置文件：\(profileName)",
+                            "Perfil: \(profileName)"))
+        }
+        lines.append(CL("変更されるキー：\(changedKeyCount) 件",
+                        "Keys changed: \(changedKeyCount)",
+                        "将更改的键：\(changedKeyCount) 个",
+                        "Claves que cambiarán: \(changedKeyCount)"))
+        if hasCaution {
+            lines.append(CL("注意が必要な項目が含まれています。",
+                            "Caution items are included.",
+                            "包含需要注意的项目。",
+                            "Se incluyen elementos que requieren precaución."))
+        }
+        return lines
+    }
+}
+
 // MARK: - Receiving screen (opens by itself)
 
 /// Shown automatically on the receiving iPhone when a
@@ -1338,6 +1508,28 @@ struct Pudd1eShareReceiverView: View {
                             .fixedSize(horizontal: false,
                                        vertical: true)
                         if presentationState == .received {
+                            if let code = receiver.presentation?.code {
+                                // Many preset names must not
+                                // push the buttons off screen.
+                                ScrollView {
+                                    VStack(alignment: .leading,
+                                           spacing: 4) {
+                                        ForEach(ReceivedSettingsSummary
+                                                    .decode(code).lines,
+                                                id: \.self) { line in
+                                            Text(line)
+                                                .font(.footnote)
+                                                .foregroundStyle(.secondary)
+                                                .fixedSize(
+                                                    horizontal: false,
+                                                    vertical: true)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity,
+                                           alignment: .leading)
+                                }
+                                .frame(maxHeight: 180)
+                            }
                             Text(CL("復元は予約として積まれます。適用するまでは変わりません。",
                                     "Restoration is staged and does not change anything until it is applied.",
                                     "恢复只会暂存，在应用之前不会更改任何内容。",

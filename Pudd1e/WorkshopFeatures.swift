@@ -2803,6 +2803,14 @@ final class WorkshopSensors: NSObject, ObservableObject,
     private let altimeter = CMAltimeter()
     private let locationManager = CLLocationManager()
     private var recorder: AVAudioRecorder?
+    /// Bumped on stop, so a microphone permission answer
+    /// that arrives after stopping cannot start the
+    /// recorder again behind the user's back.
+    private var noiseGeneration = 0
+    private var noiseURL: URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("workshop-noise.caf")
+    }
 
     func start() {
         if motion.isDeviceMotionAvailable {
@@ -2833,25 +2841,30 @@ final class WorkshopSensors: NSObject, ObservableObject,
     }
 
     func stop() {
+        noiseGeneration += 1
         motion.stopDeviceMotionUpdates()
         altimeter.stopRelativeAltitudeUpdates()
         locationManager.stopUpdatingLocation()
         locationManager.stopUpdatingHeading()
         recorder?.stop()
         recorder = nil
+        // The recording only feeds the noise meter; do
+        // not leave it behind after stopping.
+        try? FileManager.default.removeItem(at: noiseURL)
     }
 
     private func startNoise() {
+        let generation = noiseGeneration
         AVAudioApplication.requestRecordPermission { [weak self] granted in
             guard granted else { return }
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self,
+                      self.noiseGeneration == generation else { return }
                 let session = AVAudioSession.sharedInstance()
                 try? session.setCategory(.playAndRecord,
                                          mode: .measurement)
                 try? session.setActive(true)
-                let url = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("workshop-noise.caf")
+                let url = self.noiseURL
                 let settings: [String: Any] = [
                     AVFormatIDKey: Int(kAudioFormatAppleIMA4),
                     AVSampleRateKey: 44_100,

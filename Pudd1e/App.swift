@@ -1348,6 +1348,18 @@ struct FieldsView: View {
     @State private var confirmingDelete = false
     @State private var confirmingOverwriteEdit = false
     @State private var confirmingOverwriteAdd = false
+    /// Why reserving failed, shown inside the sheet
+    /// instead of closing it without a word (for
+    /// example when dangerous items were turned off
+    /// while the sheet was open).
+    @State private var reserveFailure: String?
+
+    private var reserveFailureText: String {
+        CL("予約できませんでした。設定で「危険な項目の有効化」がオンになっているか確認してください。",
+           "Could not stage the change. Check that Enable Dangerous Items is on in Settings.",
+           "无法暂存更改。请确认设置中的“启用危险项目”已打开。",
+           "No se pudo preparar el cambio. Comprueba que «Activar elementos peligrosos» esté activado en Ajustes.")
+    }
 
     /// Every CacheExtra key, not only keys already present:
     /// present, reserved, known and preset keys, searchable by
@@ -1462,7 +1474,7 @@ struct FieldsView: View {
         .searchable(text: $router.fieldQuery, prompt: L("キー名・日本語名で検索"))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { adding = true } label: {
+                Button { reserveFailure = nil; adding = true } label: {
                     Label(L("キーを追加"), systemImage: "plus")
                 }
                 .disabled(!store.loaded || !allowDangerousKeys)
@@ -1564,17 +1576,32 @@ struct FieldsView: View {
                 Text(overwriteMessage(
                     newKey.trimmingCharacters(in: .whitespaces)))
             }
+            .alert(CL("予約できませんでした", "Could Not Stage",
+                      "无法暂存", "No se pudo preparar"),
+                   isPresented: Binding(
+                       get: { reserveFailure != nil },
+                       set: { if !$0 { reserveFailure = nil } })) {
+                Button(CL("閉じる", "Close", "关闭", "Cerrar"),
+                       role: .cancel) { reserveFailure = nil }
+            } message: {
+                Text(reserveFailure ?? "")
+            }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 
     private func reserveAdd() {
-        if let value = newTypedValue() {
-            store.stageField(
-                key: newKey.trimmingCharacters(in: .whitespaces),
-                value: .set(value))
+        guard let value = newTypedValue(),
+              store.stageField(
+                  key: newKey.trimmingCharacters(in: .whitespaces),
+                  value: .set(value)) else {
+            // Keep the sheet and the typed values, and
+            // say why nothing was reserved.
+            reserveFailure = reserveFailureText
+            return
         }
+        reserveFailure = nil
         newKey = ""; newValue = ""; adding = false
     }
 
@@ -1735,9 +1762,24 @@ struct FieldsView: View {
             .confirmationDialog(L("このキーの削除を予約しますか？"),
                                 isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button(L("削除を予約"), role: .destructive) {
-                    store.stageField(key: key, value: .remove); editingKey = nil
+                    if store.stageField(key: key, value: .remove) {
+                        reserveFailure = nil
+                        editingKey = nil
+                    } else {
+                        reserveFailure = reserveFailureText
+                    }
                 }
                 Button(L("キャンセル"), role: .cancel) {}
+            }
+            .alert(CL("予約できませんでした", "Could Not Stage",
+                      "无法暂存", "No se pudo preparar"),
+                   isPresented: Binding(
+                       get: { reserveFailure != nil },
+                       set: { if !$0 { reserveFailure = nil } })) {
+                Button(CL("閉じる", "Close", "关闭", "Cerrar"),
+                       role: .cancel) { reserveFailure = nil }
+            } message: {
+                Text(reserveFailure ?? "")
             }
         }
         .presentationDetents([.medium, .large])
@@ -1745,21 +1787,33 @@ struct FieldsView: View {
     }
 
     private func reserveEdit(_ key: String) {
-        if let value = editedValue(key) {
-            let target = renamedKey.trimmingCharacters(in: .whitespaces)
-            if !target.isEmpty && target != key {
-                store.stageField(key: key, value: .remove)
-                store.stageField(key: target, value: .set(value))
-            } else {
-                store.stageField(key: key, value: .set(value))
-            }
+        // Check the lock before staging anything, so a
+        // rename cannot stage only its removal half.
+        guard store.dangerousEditingEnabled,
+              let value = editedValue(key) else {
+            reserveFailure = reserveFailureText
+            return
         }
+        let target = renamedKey.trimmingCharacters(in: .whitespaces)
+        let staged: Bool
+        if !target.isEmpty && target != key {
+            staged = store.stageField(key: key, value: .remove)
+                && store.stageField(key: target, value: .set(value))
+        } else {
+            staged = store.stageField(key: key, value: .set(value))
+        }
+        guard staged else {
+            reserveFailure = reserveFailureText
+            return
+        }
+        reserveFailure = nil
         editingKey = nil
     }
 
     /// Opens the editor on the value currently in effect (the
     /// staged value when one is reserved), keeping its kind.
     private func beginEditing(_ key: String) {
+        reserveFailure = nil
         let base = store.effectiveValue(for: key) ?? store.extra[key]
         editKind = Store.valueKind(of: base)
         switch editKind {

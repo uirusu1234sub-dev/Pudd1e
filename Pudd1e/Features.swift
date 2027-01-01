@@ -326,10 +326,27 @@ extension Store {
         saveJSON(history, to: historyURL)
     }
 
-    private func saveJSON<T: Encodable>(_ value: T, to url: URL) {
-        let dir = url.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(value) { try? data.write(to: url) }
+    /// Saves profiles, history and the received settings.
+    /// Written atomically so an interrupted save cannot
+    /// leave a half-written file that the next launch
+    /// would fail to read; a failure is recorded in the
+    /// log instead of passing silently.
+    @discardableResult
+    private func saveJSON<T: Encodable>(_ value: T, to url: URL) -> Bool {
+        do {
+            let dir = url.deletingLastPathComponent()
+            try FileManager.default.createDirectory(
+                at: dir, withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(value)
+            try data.write(to: url, options: .atomic)
+            return true
+        } catch {
+            appendLog(CL("保存できませんでした：\(url.lastPathComponent)",
+                         "Could not save: \(url.lastPathComponent)",
+                         "无法保存：\(url.lastPathComponent)",
+                         "No se pudo guardar: \(url.lastPathComponent)"))
+            return false
+        }
     }
 
     func loadExtras() {
@@ -378,16 +395,7 @@ extension Store {
                     backup.kind.directory.appendingPathComponent(backup.name))
                 switch backup.kind {
                 case .mobileGestalt:
-                    try self.withAccess {
-                        // Restoring is itself a change: keep the
-                        // state from before the restore.
-                        let current = try Data(contentsOf:
-                            URL(fileURLWithPath: Self.devicePath))
-                        _ = try Self.writePreChangeBackup(
-                            data: current, prefix: "backup-",
-                            directory: Self.backupsDirectory)
-                        try data.write(to: URL(fileURLWithPath: Self.devicePath))
-                    }
+                    try self.restoreMobileGestaltData(data)
                 case .globalPreferences:
                     try IslandRender.restore(data: data, store: self)
                 }
@@ -462,7 +470,8 @@ extension Store {
     nonisolated func readRootPublic() throws -> [String: Any] {
         try withAccess {
             let data = try Data(contentsOf: URL(fileURLWithPath: Self.devicePath))
-            guard let root = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+            guard let root = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+                  root["CacheExtra"] is [String: Any] else {
                 throw NSError(domain: "Pudd1e", code: -8, userInfo: [
                     NSLocalizedDescriptionKey: L("MobileGestalt plistが読み取れませんでした。")])
             }

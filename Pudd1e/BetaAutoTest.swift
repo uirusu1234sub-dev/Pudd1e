@@ -820,6 +820,11 @@ enum BetaAutoTestCatalogue {
                            "1 -> \(store.stagedCount)")
         },
         "preset-no-scroll-jump": { _ in
+            // Toggling a preset records its originals in
+            // UserDefaults; keep the recorded originals on
+            // this device untouched, as the other preset
+            // checks do.
+            withDefaults(["poth0le.presetOriginals"]) {
             // The bar is rendered in place while the preset
             // list itself is never rebuilt: staging a preset
             // changes only the count, and the bar appears
@@ -838,6 +843,7 @@ enum BetaAutoTestCatalogue {
                     && Presets.all.count == before
                     && bar.height > 0 && bar.width <= 360,
                 "scroll: bar in place")
+            }
         },
         "preset-revert-count": { _ in
             withDefaults(["poth0le.presetOriginals"]) {
@@ -1391,7 +1397,29 @@ enum BetaAutoTestCatalogue {
                   })
             else { return false }
         }
-        return AppLanguage.allCases.map(\.rawValue)
+        // Every preset's category, title, detail and
+        // subtitle in each non-Japanese language: a string
+        // missing from the tables (or given only in
+        // Japanese) leaves kana behind, which the table
+        // check above cannot see. The language default is
+        // restored afterwards, as with the other checks
+        // that flip a default.
+        let presetsClean = withDefaults(["poth0le.language"]) {
+            ["en", "zh", "es"].allSatisfy { language in
+                UserDefaults.standard.set(
+                    language, forKey: "poth0le.language")
+                L10n.invalidateResolvedCache()
+                return Presets.all.allSatisfy { preset in
+                    !hasKana(preset.category)
+                        && !hasKana(preset.title)
+                        && !hasKana(preset.detail)
+                        && !hasKana(preset.subtitle)
+                }
+            }
+        }
+        L10n.invalidateResolvedCache()
+        return presetsClean
+            && AppLanguage.allCases.map(\.rawValue)
             == ["system", "ja", "en", "zh", "es"]
     }
 
@@ -1446,6 +1474,7 @@ enum BetaAutoTestCatalogue {
             "Confirma que las pruebas automáticas se ocultan en versiones finales y se muestran en betas."
         ) { _ in
             verdict(BetaBuild.isBeta
+                    && BetaBuild.isBeta(version: "27 Release Beta 1")
                     && BetaBuild.isBeta(version: "27 Beta 12")
                     && BetaBuild.isBeta(version: "27.2.3 Beta 4")
                     && !BetaBuild.isBeta(version: "27")
@@ -1695,7 +1724,14 @@ enum BetaAutoTestCatalogue {
             """.utf8)
             let parsed = (try? UpdateChecker.parse(manifest)) ?? nil
             return verdict(
-                UpdateChecker.isNewer("27", than: "27 Beta 12")
+                UpdateChecker.isNewer("27", than: "27 Release Beta 1")
+                    && UpdateChecker.isNewer(
+                        "27 Release Beta 1", than: "27 Beta 21")
+                    && UpdateChecker.isNewer(
+                        "27 Release Beta 2", than: "27 Release Beta 1")
+                    && !UpdateChecker.isNewer(
+                        "27 Release Beta 1", than: "27")
+                    && UpdateChecker.isNewer("27", than: "27 Beta 12")
                     && UpdateChecker.isNewer(
                         "27.2.3 Beta 4", than: "27.2.3 Beta 3")
                     && !UpdateChecker.isNewer("27 Beta 12", than: "27")

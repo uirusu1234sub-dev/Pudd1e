@@ -60,15 +60,27 @@ final class UpdateChecker: ObservableObject {
     /// "27.2.3 Beta 4" is older than "27.2.3". Compare the
     /// numeric part first, then release-beats-beta, then the
     /// beta number, so beta installs can see the release.
+    /// "27 Release Beta 1" is a beta of the release, newer
+    /// than the plain betas before it and older than "27".
     static func isNewer(_ candidate: String, than current: String) -> Bool {
         func numbers(_ v: String) -> [Int] {
             let head = v.split(separator: " ").first.map(String.init) ?? v
             return head.split(separator: ".").map { Int($0) ?? 0 }
         }
         func beta(_ v: String) -> Int? {
-            let parts = v.split(separator: " ")
-            guard parts.count >= 3, parts[1].lowercased() == "beta" else { return nil }
-            return Int(parts[2])
+            let parts = v.split(separator: " ").map(String.init)
+            guard let index = parts.firstIndex(where: {
+                      $0.lowercased() == "beta"
+                  }),
+                  index + 1 < parts.count,
+                  let number = Int(parts[index + 1]) else { return nil }
+            // A release beta follows the plain betas of the
+            // same version, so it ranks above them while
+            // staying below the release itself.
+            let isReleaseBeta = parts[..<index].contains {
+                $0.lowercased() == "release"
+            }
+            return isReleaseBeta ? number + 1000 : number
         }
         let a = numbers(candidate)
         let b = numbers(current)
@@ -249,32 +261,50 @@ final class UpdateChecker: ObservableObject {
         downloadProgress = 0
         downloadedFile = nil
         do {
-            let (bytes, response) = try await URLSession.shared.bytes(from: url)
+            // Download straight to a file: collecting the
+            // IPA byte by byte in memory was slow and held
+            // the whole file in RAM.
+            let (tempURL, response) = try await URLSession.shared
+                .download(from: url)
             // Never save an error page as an IPA: if the file
             // is not published yet, say so instead.
             guard let http = response as? HTTPURLResponse,
                   http.statusCode == 200 else {
+                try? FileManager.default.removeItem(at: tempURL)
                 throw URLError(.badServerResponse)
             }
-            let total = Double(response.expectedContentLength)
-            var data = Data()
-            data.reserveCapacity(total > 0 ? Int(total) : 8_000_000)
-            var received = 0
-            for try await byte in bytes {
-                data.append(byte)
-                received += 1
-                if received % 262_144 == 0, total > 0 {
-                    downloadProgress = min(1, Double(received) / total)
-                }
+            // A bounded size, checked both from the header
+            // and from the downloaded file itself.
+            let maxBytes: Int64 = 500_000_000
+            let size = Int64((try? tempURL.resourceValues(
+                forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+            guard size > 0, size <= maxBytes,
+                  response.expectedContentLength <= maxBytes else {
+                try? FileManager.default.removeItem(at: tempURL)
+                throw URLError(.dataLengthExceedsMaximum)
             }
-            guard !data.isEmpty else { throw URLError(.zeroByteResource) }
-            let name = url.lastPathComponent.isEmpty
-                ? "Pudd1e-\(info.version).ipa"
-                : url.lastPathComponent
+            // An IPA is a ZIP archive: check the "PK" head
+            // so an HTML error page is never handed on as
+            // an IPA.
+            let handle = try FileHandle(forReadingFrom: tempURL)
+            let head = try handle.read(upToCount: 2) ?? Data()
+            try? handle.close()
+            guard head == Data([0x50, 0x4B]) else {
+                try? FileManager.default.removeItem(at: tempURL)
+                throw URLError(.cannotDecodeContentData)
+            }
+            // A fixed file name built from the version, not
+            // whatever name the server URL carries.
+            let safeVersion = info.version.filter {
+                $0.isASCII && ($0.isLetter || $0.isNumber
+                               || $0 == "." || $0 == "-")
+            }
+            let name = "Pudd1e-\(safeVersion.isEmpty ? "update" : safeVersion).ipa"
             let dest = FileManager.default.urls(for: .documentDirectory,
                                                 in: .userDomainMask)[0]
                 .appendingPathComponent(name)
-            try data.write(to: dest, options: .atomic)
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.moveItem(at: tempURL, to: dest)
             downloadedFile = dest
             downloadProgress = nil
         } catch {
@@ -334,9 +364,15 @@ struct SoftwareUpdateView: View {
                     if let progress = checker.downloadProgress {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(L("ダウンロード中…"))
-                            ProgressView(value: progress)
-                            Text("\(Int(progress * 100))%")
-                                .font(.footnote).foregroundStyle(.secondary)
+                            if progress > 0 {
+                                ProgressView(value: progress)
+                                Text("\(Int(progress * 100))%")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            } else {
+                                // The file downloads directly,
+                                // without a byte count to show.
+                                ProgressView()
+                            }
                         }
                     } else if let file = checker.downloadedFile {
                         ShareLink(item: file) {

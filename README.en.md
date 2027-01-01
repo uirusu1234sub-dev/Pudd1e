@@ -4,7 +4,7 @@
 
 A MobileGestalt customization app for iPhone and iPad. Switch feature flags without a jailbreak and try settings and features that are normally hidden. Applying changes, backing up, and restoring all happen entirely on the device.
 
-The first public release is **27**, planned for January 1, 2027.
+The first public release is **27**, planned for January 1, 2027. The current test build is **27 Release Beta 1** and has not been published yet.
 
 The interface is available in Japanese, English, Simplified Chinese, and Spanish, and can follow the system language. Light and dark modes follow the system setting, icons are SF Symbols, and the app icon has a transparent background in both light and dark variants.
 

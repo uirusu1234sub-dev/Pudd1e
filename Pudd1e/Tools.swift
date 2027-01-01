@@ -660,9 +660,13 @@ struct ProfilesAndCodeView: View {
             let safeName = profile.name
                 .components(separatedBy: CharacterSet(charactersIn: "/:\\"))
                 .joined(separator: "-")
+            // The identifier keeps same-named profiles
+            // from overwriting each other's export file.
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent(
-                    (safeName.isEmpty ? "profile" : safeName) + ".pudd1e.json")
+                    (safeName.isEmpty ? "profile" : safeName)
+                        + "-" + profile.id.uuidString
+                        + ".pudd1e.json")
             try? data.write(to: url)
             urls[profile.id] = url
         }
@@ -709,11 +713,14 @@ struct ProfilesAndCodeView: View {
     @discardableResult
     private func restoreProfile(_ imported: Profile) -> Profile {
         var profile = store.shareableProfile(imported)
+        // A matching identifier alone is not a duplicate:
+        // the contents must match too, so a different
+        // profile that happens to carry the same
+        // identifier is kept as its own entry below.
         if let existing = store.profiles.first(where: {
-            $0.id == profile.id
-                || ($0.name == profile.name
-                    && sameValues(store.shareableProfile($0).values,
-                                  profile.values))
+            ($0.id == profile.id || $0.name == profile.name)
+                && sameValues(store.shareableProfile($0).values,
+                              profile.values)
         }) {
             store.applyProfile(store.shareableProfile(existing))
             return existing

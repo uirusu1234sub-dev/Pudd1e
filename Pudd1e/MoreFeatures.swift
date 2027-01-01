@@ -2815,8 +2815,11 @@ final class MoreWiFiServer: ObservableObject {
         let method = parts[0]
         let target = parts[1]
         let components = URLComponents(string: "http://local" + target)
-        let query = Dictionary(uniqueKeysWithValues:
-            (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        // A repeated query name must not trap: the first
+        // value wins, as with the PIN check below.
+        let query = Dictionary(
+            (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") },
+            uniquingKeysWith: { first, _ in first })
         guard query["pin"] == pin, !pin.isEmpty else {
             send(connection, status: "403 Forbidden",
                  body: Data("PIN required".utf8))
