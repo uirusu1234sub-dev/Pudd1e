@@ -227,7 +227,7 @@ enum AlertBehavior {
                 PreferencesCache.flush(path: path)
                 guard let written = FileManager.default
                         .contents(atPath: path),
-                      parse(written) == states(in: edited(
+                      parse(written) == AlertBehavior.states(in: edited(
                         [:], states: states)) else {
                     throw failure(restored: false)
                 }

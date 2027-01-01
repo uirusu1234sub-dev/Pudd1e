@@ -197,7 +197,7 @@ final class UpdateChecker: ObservableObject {
     }
 
     /// Is this an IPA URL we can download?
-    static func isIPAURL(_ urlString: String) -> Bool {
+    nonisolated static func isIPAURL(_ urlString: String) -> Bool {
         guard let url = URL(string: urlString),
               url.scheme == "https" || url.scheme == "http" else { return false }
         return url.lastPathComponent.hasSuffix(".ipa")

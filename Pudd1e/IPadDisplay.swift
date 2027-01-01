@@ -337,13 +337,13 @@ enum IPadDisplay {
                     store: store,
                     feature: MoreFeature.ipadDisplay.rawValue)
             } catch {
-                throw error(
+                throw IPadDisplay.error(
                     "設定を書き込んだあとに確認できず、元の状態への復元もできませんでした。下の「変更前の状態に戻す」を試してください。",
                     "The setting could not be confirmed after writing, and restoring the previous state also failed. Try “Restore the Previous State” below.",
                     "写入后无法确认设置，恢复原状也失败。请尝试下方的“恢复更改前的状态”。",
                     "No se pudo confirmar el ajuste tras escribirlo y tampoco se pudo restaurar. Prueba «Restaurar el estado anterior» abajo.")
             }
-            throw error(
+            throw IPadDisplay.error(
                 "設定を書き込んだあとに確認できませんでした。元の状態に戻しました。",
                 "The setting could not be confirmed after writing. The previous state has been restored.",
                 "写入后无法确认设置。已恢复原状。",
