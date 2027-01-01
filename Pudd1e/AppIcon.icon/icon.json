@@ -1,21 +1,15 @@
 {
   "fill-specializations": [
     {
-      "value": {
-        "linear-gradient": [
-          "srgb:0.11373,0.43529,0.94902,1.00000",
-          "srgb:0.04314,0.70980,0.83922,1.00000"
-        ]
-      }
+      "value": "none"
     },
     {
       "appearance": "dark",
-      "value": {
-        "linear-gradient": [
-          "srgb:0.04314,0.23922,0.56863,1.00000",
-          "srgb:0.02745,0.36863,0.45882,1.00000"
-        ]
-      }
+      "value": "none"
+    },
+    {
+      "appearance": "tinted",
+      "value": "none"
     }
   ],
   "groups": [
@@ -26,18 +20,36 @@
           "name": "1-ripple-outer",
           "glass": true,
           "image-name": "1-ripple-outer.svg",
-          "opacity": 0.48,
           "fill-specializations": [
             {
               "value": {
-                "solid": "srgb:0.74900,0.89000,1.00000,1.00000"
+                "solid": "srgb:0.10000,0.45000,0.98000,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "solid": "srgb:0.74900,0.89000,1.00000,1.00000"
+                "solid": "srgb:0.20000,0.55000,1.00000,1.00000"
               }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.36000,0.36000,0.36000,1.00000"
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 0.48
+            },
+            {
+              "appearance": "dark",
+              "value": 0.48
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.72
             }
           ]
         }
@@ -59,18 +71,36 @@
           "name": "2-ripple-inner",
           "glass": true,
           "image-name": "2-ripple-inner.svg",
-          "opacity": 0.66,
           "fill-specializations": [
             {
               "value": {
-                "solid": "srgb:0.84700,0.94100,1.00000,1.00000"
+                "solid": "srgb:0.05000,0.65000,0.95000,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "solid": "srgb:0.84700,0.94100,1.00000,1.00000"
+                "solid": "srgb:0.10000,0.75000,1.00000,1.00000"
               }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.58000,0.58000,0.58000,1.00000"
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 0.66
+            },
+            {
+              "appearance": "dark",
+              "value": 0.66
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.82
             }
           ]
         }
@@ -92,18 +122,36 @@
           "name": "3-ripple-centre",
           "glass": true,
           "image-name": "3-ripple-centre.svg",
-          "opacity": 0.88,
           "fill-specializations": [
             {
               "value": {
-                "solid": "srgb:0.94900,0.98000,1.00000,1.00000"
+                "solid": "srgb:0.35000,0.85000,1.00000,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "solid": "srgb:0.94900,0.98000,1.00000,1.00000"
+                "solid": "srgb:0.55000,0.90000,1.00000,1.00000"
               }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 0.88
+            },
+            {
+              "appearance": "dark",
+              "value": 0.88
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.96
             }
           ]
         }
@@ -125,18 +173,36 @@
           "name": "4-droplet",
           "glass": true,
           "image-name": "4-droplet.svg",
-          "opacity": 0.85,
           "fill-specializations": [
             {
               "value": {
-                "solid": "srgb:0.85100,0.94900,1.00000,1.00000"
+                "solid": "srgb:0.00000,0.55000,1.00000,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "solid": "srgb:0.85100,0.94900,1.00000,1.00000"
+                "solid": "srgb:0.15000,0.65000,1.00000,1.00000"
               }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.80000,0.80000,0.80000,1.00000"
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 0.85
+            },
+            {
+              "appearance": "dark",
+              "value": 0.85
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.92
             }
           ]
         }

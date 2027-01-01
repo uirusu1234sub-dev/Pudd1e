@@ -40,7 +40,16 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Blue AppIcon-Pink"
+        # Alternate icons are layered Icon Composer packages,
+        # named after their actual colours and designs. The old
+        # AppIcon-Blue / AppIcon-Pink names are gone on purpose:
+        # a previously selected alternate no longer resolves, so
+        # the new primary Liquid Glass icon is what shows after
+        # updating instead of the old flat PNG alternate staying
+        # selected. The Legacy names are the previous
+        # glass-puddle artwork itself, hue-shifted.
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Purple AppIcon-Yellow AppIcon-LegacyBlue AppIcon-LegacyPurple AppIcon-LegacyYellow"
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         SWIFT_OBJC_BRIDGING_HEADER: Pudd1e/Pudd1e-Bridging-Header.h
         CODE_SIGN_ENTITLEMENTS: Pudd1e/Pudd1e.entitlements
         GENERATE_INFOPLIST_FILE: YES

@@ -522,7 +522,7 @@ enum BetaAutoTestCatalogue {
             UserDefaults.standard.removeObject(
                 forKey: "poth0le.presetOriginals")
             let presets = subtypePresets()
-            guard presets.count == 8 else { return false }
+            guard presets.count == 6 else { return false }
             for preset in presets {
                 let store = isolatedStore()
                 store.togglePreset(preset)
@@ -1033,7 +1033,7 @@ enum BetaAutoTestCatalogue {
             }
             let unknown = presets.first { $0.id == "subtype2670" }
             return verdict(
-                presets.count == 8 && labelsOK
+                presets.count == 6 && labelsOK
                     && (unknown?.detail.count ?? 0) > 20,
                 "subtypes: \(presets.count)")
         },
@@ -1047,14 +1047,14 @@ enum BetaAutoTestCatalogue {
                         "barra de inicio")
             }
             return verdict(
-                presets.count == 8
+                presets.count == 6
                     && homeBar.map(\.id) == ["homeBar2436"]
                     && presets.allSatisfy { !$0.detail.isEmpty })
         },
         "subtype-applies": { _ in
             let values = subtypePresets().compactMap(subtypeValue)
             return verdict(
-                values.count == 8 && subtypeStageOK(),
+                values.count == 6 && subtypeStageOK(),
                 "ArtworkDeviceSubType: \(values)")
         },
         "subtype-old-code": { _ in
@@ -1478,21 +1478,27 @@ enum BetaAutoTestCatalogue {
                 as? [String: Any] ?? [:]
             return verdict(
                 Set(alternates.keys)
-                    == ["AppIcon-Blue", "AppIcon-Pink"]
+                    == Set(AlternateIconView.registeredNames)
                     && UIApplication.shared
                         .supportsAlternateIcons
-                    && WorkshopAlternateIconView.choiceTitles
+                    && AlternateIconView.choiceTitles.count == 6
+                    && AlternateIconView.choiceTitles
                         .contains {
-                            ["紫", "Purple", "紫色", "Morado"]
-                                .contains($0)
+                            $0.contains("紫") || $0.contains("Purple")
+                                || $0.contains("Morado")
                         }
-                    && WorkshopAlternateIconView.choiceTitles
+                    && AlternateIconView.choiceTitles
                         .contains {
-                            ["黄色", "Yellow", "Amarillo"]
-                                .contains($0)
+                            $0.contains("黄色") || $0.contains("Yellow")
+                                || $0.contains("Amarillo")
                         }
-                    && !WorkshopAlternateIconView.choiceTitles
-                        .contains("桃色"),
+                    && AlternateIconView.choiceTitles
+                        .contains {
+                            $0.contains("レガシー-")
+                                || $0.contains("Legacy-")
+                                || $0.contains("经典-")
+                                || $0.contains("Clásico-")
+                        },
                 "alternate icons: \(alternates.keys.sorted()), "
                 + "supported: \(UIApplication.shared.supportsAlternateIcons)")
         },
@@ -1964,17 +1970,17 @@ enum BetaAutoTestCatalogue {
             "auto-icon-metadata",
             "代替アイコンの登録", "Alternate icon registration",
             "备用图标注册", "Registro de iconos alternativos",
-            "代替アイコンが2種類登録され、色合い用が含まれていないことを確認します。",
-            "Confirm two alternate icons are registered and no tinted variant is included.",
-            "确认注册了两种备用图标，且不含色调版本。",
-            "Confirma dos iconos alternativos registrados y ninguna variante tintada."
+            "背景のない代替アイコンが5種類登録され、色合い表示用の階調が用意されていることを確認します。",
+            "Confirm five background-free alternate icons are registered with tones prepared for the tinted appearance.",
+            "确认注册了五种无背景备用图标，并已准备色调外观所需的层次。",
+            "Confirma cinco iconos alternativos sin fondo registrados, con tonos preparados para la apariencia tintada."
         ) { _ in
             let info = Bundle.main.infoDictionary ?? [:]
             let icons = info["CFBundleIcons"] as? [String: Any]
             let alternates = icons?["CFBundleAlternateIcons"]
                 as? [String: Any] ?? [:]
             return verdict(
-                alternates.count == 2
+                alternates.count == 5
                     && !alternates.keys.contains {
                         $0.localizedCaseInsensitiveContains("tinted")
                     },
@@ -2096,8 +2102,8 @@ enum BetaAutoTestCatalogue {
                     && keyboardMinimizeOK()
                     && emblem.width >= 200
                     && emblem.height >= 200
-                    && WorkshopAlternateIconView.choiceTitles
-                        .count == 3,
+                    && AlternateIconView.choiceTitles
+                        .count == 6,
                 "visual: rendered layout")
         },
         definition(

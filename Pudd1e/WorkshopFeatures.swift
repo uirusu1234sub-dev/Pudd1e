@@ -22,7 +22,7 @@ import UIKit
 
 enum WorkshopFeature: String, CaseIterable, Identifiable {
     case partialReset, appLanguage, webData
-    case profileWorkshop, alternateIcon
+    case profileWorkshop
     case lockFootnote, lockBehavior, homeExtras
     case messages, photosAudit, callsVoicemail, mediaStats
     case sensors
@@ -39,8 +39,6 @@ enum WorkshopFeature: String, CaseIterable, Identifiable {
             return CL("アプリ内Webデータの監査と削除", "In-App Web Data Audit and Removal", "应用内 Web 数据审计与删除", "Auditoría y borrado de datos web")
         case .profileWorkshop:
             return CL("構成プロファイル工房", "Configuration Profile Workshop", "配置描述文件工坊", "Taller de perfiles de configuración")
-        case .alternateIcon:
-            return CL("Pudd1e自身の代替アイコン", "Alternate Pudd1e Icon", "Pudd1e 自身的备用图标", "Icono alternativo de Pudd1e")
         case .lockFootnote:
             return CL("ロック画面フットノート文字", "Lock Screen Footnote", "锁定屏幕脚注文字", "Texto al pie de la pantalla bloqueada")
         case .lockBehavior:
@@ -70,8 +68,6 @@ enum WorkshopFeature: String, CaseIterable, Identifiable {
             return CL("Cookieの値は表示せずファイル単位で削除", "Remove by file without showing cookie values", "不显示 Cookie 值，按文件删除", "Borrar por archivo sin mostrar cookies")
         case .profileWorkshop:
             return CL("Web Clip、Wi-Fi、暗号化DNSなどを作成", "Create Web Clips, Wi-Fi, encrypted DNS and more", "创建 Web Clip、Wi-Fi、加密 DNS 等", "Crear Web Clips, Wi-Fi, DNS cifrado y más")
-        case .alternateIcon:
-            return CL("ライトとダークのみ、色合いなし", "Light and dark only, no tinted variant", "仅浅色与深色，无色调版本", "Solo claro y oscuro, sin variante tintada")
         case .lockFootnote:
             return CL("ロック画面下部の文字列と表示", "Footnote text and lock screen display items", "锁定屏幕底部文字与显示项", "Texto inferior y elementos de bloqueo")
         case .lockBehavior:
@@ -97,7 +93,6 @@ enum WorkshopFeature: String, CaseIterable, Identifiable {
         case .appLanguage: return "character.bubble.fill"
         case .webData: return "globe"
         case .profileWorkshop: return "doc.badge.plus"
-        case .alternateIcon: return "app.badge.fill"
         case .lockFootnote: return "lock.rectangle.fill"
         case .lockBehavior: return "lock.rotation"
         case .homeExtras: return "house.fill"
@@ -114,7 +109,7 @@ enum WorkshopFeature: String, CaseIterable, Identifiable {
         case .profileWorkshop: return .blue
         case .partialReset, .webData, .lockBehavior: return .orange
         case .appLanguage, .messages: return .green
-        case .alternateIcon, .photosAudit, .mediaStats: return .pink
+        case .photosAudit, .mediaStats: return .pink
         case .lockFootnote, .homeExtras, .sensors: return .purple
         case .callsVoicemail: return .cyan
         }
@@ -140,7 +135,7 @@ enum WorkshopFeature: String, CaseIterable, Identifiable {
             return .restore
         case .messages, .photosAudit, .callsVoicemail, .mediaStats:
             return .readOnly
-        case .profileWorkshop, .alternateIcon, .sensors:
+        case .profileWorkshop, .sensors:
             return .localOnly
         }
     }
@@ -168,7 +163,7 @@ enum WorkshopFeature: String, CaseIterable, Identifiable {
     var section: String {
         switch self {
         case .partialReset, .appLanguage, .webData, .lockFootnote,
-             .lockBehavior, .homeExtras, .alternateIcon:
+             .lockBehavior, .homeExtras:
             return CL("カスタマイズ", "Customization", "自定义", "Personalización")
         case .messages, .photosAudit, .callsVoicemail, .mediaStats:
             return CL("書き出し", "Export", "导出", "Exportación")
@@ -612,7 +607,6 @@ struct WorkshopDetailView: View {
             case .appLanguage: WorkshopAppLanguageView()
             case .webData: WorkshopWebDataView()
             case .profileWorkshop: WorkshopProfileView()
-            case .alternateIcon: WorkshopAlternateIconView()
             case .lockFootnote: WorkshopLockFootnoteView()
             case .lockBehavior: WorkshopLockBehaviorView()
             case .homeExtras: WorkshopHomeExtrasView()
@@ -1319,147 +1313,6 @@ struct WorkshopProfileView: View {
             return (nil, url)
         }
         if kind == "wifi" { value2 = "" }
-    }
-}
-
-// MARK: - 5. Alternate icon (light and dark only, no tinted)
-
-struct WorkshopAlternateIconView: View {
-    @EnvironmentObject var store: Store
-    @StateObject private var runner = WorkshopRunner()
-    @State private var current = UIApplication.shared.alternateIconName ?? ""
-    @State private var selected = UIApplication.shared.alternateIconName ?? ""
-    @State private var confirming = false
-
-    private var supported: Bool {
-        UIApplication.shared.supportsAlternateIcons
-    }
-
-    private let choices: [(String, String)] = [
-        ("", "standard"),
-        ("AppIcon-Blue", "blue"),
-        ("AppIcon-Pink", "pink"),
-    ]
-
-    /// Choice names in the current language, for the beta
-    /// automatic tests: the blue-named icon is purple and
-    /// the pink-named one is yellow, and the names say so.
-    static var choiceTitles: [String] {
-        [CL("標準", "Standard", "标准", "Estándar"),
-         CL("紫", "Purple", "紫色", "Morado"),
-         CL("黄色", "Yellow", "黄色", "Amarillo")]
-    }
-
-    private func title(_ key: String) -> String {
-        switch key {
-        case "blue":
-            return Self.choiceTitles[1]
-        case "pink":
-            return Self.choiceTitles[2]
-        default:
-            return Self.choiceTitles[0]
-        }
-    }
-
-    var body: some View {
-        List {
-            Section {
-                ForEach(choices, id: \.0) { choice in
-                    Button {
-                        // Tapping only stages the choice; the
-                        // icon changes after confirmation below.
-                        selected = choice.0
-                    } label: {
-                        HStack(spacing: DS.rowSpacing) {
-                            RowLabel(title: title(choice.1),
-                                     symbol: "app.fill",
-                                     color: choice.1 == "blue" ? .purple
-                                         : choice.1 == "pink" ? .yellow
-                                         : .blue)
-                            Spacer()
-                            if current == choice.0 {
-                                Text(CL("現在", "Current",
-                                        "当前", "Actual"))
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if selected == choice.0 {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(Color.accentColor)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(runner.busy || !supported)
-                }
-            } footer: {
-                VStack(alignment: .leading, spacing: DS.textSpacing) {
-                    Text(CL("色を選んで、下の「適用する」で確認してから変更します。ライトとダークのみで、色合い用のアイコンはありません。切り替えると確認の案内が表示される場合があります。",
-                            "Choose a colour, then confirm with Apply below before anything changes. Light and dark only; there is no tinted icon. A confirmation notice may appear when switching.",
-                            "选择颜色后，使用下方“应用”确认才会更改。仅浅色与深色，没有色调图标。切换时可能出现确认提示。",
-                            "Elige un color y confirma con Aplicar abajo antes de que cambie nada. Solo claro y oscuro; no hay icono tintado. Al cambiar puede aparecer un aviso de confirmación."))
-                    if !supported {
-                        Text(CL("この端末では代替アイコンを使えません。",
-                                "Alternate icons are not available on this device.",
-                                "此设备无法使用备用图标。",
-                                "Los iconos alternativos no están disponibles en este dispositivo."))
-                            .foregroundStyle(.red)
-                    }
-                }
-            }
-            WorkshopResultSection(runner: runner, feature: .alternateIcon)
-        }
-        .listStyle(.insetGrouped)
-        .safeAreaInset(edge: .bottom) {
-            MoreActionBar(
-                visible: selected != current,
-                status: selected == current
-                    ? CL("現在のアイコンです", "This Is the Current Icon",
-                         "这是当前图标", "Este es el icono actual")
-                    : title(choices.first { $0.0 == selected }?.1 ?? ""),
-                primaryTitle: CL("適用する", "Apply",
-                                 "应用", "Aplicar"),
-                primarySymbol: "checkmark",
-                disabled: selected == current || !supported,
-                busy: runner.busy,
-                onPrimary: { confirming = true })
-        }
-        .confirmationDialog(
-            CL("アイコンを変更しますか？", "Change the Icon?",
-               "要更改图标吗？", "¿Cambiar el icono?"),
-            isPresented: $confirming, titleVisibility: .visible) {
-            Button(CL("変更する", "Change", "更改", "Cambiar")) {
-                setIcon(selected)
-            }
-            Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
-                   role: .cancel) {}
-        } message: {
-            Text(CL("「\(title(choices.first { $0.0 == selected }?.1 ?? ""))」に変更します。あとからこの画面でいつでも戻せます。",
-                    "The icon becomes “\(title(choices.first { $0.0 == selected }?.1 ?? ""))”. It can be changed back here at any time.",
-                    "图标将改为“\(title(choices.first { $0.0 == selected }?.1 ?? ""))”。之后可随时在此画面改回。",
-                    "El icono pasa a «\(title(choices.first { $0.0 == selected }?.1 ?? ""))». Se puede volver a cambiar aquí en cualquier momento."))
-        }
-        .onAppear {
-            current = UIApplication.shared.alternateIconName ?? ""
-            if !runner.busy { selected = current }
-        }
-    }
-
-    private func setIcon(_ name: String) {
-        guard supported, name != current else { return }
-        runner.run(store: store, feature: .alternateIcon,
-                   success: CL("アイコンを変更しました。",
-                               "Icon changed.",
-                               "图标已更改。", "Icono cambiado.")) { _ in
-            try await UIApplication.shared.setAlternateIconName(
-                name.isEmpty ? nil : name)
-            await MainActor.run {
-                current = UIApplication.shared.alternateIconName ?? ""
-                selected = current
-            }
-            return (nil, nil)
-        }
     }
 }
 

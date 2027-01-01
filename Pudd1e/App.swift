@@ -459,7 +459,7 @@ struct ApplyBar: View {
 
 /// App settings, opened from the round Liquid Glass button that
 /// stays at the top-right on every tab: language, the dangerous
-/// Gestalt key editing switch, and appearance.
+/// Gestalt key editing switch, appearance, and the app icon.
 /// Round Liquid Glass settings button shown only on tab root screens
 /// (where the bottom tab bar is present). It is attached to each tab's
 /// root list, so pushed sub-screens never show it and it cannot
@@ -524,6 +524,14 @@ struct SettingsSheet: View {
                     NavigationLink(destination: AppearanceView()) {
                         RowLabel(title: L("外観"), detail: L("アクセントカラー"),
                                  symbol: "paintbrush.fill", color: .purple)
+                    }
+                    NavigationLink(destination: AlternateIconView()) {
+                        HStack(spacing: DS.rowSpacing) {
+                            RowLabel(title: AlternateIconView.title,
+                                     detail: AlternateIconView.currentTitle,
+                                     symbol: "app.badge.fill",
+                                     color: .pink)
+                        }
                     }
                 }
             }

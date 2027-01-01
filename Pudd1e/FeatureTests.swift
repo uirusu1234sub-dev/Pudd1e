@@ -121,7 +121,7 @@ enum FeatureTestStore {
 enum FeatureTestTarget {
     case tab(Int)
     case home, presets, packs, individual, keys, island, tools
-    case files, apps, wallpaper, spoof, appearance
+    case files, apps, wallpaper, spoof, appearance, alternateIcon
     case respring, profiles, history, diagnostics, log
     case developer, quickStart, effectPlayback, photoReadTest, autoTest, deviceInfo
     case backups, about, feedback, languageFeedback, update, language, settings
@@ -222,6 +222,9 @@ enum FeatureTestCatalogue {
             item("appearance", toolsSection, L("外観"),
                  L("アクセントカラー"),
                  "paintbrush.fill", .purple, .appearance),
+            item("alternateIcon", toolsSection, AlternateIconView.title,
+                 CL("設定ボタンの中から、波紋3種類とレガシー3色が選べます", "Choose three ripple icons and three legacy colours from the settings button", "可在设置按钮中选择三种波纹图标和三种经典颜色", "Elige tres iconos de ondas y tres colores clásicos desde el botón de ajustes"),
+                 "app.badge.fill", .pink, .alternateIcon),
             item("respring", toolsSection, L("リスプリング"),
                  L("SpringBoardを再起動します"),
                  "arrow.triangle.2.circlepath", .orange, .respring),
@@ -748,6 +751,11 @@ struct FeatureTestDetailView: View {
             }
         case .appearance:
             NavigationLink(destination: AppearanceView()) {
+                RowLabel(title: item.title, detail: item.detail,
+                         symbol: item.symbol, color: item.color)
+            }
+        case .alternateIcon:
+            NavigationLink(destination: AlternateIconView()) {
                 RowLabel(title: item.title, detail: item.detail,
                          symbol: item.symbol, color: item.color)
             }
