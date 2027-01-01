@@ -238,7 +238,7 @@ enum MoreFiles {
                 || path.hasPrefix("/private/var/containers/")
                 || path.hasPrefix("/private/var/preferences/")
         else {
-            throw error("対象の場所が確認できないため、何も変更していません。",
+            throw MoreFiles.error("対象の場所が確認できないため、何も変更していません。",
                         "The target location could not be confirmed, so nothing was changed.",
                         "无法确认目标位置，因此未做任何更改。",
                         "No se pudo confirmar la ubicación, así que no se cambió nada.")
@@ -257,20 +257,20 @@ enum MoreFiles {
         var info = stat()
         if lstat(path, &info) != 0 {
             if errno == ENOENT { return nil }
-            throw error("対象のファイルを確認できなかったため、何も変更していません。",
+            throw MoreFiles.error("対象のファイルを確認できなかったため、何も変更していません。",
                         "The target file could not be checked, so nothing was changed.",
                         "无法确认目标文件，因此未做任何更改。",
                         "No se pudo comprobar el archivo de destino, así que no se cambió nada.")
         }
         guard (info.st_mode & S_IFMT) == S_IFREG else {
-            throw error("対象が通常のファイルではないため、何も変更していません。",
+            throw MoreFiles.error("対象が通常のファイルではないため、何も変更していません。",
                         "The target is not a regular file, so nothing was changed.",
                         "目标不是普通文件，因此未做任何更改。",
                         "El destino no es un archivo normal, así que no se cambió nada.")
         }
         guard let data = FileManager.default.contents(atPath: path)
         else {
-            throw error("対象のファイルを読み取れなかったため、何も変更していません。",
+            throw MoreFiles.error("対象のファイルを読み取れなかったため、何も変更していません。",
                         "The target file could not be read, so nothing was changed.",
                         "无法读取目标文件，因此未做任何更改。",
                         "No se pudo leer el archivo de destino, así que no se cambió nada.")
@@ -284,13 +284,13 @@ enum MoreFiles {
         var info = stat()
         if lstat(path, &info) != 0 {
             if errno == ENOENT { return }
-            throw error("対象のファイルを確認できなかったため、何も変更していません。",
+            throw MoreFiles.error("対象のファイルを確認できなかったため、何も変更していません。",
                         "The target file could not be checked, so nothing was changed.",
                         "无法确认目标文件，因此未做任何更改。",
                         "No se pudo comprobar el archivo de destino, así que no se cambió nada.")
         }
         guard (info.st_mode & S_IFMT) == S_IFREG else {
-            throw error("対象が通常のファイルではないため、何も変更していません。",
+            throw MoreFiles.error("対象が通常のファイルではないため、何も変更していません。",
                         "The target is not a regular file, so nothing was changed.",
                         "目标不是普通文件，因此未做任何更改。",
                         "El destino no es un archivo normal, así que no se cambió nada.")
@@ -391,7 +391,7 @@ enum MoreFiles {
     static func restoreLatest(store: Store, feature: String) throws -> Int {
         guard let record = records(feature: feature)
             .first(where: { !$0.safety }) else {
-            throw error("戻せるバックアップがまだありません。",
+            throw MoreFiles.error("戻せるバックアップがまだありません。",
                         "There is no backup to restore yet.",
                         "尚无可恢复的备份。",
                         "Aún no hay una copia para restaurar.")
@@ -410,7 +410,7 @@ enum MoreFiles {
                     [.posixPermissions: 0o755], ofItemAtPath: parent)
                 if entry.existed {
                     guard let name = entry.fileName else {
-                        throw error("バックアップの記録が読み取れなかったため、何も変更していません。",
+                        throw MoreFiles.error("バックアップの記録が読み取れなかったため、何も変更していません。",
                                     "The backup record could not be read, so nothing was changed.",
                                     "无法读取备份记录，因此未做任何更改。",
                                     "No se pudo leer el registro de la copia, así que no se cambió nada.")
@@ -423,7 +423,7 @@ enum MoreFiles {
                     PreferencesCache.flush(path: entry.path)
                     guard FileManager.default.contents(atPath: entry.path) == data
                     else {
-                        throw error("復元後の確認ができませんでした。",
+                        throw MoreFiles.error("復元後の確認ができませんでした。",
                                     "The restored file could not be verified.",
                                     "无法验证恢复后的文件。",
                                     "No se pudo verificar el archivo restaurado.")
@@ -457,7 +457,7 @@ enum MoreFiles {
                             to: URL(fileURLWithPath: entry.path))
                         guard FileManager.default
                             .contents(atPath: entry.path) == data else {
-                            throw error("復元後の確認ができませんでした。",
+                            throw MoreFiles.error("復元後の確認ができませんでした。",
                                         "The restored file could not be verified.",
                                         "无法验证恢复后的文件。",
                                         "No se pudo verificar el archivo restaurado.")
@@ -497,7 +497,7 @@ enum MoreFiles {
                         try data.write(to: URL(fileURLWithPath: path))
                         PreferencesCache.flush(path: path)
                         guard FileManager.default.contents(atPath: path) == data else {
-                            throw error("書き込み後の確認ができませんでした。元の状態に戻します。",
+                            throw MoreFiles.error("書き込み後の確認ができませんでした。元の状態に戻します。",
                                         "The write could not be verified. Restoring the previous state.",
                                         "无法验证写入结果。正在恢复原状。",
                                         "No se pudo verificar la escritura. Restaurando el estado anterior.")
@@ -562,7 +562,7 @@ enum MoreFiles {
         guard let object = try? PropertyListSerialization.propertyList(
                 from: data, options: [], format: nil),
               let dict = object as? [String: Any] else {
-            throw error("対象の設定ファイルが読み取れなかったため、何も変更していません。",
+            throw MoreFiles.error("対象の設定ファイルが読み取れなかったため、何も変更していません。",
                         "The settings file could not be read, so nothing was changed.",
                         "无法读取设置文件，因此未做任何更改。",
                         "No se pudo leer el archivo de ajustes, así que no se cambió nada.")
@@ -587,7 +587,7 @@ enum MoreFiles {
         guard mutate(&dict) else { return }
         guard PropertyListSerialization.propertyList(dict, isValidFor: .binary)
         else {
-            throw error("編集後の内容が正しいplistにならなかったため、書き込んでいません。",
+            throw MoreFiles.error("編集後の内容が正しいplistにならなかったため、書き込んでいません。",
                         "The edited content was not a valid plist, so it was not written.",
                         "编辑后的内容不是有效的 plist，因此未写入。",
                         "El contenido editado no era un plist válido, así que no se escribió.")
