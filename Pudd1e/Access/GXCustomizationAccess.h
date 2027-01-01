@@ -18,6 +18,12 @@ NS_ASSUME_NONNULL_BEGIN
                                         bundlePath:(nullable NSString *)bundlePath
                                              scale:(CGFloat)scale NS_SWIFT_NAME(applicationIcon(forIdentifier:bundlePath:scale:));
 + (NSArray<NSDictionary<NSString *, NSString *> *> *)launchApplications;
+/// Already-cached icon only, never loads. Lets a row show
+/// its icon on first frame instead of flashing a
+/// placeholder while scrolling.
++ (nullable UIImage *)cachedApplicationIconForIdentifier:(NSString *)identifier
+                                              bundlePath:(nullable NSString *)bundlePath
+                                                   scale:(CGFloat)scale NS_SWIFT_NAME(cachedApplicationIcon(forIdentifier:bundlePath:scale:));
 + (nullable NSString *)launchContainerForIdentifier:(NSString *)identifier NS_SWIFT_NAME(launchContainer(for:));
 + (NSDictionary<NSString *, id> *)launchApplicationInventory:(BOOL)discover;
 + (NSDictionary<NSString *, id> *)verifyLaunchApplication:(NSDictionary<NSString *, id> *)metadata;

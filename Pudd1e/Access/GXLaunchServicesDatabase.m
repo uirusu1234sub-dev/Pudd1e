@@ -55,7 +55,7 @@ static NSString *GXLSFindStore(void) {
     if(fd>=0){close(fd);unlink(probe.fileSystemRepresentation);}
     if(!valid||(uint64_t)info.st_ino>UINT64_MAX-100000)return nil;
     uint64_t upper=(uint64_t)info.st_ino+100000;
-    CFAbsoluteTime deadline=CFAbsoluteTimeGetCurrent()+20;char buffer[4096];
+    CFAbsoluteTime deadline=CFAbsoluteTimeGetCurrent()+8;char buffer[4096];
     // Like WQ Files, look at the newest inodes first: installing an app rewrites this database.
     for(uint64_t inode=upper;inode>0;inode--){
         if(!(inode%1024)&&CFAbsoluteTimeGetCurrent()>deadline)break;
@@ -73,8 +73,39 @@ static NSString *GXLSSignature;
     @synchronized(self){
         NSString *key=@"GestaltX.launch.database",*path=[NSUserDefaults.standardUserDefaults stringForKey:key];
         NSString *container=GXLSStoreContainer(path);
-        if(!container&&discover){path=GXLSFindStore();container=GXLSStoreContainer(path);}
+        if(!container&&discover){
+            // A failed store scan walks inodes until its
+            // deadline; do not repeat it on every app-list
+            // visit. Retry at most every ten minutes.
+            NSString *failKey=@"GestaltX.launch.database.scanFailedAt";
+            NSDate *failedAt=[NSUserDefaults.standardUserDefaults
+                objectForKey:failKey];
+            if(![failedAt isKindOfClass:NSDate.class]||
+               failedAt.timeIntervalSinceNow<-600){
+                path=GXLSFindStore();
+                container=GXLSStoreContainer(path);
+                if(!container)
+                    [NSUserDefaults.standardUserDefaults
+                        setObject:NSDate.date forKey:failKey];
+            }
+        }
         if(!container)return GXLSApps?:@{};
+        // Unchanged database: answer from memory without
+        // acquiring access again (an XPC round trip).
+        {
+            struct stat quick;
+            if(!lstat(path.fileSystemRepresentation,&quick)&&
+               S_ISREG(quick.st_mode)){
+                NSString *sig=[NSString stringWithFormat:
+                    @"%@:%llu:%lld:%lld:%ld",path,
+                    (unsigned long long)quick.st_ino,
+                    (long long)quick.st_size,
+                    (long long)quick.st_mtimespec.tv_sec,
+                    quick.st_mtimespec.tv_nsec];
+                if([sig isEqual:GXLSSignature])
+                    return GXLSApps?:@{};
+            }
+        }
         int64_t lease=[GXCustomizationAccess acquirePath:container];
         @try {
             struct stat attributes;

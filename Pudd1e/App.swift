@@ -58,10 +58,20 @@ struct RowIcon: View {
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = DS.rowIcon
     var body: some View {
         Image(systemName: symbol)
+            // Official glyph and weight unchanged. Only the
+            // thinner layers' opacity is raised a little
+            // (palette layers at 1.0 / 0.62 / 0.38 instead of
+            // the system's hierarchical reduction) so the
+            // white symbol reads slightly more clearly on its
+            // plate, which keeps the plain system colour.
+            // Gradient colour rendering stays as elsewhere.
             .font(.system(size: size * 0.62 * glyphScale, weight: .semibold))
             .imageScale(.medium)
-            .liquidGlassSymbolStyle()
-            .foregroundStyle(.white)
+            .symbolRenderingMode(.palette)
+            .symbolColorRenderingMode(.gradient)
+            .foregroundStyle(.white,
+                             .white.opacity(0.62),
+                             .white.opacity(0.38))
             .frame(width: size, height: size, alignment: .center)
             .rowIconPlate(color: color.color,
                           cornerRadius: size * DS.rowIconRadiusRatio)
@@ -263,6 +273,16 @@ struct ContentView: View {
         }
         .task {
             await UpdateChecker.shared.checkOnLaunch()
+        }
+        .task(priority: .utility) {
+            // Warm the app list behind the first screens so
+            // opening an app picker does not wait for the
+            // full inventory. The disk cache covers the
+            // first display; this refreshes it.
+            let store = self.store
+            _ = await Task.detached(priority: .utility) {
+                store.installedApps()
+            }.value
         }
         .alert(store.respringPromptTitle ?? store.alertTitle,
                isPresented: Binding(
@@ -827,7 +847,32 @@ struct PresetsView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @State private var confirmingClear = false
+    @State private var shownByCategory: [String: [Preset]]
+    @State private var shownQuery: String?
+
+    init() {
+        // Start with the unfiltered grouping so the first
+        // frame already shows the list; onAppear re-filters
+        // only when a query is active.
+        var grouped: [String: [Preset]] = [:]
+        for preset in Presets.all {
+            grouped[preset.category, default: []].append(preset)
+        }
+        _shownByCategory = State(initialValue: grouped)
+    }
     private var query: String { router.presetQuery }
+
+    /// Filtered presets, rebuilt only when the query (or
+    /// language, via the root rebuild) changes. Filtering
+    /// every preset's title, subtitle and long detail in
+    /// `body` ran on every scroll pass.
+    private func refreshShown() {
+        shownQuery = query
+        shownByCategory = Dictionary(
+            uniqueKeysWithValues: Presets.categories.map {
+                ($0, shown($0))
+            })
+    }
 
     private func shown(_ category: String) -> [Preset] {
         Presets.all.filter {
@@ -891,10 +936,6 @@ struct PresetsView: View {
     }
 
     var body: some View {
-        // Filter once per pass instead of re-filtering every
-        // category for every section check while scrolling.
-        let shownByCategory: [String: [Preset]] = Dictionary(
-            uniqueKeysWithValues: Presets.categories.map { ($0, shown($0)) })
         let anyShownNow = shownByCategory.values.contains { !$0.isEmpty }
             || islandShown
         List {
@@ -949,6 +990,8 @@ struct PresetsView: View {
         .tabRootSettingsButton()
         .refreshable { await store.loadAndWait() }
         .searchable(text: $router.presetQuery, prompt: L("プリセットを検索"))
+        .onAppear { if shownQuery != query { refreshShown() } }
+        .onChange(of: router.presetQuery) { _ in refreshShown() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 12) {

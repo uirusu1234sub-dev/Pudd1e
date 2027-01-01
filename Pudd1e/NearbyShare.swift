@@ -967,11 +967,11 @@ final class Pudd1eShareSoundPlayer {
         // XcodeGen may copy the Sounds folder flat into the
         // bundle or keep it as a subdirectory; accept both.
         let url = Bundle.main.url(
-            forResource: sound.rawValue, withExtension: "wav",
+            forResource: sound.rawValue, withExtension: "m4a",
             subdirectory: "Sounds")
             ?? Bundle.main.url(
                 forResource: sound.rawValue,
-                withExtension: "wav")
+                withExtension: "m4a")
         guard let url,
               let player = try? AVAudioPlayer(contentsOf: url)
         else { return nil }

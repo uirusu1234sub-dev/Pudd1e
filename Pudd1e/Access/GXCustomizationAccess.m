@@ -305,8 +305,12 @@ static NSString *GXDeveloperFromIdentifier(NSString *identifier) {
     } @finally { worse_query_release(handle); }
 }
 + (NSDictionary<NSString *,id> *)launchApplicationInventory:(BOOL)discover {
-    NSDictionary *database=[GXLaunchServicesDatabase applications:discover];
-    if(discover&&!database.count)GXDiscoverLaunchPaths();
+    // The fsgetpath discovery scans (up to their deadlines)
+    // only run when neither the saved database nor the
+    // LaunchServices roster can name the apps. Running them
+    // whenever the database was empty made the app list wait
+    // many seconds even though the roster alone was enough.
+    NSDictionary *database=[GXLaunchServicesDatabase applications:NO];
     dlopen("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices",RTLD_NOW|RTLD_LOCAL);
     Class workspace=NSClassFromString(@"LSApplicationWorkspace"),proxyClass=NSClassFromString(@"LSApplicationProxy");
     NSMutableDictionary<NSString *,id> *proxies=NSMutableDictionary.new;
@@ -318,6 +322,11 @@ static NSString *GXDeveloperFromIdentifier(NSString *identifier) {
         if([service respondsToSelector:@selector(allApplications)])bulk=[service allApplications]?:@[];
         for(id proxy in bulk){NSString *identifier=[proxy bundleIdentifier];if(GXLaunchIdentifier(identifier)){proxies[identifier]=proxy;[identifiers addObject:identifier];}}
     }@catch(NSException *exception){bulk=@[];}
+    if(discover&&!database.count&&bulk.count<=1){
+        database=[GXLaunchServicesDatabase applications:YES];
+        [identifiers addObjectsFromArray:database.allKeys];
+        if(!database.count)GXDiscoverLaunchPaths();
+    }
     if(bulk.count<=1){
         void *library=GXSpringBoardServices();CFArrayRef (*copy)(BOOL,BOOL)=library?(void *)dlsym(library,"SBSCopyApplicationDisplayIdentifiers"):NULL;
         NSArray *fallback=copy?CFBridgingRelease(copy(NO,NO)):nil;
@@ -329,7 +338,6 @@ static NSString *GXDeveloperFromIdentifier(NSString *identifier) {
         NSString *identifier=[key substringFromIndex:prefix.length];if(GXLaunchIdentifier(identifier))[identifiers addObject:identifier];
     }
     NSMutableArray *items=NSMutableArray.new;
-    NSMutableDictionary *knownSizes=NSMutableDictionary.new;
     for(NSString *identifier in identifiers){
         @autoreleasepool {
             NSMutableDictionary *item=[@{@"identifier":identifier,@"name":identifier,@"size":@0,@"installed":@YES}mutableCopy];
@@ -340,12 +348,10 @@ static NSString *GXDeveloperFromIdentifier(NSString *identifier) {
                 if(!GXApplicationPath(path)||(lstat(path.fileSystemRepresentation,&previous)&&errno==ENOENT))path=record[@"container"];
             }
             if([record[@"name"]isKindOfClass:NSString.class])item[@"name"]=record[@"name"];
-            NSString *bundle=record[@"bundle"]?:@"",*version=@"";uint64_t size=0;
-            BOOL haveProxy=NO;
+            NSString *bundle=record[@"bundle"]?:@"",*version=@"";
             @try {
                 id proxy=proxies[identifier];
                 if(!proxy&&bulk.count>1&&[proxyClass respondsToSelector:@selector(applicationProxyForIdentifier:)]){proxy=[proxyClass applicationProxyForIdentifier:identifier];if(proxy)proxies[identifier]=proxy;}
-                haveProxy=proxy!=nil;
                 if(!proxy&&bulk.count>1)item[@"installed"]=@NO;
                 if(proxy){
                     NSString *name=[proxy respondsToSelector:@selector(localizedName)]?[proxy localizedName]:nil;
@@ -357,11 +363,9 @@ static NSString *GXDeveloperFromIdentifier(NSString *identifier) {
                     if(GXApplicationPath(candidate))path=candidate;
                     if([proxy respondsToSelector:@selector(bundleURL)])bundle=[[proxy bundleURL]path]?:bundle;
                     if([proxy respondsToSelector:@selector(bundleVersion)])version=[proxy bundleVersion]?:@"";
-                    NSNumber *fixed=[proxy respondsToSelector:@selector(staticDiskUsage)]?[proxy staticDiskUsage]:nil;
-                    NSNumber *dynamic=[proxy respondsToSelector:@selector(dynamicDiskUsage)]?[proxy dynamicDiskUsage]:nil;
-                    if([fixed isKindOfClass:NSNumber.class])size=MIN(fixed.unsignedLongLongValue,(uint64_t)INT64_MAX);
-                    if([fixed isKindOfClass:NSNumber.class]&&fixed.unsignedLongLongValue>0)knownSizes[identifier]=fixed;
-                    if([dynamic isKindOfClass:NSNumber.class]&&dynamic.unsignedLongLongValue<=INT64_MAX-size)size+=dynamic.unsignedLongLongValue;
+                    // Disk usage is not shown in the app list;
+                    // asking every proxy for it (and calibrating
+                    // sizes afterwards) cost seconds per build.
                 }
             }@catch(NSException *exception){}
             if([item[@"name"]isEqualToString:identifier]){
@@ -369,9 +373,11 @@ static NSString *GXDeveloperFromIdentifier(NSString *identifier) {
                 if([name isKindOfClass:NSString.class]&&[name length])item[@"name"]=name;
             }
             if(GXApplicationPath(path)){
-                int64_t handle=haveProxy?-1:[self acquirePath:path];struct stat attributes;
+                // Existence only: acquiring access per app is
+                // an XPC round trip each and dominated the
+                // build when no proxy answered.
+                struct stat attributes;
                 if(lstat(path.fileSystemRepresentation,&attributes)&&errno==ENOENT)item[@"installed"]=@NO;
-                if(handle>=0)worse_query_release(handle);
             }
             if([identifier isEqualToString:own]){
                 item[@"name"]=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleDisplayName"]?:@"GestaltX";
@@ -420,14 +426,11 @@ static NSString *GXDeveloperFromIdentifier(NSString *identifier) {
                         item[@"name"]=display;
                 }@catch(NSException *exception){}
             }
-            item[@"size"]=@(MIN(size,(uint64_t)INT64_MAX));
             if(GXApplicationPath(path))item[@"container"]=path;
             item[@"generation"]=[NSString stringWithFormat:@"%@|%@|%@",bundle,version,path?:@""];
             [items addObject:item];
         }
     }
-    NSDictionary *sizes=[GXLaunchServicesDatabase sizesCalibratedWith:knownSizes];
-    for(NSMutableDictionary *item in items)if([item[@"size"]longLongValue]<=0&&sizes[item[@"identifier"]])item[@"size"]=sizes[item[@"identifier"]];
     struct stat root;
     NSString *generation=@"";
     if(!lstat("/private/var/mobile/Containers/Data/Application",&root))generation=[NSString stringWithFormat:@"%llu:%lld:%ld",(unsigned long long)root.st_ino,(long long)root.st_mtimespec.tv_sec,root.st_mtimespec.tv_nsec];
@@ -803,9 +806,19 @@ static NSString *GXGrantCacheKey(NSString *path, GXAccessRoute route) {
            [shared openApplicationWithBundleID:identifier];
 }
 
++ (UIImage *)cachedApplicationIconForIdentifier:(NSString *)identifier
+                                     bundlePath:(NSString *)bundlePath
+                                          scale:(CGFloat)scale {
+    // Same cache the loader fills; peek without loading.
+    return [self applicationIconForIdentifier:identifier
+                                   bundlePath:bundlePath
+                                        scale:scale
+                                   cacheOnly:YES];
+}
 + (UIImage *)applicationIconForIdentifier:(NSString *)identifier
                                bundlePath:(NSString *)bundlePath
-                                    scale:(CGFloat)scale {
+                                    scale:(CGFloat)scale
+                                cacheOnly:(BOOL)cacheOnly {
     if (!GXLaunchIdentifier(identifier)) return nil;
     static NSCache<NSString *, UIImage *> *cache;
     static NSMutableDictionary<NSString *, NSDate *> *missing;
@@ -815,17 +828,26 @@ static NSString *GXGrantCacheKey(NSString *path, GXAccessRoute route) {
         cache.countLimit = 512;
         missing = NSMutableDictionary.new;
     });
-    // Keyed by bundle path and scale as well as identifier,
-    // so an updated app (new bundle) or a different scale
-    // never reuses a stale icon. A failure is only remembered
-    // for a minute: a first attempt without a bundle path or
-    // during a transient failure must not pin the placeholder
-    // for the life of the process.
     NSString *cacheKey = [NSString stringWithFormat:@"%@|%@|%.1f",
         identifier, bundlePath ?: @"", (double)scale];
     @synchronized (cache) {
         UIImage *hit = [cache objectForKey:cacheKey];
-        if (hit) return hit;
+        if (hit || cacheOnly) return hit;
+    }
+    return [self loadApplicationIconForIdentifier:identifier
+                                       bundlePath:bundlePath
+                                            scale:scale
+                                            cache:cache
+                                          missing:missing
+                                         cacheKey:cacheKey];
+}
++ (UIImage *)loadApplicationIconForIdentifier:(NSString *)identifier
+                                   bundlePath:(NSString *)bundlePath
+                                        scale:(CGFloat)scale
+                                        cache:(NSCache *)cache
+                                      missing:(NSMutableDictionary *)missing
+                                     cacheKey:(NSString *)cacheKey {
+    @synchronized (cache) {
         NSDate *failedAt = missing[cacheKey];
         if (failedAt
             && [failedAt timeIntervalSinceNow] > -60) return nil;
@@ -833,8 +855,6 @@ static NSString *GXGrantCacheKey(NSString *path, GXAccessRoute route) {
     }
     UIImage *icon = nil;
     @try {
-        // LaunchServices renders the real icon, including
-        // asset-catalog icons with no file in the bundle.
         SEL selector = NSSelectorFromString(
             @"_applicationIconImageForBundleIdentifier:format:scale:");
         if ([UIImage respondsToSelector:selector]) {
@@ -849,8 +869,6 @@ static NSString *GXGrantCacheKey(NSString *path, GXAccessRoute route) {
         }
     } @catch (NSException *exception) {}
     if (!icon && bundlePath.length) {
-        // Fall back to icon files named in the bundle's
-        // Info.plist (older apps and some system apps).
         @try {
             int64_t handle = [self acquirePath:bundlePath];
             NSDictionary *info = [NSDictionary
@@ -893,6 +911,14 @@ static NSString *GXGrantCacheKey(NSString *path, GXAccessRoute route) {
         }
     }
     return icon;
+}
++ (UIImage *)applicationIconForIdentifier:(NSString *)identifier
+                               bundlePath:(NSString *)bundlePath
+                                    scale:(CGFloat)scale {
+    return [self applicationIconForIdentifier:identifier
+                                   bundlePath:bundlePath
+                                        scale:scale
+                                   cacheOnly:NO];
 }
 
 // General-purpose data-container resolver used by Dialer Themer (Phone) and any

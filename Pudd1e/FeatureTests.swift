@@ -226,7 +226,7 @@ enum FeatureTestCatalogue {
                  L("アクセントカラー"),
                  "paintbrush.fill", .purple, .appearance),
             item("alternateIcon", toolsSection, AlternateIconView.title,
-                 CL("設定ボタンの中から、波紋3種類とレガシー3色が選べます", "Choose three ripple icons and three legacy colours from the settings button", "可在设置按钮中选择三种波纹图标和三种经典颜色", "Elige tres iconos de ondas y tres colores clásicos desde el botón de ajustes"),
+                 CL("設定ボタンの中から、波紋3種類と水面3色が選べます", "Choose three ripple icons and three surface colours from the settings button", "可在设置按钮中选择三种波纹图标和三种水面颜色", "Elige tres iconos de ondas y tres colores de superficie desde el botón de ajustes"),
                  "app.badge.fill", .pink, .alternateIcon),
             item("respring", toolsSection, L("リスプリング"),
                  L("SpringBoardを再起動します"),

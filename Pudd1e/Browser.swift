@@ -158,6 +158,9 @@ struct DirectoryView: View {
 struct AppsView: View {
     @EnvironmentObject var store: Store
     @State private var apps: [AppEntry] = []
+    @State private var displayApps: [AppEntry] = []
+    @State private var displayGroups:
+        [(developer: String, apps: [AppEntry])] = []
     @State private var loading = true
     @State private var loadGeneration = 0
     @State private var query = ""
@@ -171,12 +174,24 @@ struct AppsView: View {
         AppSort(rawValue: sortRaw) ?? .name
     }
 
-    private var filtered: [AppEntry] {
-        query.isEmpty ? apps : apps.filter {
+    /// Filtered and sorted once per change, not in `body`.
+    private func refreshDisplay() {
+        let filtered = query.isEmpty ? apps : apps.filter {
             $0.name.localizedCaseInsensitiveContains(query)
                 || $0.identifier.localizedCaseInsensitiveContains(query)
                 || $0.developer.localizedCaseInsensitiveContains(query)
         }
+        if sort == .developer {
+            displayGroups = sort.developerGroups(filtered)
+            displayApps = []
+        } else {
+            displayApps = sort.sorted(filtered)
+            displayGroups = []
+        }
+    }
+
+    private var displayEmpty: Bool {
+        displayApps.isEmpty && displayGroups.isEmpty
     }
 
     var body: some View {
@@ -188,7 +203,7 @@ struct AppsView: View {
                 if loading {
                     HStack(spacing: DS.rowSpacing) {
                         ProgressView()
-                        Text(L("アプリ一覧を取得中…（最大15秒ほど）")).foregroundStyle(.secondary)
+                        Text(CL("アプリ一覧を取得中…", "Loading apps…", "正在获取应用列表…", "Cargando apps…")).foregroundStyle(.secondary)
                     }
                 }
                 if let message {
@@ -198,7 +213,7 @@ struct AppsView: View {
                         .font(.footnote)
                         .foregroundStyle(messageOK ? .green : .orange)
                 }
-                if !loading && filtered.isEmpty {
+                if !loading && displayEmpty {
                     ContentUnavailableView(
                         query.isEmpty ? L("アプリが見つかりません") : L("見つかりません"),
                         systemImage: "app.badge",
@@ -214,7 +229,7 @@ struct AppsView: View {
                         "Al elegir una app se abre. Algunas apps no se pueden abrir. La caché se borra desde el menú de la derecha y solo elimina Caches y tmp."))
             }
             if sort == .developer {
-                ForEach(sort.developerGroups(filtered),
+                ForEach(displayGroups,
                         id: \.developer) { group in
                     Section(group.developer.isEmpty
                             ? CL("デベロッパ不明", "Unknown Developer",
@@ -226,7 +241,7 @@ struct AppsView: View {
                 }
             } else {
                 Section {
-                    ForEach(sort.sorted(filtered)) { app in
+                    ForEach(displayApps) { app in
                         row(app)
                     }
                 }
@@ -236,7 +251,9 @@ struct AppsView: View {
         .navigationTitle(L("アプリとキャッシュ"))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: L("アプリを検索"))
-        .refreshable { loading = true; load() }
+        .onChange(of: query) { _ in refreshDisplay() }
+        .onChange(of: sortRaw) { _ in refreshDisplay() }
+        .refreshable { load() }
         .onAppear(perform: load)
         .confirmationDialog(L("キャッシュを削除しますか？"),
                             isPresented: Binding(get: { confirmClean != nil },
@@ -316,19 +333,23 @@ struct AppsView: View {
     }
 
     private func load() {
-        // Re-ask on every appearance: within a minute the
-        // shared cache answers immediately, and after that
-        // the list picks up installs, removals and renames
-        // instead of showing the first result forever.
+        // Show the last built list immediately and refresh
+        // behind it; the full inventory can take many
+        // seconds and must not block the first display.
+        if apps.isEmpty {
+            apps = store.installedAppsCached()
+            refreshDisplay()
+        }
         loadGeneration += 1
         let generation = loadGeneration
-        if apps.isEmpty { loading = true }
+        loading = apps.isEmpty
         let store = self.store
         Task.detached(priority: .userInitiated) {
             let result = store.installedApps()
             await MainActor.run {
                 guard generation == loadGeneration else { return }
-                apps = result
+                if !result.isEmpty { apps = result }
+                refreshDisplay()
                 loading = false
             }
         }

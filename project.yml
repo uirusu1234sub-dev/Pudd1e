@@ -35,7 +35,7 @@ targets:
         # No app extensions: one App ID is enough.
         PRODUCT_BUNDLE_IDENTIFIER: com.poth0le.app
         PRODUCT_NAME: Pudd1e
-        MARKETING_VERSION: "27.1 Beta 3"
+        MARKETING_VERSION: "27.1 Beta 4"
         CURRENT_PROJECT_VERSION: "15"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -50,6 +50,15 @@ targets:
         # glass-puddle artwork itself, hue-shifted.
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Purple AppIcon-Yellow AppIcon-LegacyBlue AppIcon-LegacyPurple AppIcon-LegacyYellow"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
+        # Size: compile the asset catalogue for space, and
+        # strip symbols from the installed product. The
+        # packaging step in the workflow also strips the
+        # binary, because `xcodebuild build` alone does not
+        # run deployment postprocessing.
+        ASSETCATALOG_COMPILER_OPTIMIZATION: space
+        COPY_PHASE_STRIP: YES
+        STRIP_INSTALLED_PRODUCT: YES
+        DEPLOYMENT_POSTPROCESSING: YES
         SWIFT_OBJC_BRIDGING_HEADER: Pudd1e/Pudd1e-Bridging-Header.h
         CODE_SIGN_ENTITLEMENTS: Pudd1e/Pudd1e.entitlements
         GENERATE_INFOPLIST_FILE: YES

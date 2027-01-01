@@ -220,7 +220,7 @@ struct FileEntry: Identifiable {
     let modified: Date?
 }
 
-struct AppEntry: Identifiable {
+struct AppEntry: Identifiable, Codable, Equatable {
     var id: String { identifier }
     let identifier: String
     /// Display name. Falls back to the identifier only when
@@ -822,6 +822,28 @@ extension Store {
     private nonisolated(unsafe) static var installedAppsBuilding =
         false
 
+    /// Last built list, kept on disk so the app screens can
+    /// show it instantly and refresh behind it instead of
+    /// waiting for the full LaunchServices inventory (which
+    /// can take many seconds on device) before anything
+    /// appears. Names, developers, dates and bundle paths
+    /// only; no current value is ever taken from it.
+    nonisolated static var appListCacheURL: URL {
+        supportDirectory.appendingPathComponent("app-list-cache.json")
+    }
+
+    nonisolated func installedAppsCached() -> [AppEntry] {
+        Self.installedAppsCondition.lock()
+        let memory = Self.installedAppsCache?.apps
+        Self.installedAppsCondition.unlock()
+        if let memory, !memory.isEmpty { return memory }
+        guard let data = try? Data(contentsOf: Self.appListCacheURL),
+              let apps = try? JSONDecoder().decode(
+                  [AppEntry].self, from: data)
+        else { return [] }
+        return apps
+    }
+
     nonisolated func installedApps() -> [AppEntry] {
         // One builder at a time: other callers wait for the
         // same result instead of each walking LaunchServices
@@ -890,6 +912,14 @@ extension Store {
         // instead of serving it as the full list for a minute.
         if complete && apps.count > 1 {
             Self.installedAppsCache = (Date(), apps)
+        }
+        if apps.count > 1,
+           let data = try? JSONEncoder().encode(apps) {
+            try? FileManager.default.createDirectory(
+                at: Self.supportDirectory,
+                withIntermediateDirectories: true)
+            try? data.write(to: Self.appListCacheURL,
+                            options: .atomic)
         }
         Self.installedAppsBuilding = false
         Self.installedAppsCondition.broadcast()

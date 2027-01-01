@@ -859,6 +859,17 @@ struct AppIconView: View {
     var size: CGFloat = 40
     @State private var icon: UIImage?
 
+    init(app: AppEntry, size: CGFloat = 40) {
+        self.app = app
+        self.size = size
+        // Show a cached icon on the first frame; loading
+        // only happens for rows never seen this launch.
+        _icon = State(initialValue:
+            GXCustomizationAccess.cachedApplicationIcon(
+                forIdentifier: app.identifier,
+                bundlePath: app.bundlePath, scale: 2))
+    }
+
     var body: some View {
         Group {
             if let icon {
@@ -883,13 +894,19 @@ struct AppIconView: View {
             // bundle) must not keep the previous icon, and a
             // slow load finishing after the row changed must
             // not overwrite the new app's icon.
-            icon = nil
+            if icon == nil {
+                icon = GXCustomizationAccess
+                    .cachedApplicationIcon(
+                        forIdentifier: app.identifier,
+                        bundlePath: app.bundlePath, scale: 2)
+            }
+            if icon != nil { return }
             let identifier = app.identifier
             let bundlePath = app.bundlePath
-            let loaded = await Task.detached(priority: .utility) {
+            let loaded = await Task.detached(priority: .userInitiated) {
                 GXCustomizationAccess.applicationIcon(
                     forIdentifier: identifier,
-                    bundlePath: bundlePath, scale: 3)
+                    bundlePath: bundlePath, scale: 2)
             }.value
             guard !Task.isCancelled,
                   app.identifier == identifier,
@@ -966,6 +983,9 @@ struct MoreAppPicker: View {
     @Binding var selected: AppEntry?
     var opensOnSelect = false
     @State private var apps: [AppEntry] = []
+    @State private var displayApps: [AppEntry] = []
+    @State private var displayGroups:
+        [(developer: String, apps: [AppEntry])] = []
     @State private var loading = false
     @State private var loadGeneration = 0
     @State private var query = ""
@@ -976,12 +996,26 @@ struct MoreAppPicker: View {
         AppSort(rawValue: sortRaw) ?? .name
     }
 
-    private var filtered: [AppEntry] {
-        query.isEmpty ? apps : apps.filter {
+    /// Filtered and sorted once per change, not on every
+    /// body pass: localized sorting of hundreds of apps in
+    /// `body` stuttered while scrolling.
+    private func refreshDisplay() {
+        let filtered = query.isEmpty ? apps : apps.filter {
             $0.name.localizedCaseInsensitiveContains(query)
                 || $0.identifier.localizedCaseInsensitiveContains(query)
                 || $0.developer.localizedCaseInsensitiveContains(query)
         }
+        if sort == .developer {
+            displayGroups = sort.developerGroups(filtered)
+            displayApps = []
+        } else {
+            displayApps = sort.sorted(filtered)
+            displayGroups = []
+        }
+    }
+
+    private var displayEmpty: Bool {
+        displayApps.isEmpty && displayGroups.isEmpty
     }
 
     var body: some View {
@@ -1000,7 +1034,7 @@ struct MoreAppPicker: View {
                             "正在获取应用列表…", "Cargando apps…"))
                         .foregroundStyle(.secondary)
                 }
-            } else if filtered.isEmpty {
+            } else if displayEmpty {
                 Text(CL("アプリが見つかりませんでした。",
                         "No apps were found.",
                         "未找到应用。",
@@ -1008,7 +1042,7 @@ struct MoreAppPicker: View {
                     .foregroundStyle(.secondary)
             }
             if sort == .developer {
-                ForEach(sort.developerGroups(filtered),
+                ForEach(displayGroups,
                         id: \.developer) { group in
                     Text(group.developer.isEmpty
                          ? CL("デベロッパ不明", "Unknown Developer",
@@ -1019,7 +1053,7 @@ struct MoreAppPicker: View {
                     ForEach(group.apps) { app in row(app) }
                 }
             } else {
-                ForEach(sort.sorted(filtered)) { app in row(app) }
+                ForEach(displayApps) { app in row(app) }
             }
             if let openMessage {
                 Label(openMessage,
@@ -1039,11 +1073,17 @@ struct MoreAppPicker: View {
                       "执行前请关闭目标应用。",
                       "Cierra la app de destino antes de ejecutarlo."))
         }
+        .onChange(of: query) { _ in refreshDisplay() }
+        .onChange(of: sortRaw) { _ in refreshDisplay() }
         .onAppear {
-            // Re-ask on every appearance; the shared
-            // one-minute cache keeps this cheap while it is
-            // fresh, and stale names, developers, dates and
-            // bundle paths are replaced after it expires.
+            // Show the last built list immediately, then
+            // refresh behind it. Waiting for the full
+            // inventory before showing anything took many
+            // seconds on device.
+            if apps.isEmpty {
+                apps = store.installedAppsCached()
+                refreshDisplay()
+            }
             loadGeneration += 1
             let generation = loadGeneration
             if apps.isEmpty { loading = true }
@@ -1052,7 +1092,8 @@ struct MoreAppPicker: View {
                 let result = store.installedApps()
                 await MainActor.run {
                     guard generation == loadGeneration else { return }
-                    apps = result
+                    if !result.isEmpty { apps = result }
+                    refreshDisplay()
                     loading = false
                 }
             }

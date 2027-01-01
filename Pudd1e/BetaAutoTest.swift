@@ -1497,19 +1497,19 @@ enum BetaAutoTestCatalogue {
                     && AlternateIconView.choiceTitles
                         .contains {
                             $0.contains("紫") || $0.contains("Purple")
-                                || $0.contains("Morado")
+                                || $0.contains("morado")
                         }
                     && AlternateIconView.choiceTitles
                         .contains {
                             $0.contains("黄色") || $0.contains("Yellow")
-                                || $0.contains("Amarillo")
+                                || $0.contains("amarillo")
                         }
                     && AlternateIconView.choiceTitles
                         .contains {
-                            $0.contains("レガシー-")
-                                || $0.contains("Legacy-")
-                                || $0.contains("经典-")
-                                || $0.contains("Clásico-")
+                            $0.contains("水面・")
+                                || $0.contains("Surface ·")
+                                || $0.contains("水面·")
+                                || $0.contains("Superficie ·")
                         },
                 "alternate icons: \(alternates.keys.sorted()), "
                 + "supported: \(UIApplication.shared.supportsAlternateIcons)")
@@ -2882,11 +2882,11 @@ enum BetaAutoTestCatalogue {
             ]
             let soundsBundled = soundNames.allSatisfy { name in
                 Bundle.main.url(
-                    forResource: name, withExtension: "wav",
+                    forResource: name, withExtension: "m4a",
                     subdirectory: "Sounds") != nil
                     || Bundle.main.url(
                         forResource: name,
-                        withExtension: "wav") != nil
+                        withExtension: "m4a") != nil
             }
             return verdict(
                 NearbySharePacket.advertisementName == "Pudd1eShare"
@@ -2937,11 +2937,11 @@ enum BetaAutoTestCatalogue {
             ]
             let soundsBundled = soundNames.allSatisfy { name in
                 Bundle.main.url(
-                    forResource: name, withExtension: "wav",
+                    forResource: name, withExtension: "m4a",
                     subdirectory: "Sounds") != nil
                     || Bundle.main.url(
                         forResource: name,
-                        withExtension: "wav") != nil
+                        withExtension: "m4a") != nil
             }
             let easingIsEaseInOut =
                 ParticleEffectMotion.easeInOut(0) == 0

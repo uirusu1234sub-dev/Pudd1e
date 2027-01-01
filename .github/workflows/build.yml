@@ -61,6 +61,9 @@ jobs:
             if find "$app" -name 'Watch' | grep -q .; then
               echo "Watch app found" >&2; exit 1
             fi
+            # Strip the symbol table (several MB) before
+            # signing; the app needs no local symbols.
+            strip "$app/Pudd1e"
             find "$app" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \;
             codesign -f -s - --entitlements Pudd1e/Pudd1e.entitlements "$app"
             codesign --verify --strict "$app"

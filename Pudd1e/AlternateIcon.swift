@@ -18,22 +18,24 @@ struct AlternateIconChoice: Identifiable {
     var title: String {
         switch key {
         case "purple":
-            return CL("波紋・紫", "Ripple, Purple",
-                      "波纹·紫色", "Ondas, morado")
+            return CL("波紋・紫色", "Ripple · Purple",
+                      "波纹·紫色", "Ondas · morado")
         case "yellow":
-            return CL("波紋・黄色", "Ripple, Yellow",
-                      "波纹·黄色", "Ondas, amarillo")
+            return CL("波紋・黄色", "Ripple · Yellow",
+                      "波纹·黄色", "Ondas · amarillo")
         case "legacyBlue":
-            return CL("レガシー-青色", "Legacy-Blue",
-                      "经典-蓝色", "Clásico-Azul")
+            return CL("水面・青色", "Surface · Blue",
+                      "水面·蓝色", "Superficie · azul")
         case "legacyPurple":
-            return CL("レガシー-紫色", "Legacy-Purple",
-                      "经典-紫色", "Clásico-Morado")
+            return CL("水面・紫色", "Surface · Purple",
+                      "水面·紫色", "Superficie · morado")
         case "legacyYellow":
-            return CL("レガシー-黄色", "Legacy-Yellow",
-                      "经典-黄色", "Clásico-Amarillo")
+            return CL("水面・黄色", "Surface · Yellow",
+                      "水面·黄色", "Superficie · amarillo")
         default:
-            return CL("標準", "Standard", "标准", "Estándar")
+            return CL("波紋・青色（標準）", "Ripple · Blue (Default)",
+                      "波纹·蓝色（默认）",
+                      "Ondas · azul (predeterminado)")
         }
     }
 }
@@ -131,8 +133,8 @@ struct AlternateIconView: View {
                     choiceRow(choice)
                 }
             } header: {
-                Text(CL("レガシー", "Legacy",
-                        "经典", "Clásico"))
+                Text(CL("水面", "Surface",
+                        "水面", "Superficie"))
             } footer: {
                 VStack(alignment: .leading, spacing: DS.textSpacing) {
                     Text(CL("アイコンを選んで、下の「適用する」で確認してから変更します。背景はなく、ホーム画面の色合い表示でも形と階調が保たれるよう調整しています。切り替えると確認の案内が表示される場合があります。",
