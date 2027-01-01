@@ -1,0 +1,122 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "srgb:0.95686,0.97647,1.00000,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.04314,0.07059,0.12549,1.00000"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "puddle-outer",
+      "layers": [
+        {
+          "name": "puddle-outer",
+          "glass": true,
+          "image-name": "puddle-outer.svg",
+          "opacity": 0.6,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.35686,0.60784,0.90196,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.18039,0.37255,0.61961,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.55
+      }
+    },
+    {
+      "name": "puddle-upper",
+      "layers": [
+        {
+          "name": "puddle-upper",
+          "glass": true,
+          "image-name": "puddle-upper.svg",
+          "opacity": 0.85,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.93725,0.96863,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.56078,0.71373,0.87059,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.55
+      }
+    },
+    {
+      "name": "puddle-lower",
+      "layers": [
+        {
+          "name": "puddle-lower",
+          "glass": true,
+          "image-name": "puddle-lower.svg",
+          "opacity": 0.7,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.74902,0.87843,0.98824,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.29020,0.49804,0.72157,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.55
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}
