@@ -491,7 +491,7 @@ enum CandidateFiles {
                         try original.write(to: URL(fileURLWithPath: path))
                         guard FileManager.default
                             .contents(atPath: path) == original else {
-                            throw error("元の状態に戻したあとの確認ができませんでした。",
+                            throw CandidateFiles.error("元の状態に戻したあとの確認ができませんでした。",
                                         "The rollback could not be verified.",
                                         "无法验证回滚结果。",
                                         "No se pudo verificar la reversión.")

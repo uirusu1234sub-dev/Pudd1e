@@ -445,7 +445,7 @@ enum MoreFiles {
                 let ok = (try? store.withAccessPath(parent) { () -> Void in
                     if entry.existed {
                         guard let name = entry.fileName else {
-                            throw error("バックアップの記録が読み取れなかったため、何も変更していません。",
+                            throw MoreFiles.error("バックアップの記録が読み取れなかったため、何も変更していません。",
                                         "The backup record could not be read, so nothing was changed.",
                                         "无法读取备份记录，因此未做任何更改。",
                                         "No se pudo leer el registro de la copia, así que no se cambió nada.")
@@ -524,7 +524,7 @@ enum MoreFiles {
                         try original.write(to: URL(fileURLWithPath: path))
                         guard FileManager.default
                             .contents(atPath: path) == original else {
-                            throw error("元の状態に戻したあとの確認ができませんでした。",
+                            throw MoreFiles.error("元の状態に戻したあとの確認ができませんでした。",
                                         "The rollback could not be verified.",
                                         "无法验证回滚结果。",
                                         "No se pudo verificar la reversión.")
@@ -3455,7 +3455,7 @@ final class MoreWiFiServer: ObservableObject {
         }
     }
 
-    private static func htmlEscaped(_ text: String) -> String {
+    private nonisolated static func htmlEscaped(_ text: String) -> String {
         text.replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
