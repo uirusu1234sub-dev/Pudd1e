@@ -19,10 +19,10 @@ struct AlternateIconChoice: Identifiable {
         switch key {
         case "purple":
             return CL("波紋・紫", "Ripple, Purple",
-                      "波纹・紫色", "Ondas, morado")
+                      "波纹·紫色", "Ondas, morado")
         case "yellow":
             return CL("波紋・黄色", "Ripple, Yellow",
-                      "波纹・黄色", "Ondas, amarillo")
+                      "波纹·黄色", "Ondas, amarillo")
         case "legacyBlue":
             return CL("レガシー-青色", "Legacy-Blue",
                       "经典-蓝色", "Clásico-Azul")

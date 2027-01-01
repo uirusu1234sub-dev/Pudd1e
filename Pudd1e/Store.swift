@@ -151,6 +151,7 @@ final class Store: ObservableObject {
                     self.pruneStagedNoOps()
                     self.busy = false
                     self.appendLog(L("読み込み完了：CacheExtra \(self.extra.count) 件"))
+                    self.warmAccessGrants()
                 }
             } catch {
                 await MainActor.run {
@@ -158,6 +159,25 @@ final class Store: ObservableObject {
                     self.show(L("読み込めませんでした"), localizedFailureText(error))
                     self.appendLog(L("読み込み失敗：") + error.localizedDescription)
                 }
+            }
+        }
+    }
+
+    /// Acquires the grants tool screens need most, in the
+    /// background after the first load, so opening a tool does
+    /// not wait for hotd0g to resolve each one then. Grants are
+    /// kept by the access layer; values are still read fresh
+    /// from the real files on every screen. Failures are silent:
+    /// the screen that needs the grant retries on its own and
+    /// reports the error there.
+    private func warmAccessGrants() {
+        Task.detached(priority: .utility) { [weak self] in
+            guard let self else { return }
+            for dir in ["/private/var/mobile/Library",
+                        "/private/var/mobile/Media",
+                        "/private/var/mobile/Containers",
+                        "/private/var/mobile/Managed Preferences/mobile"] {
+                _ = try? self.withAccessPath(dir) { }
             }
         }
     }
@@ -616,11 +636,11 @@ final class Store: ObservableObject {
                     } else {
                         self.appendLog(CL("適用完了：Dynamic Islandを常に描画",
                                           "Applied: Always Render Dynamic Island",
-                                          "已应用：始终绘制灵动岛",
+                                          "已应用：始终绘制Dynamic Island",
                                           "Aplicado: Dibujar siempre Dynamic Island"))
                         self.recordHistory(title: L("適用"), detail: CL("Dynamic Islandを常に描画を\(islandRender == true ? "オン" : "オフ")にしました。",
                                           "Always Render Dynamic Island turned \(islandRender == true ? "on" : "off").",
-                                          "已\(islandRender == true ? "开启" : "关闭")始终绘制灵动岛。",
+                                          "已\(islandRender == true ? "开启" : "关闭")始终绘制Dynamic Island。",
                                           "Dibujar siempre Dynamic Island se \(islandRender == true ? "activó" : "desactivó")."))
                     }
                     self.refreshBackups()

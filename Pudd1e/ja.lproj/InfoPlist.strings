@@ -1,1 +1,8 @@
-"NFCReaderUsageDescription" = "NFCタグの記録を読み取ったり、テキストやURLを書き込んだりするために使います。";
+/* Permission purpose strings. Japanese is the source language. */
+"NSCameraUsageDescription" = "設定コードの読み込みと、Wi-Fiファイル共有で撮影したものを共有するために使います。";
+"NSBluetoothAlwaysUsageDescription" = "Pudd1eShareで近くのiPhoneへ設定を共有したり、近づけられたiPhoneから設定を受け取ったりするために使います。";
+"NSLocalNetworkUsageDescription" = "Wi-Fiファイル共有で、同じWi-Fiのパソコンとファイルをやり取りするために使います。";
+"NSPhotoLibraryUsageDescription" = "写真ライブラリの原本監査と書き出しのために使います。";
+"NSMicrophoneUsageDescription" = "センサー工房で騒音レベルを測るために使います。";
+"NSLocationWhenInUseUsageDescription" = "センサー工房でGPS座標・速度・コンパスの方位を表示するために使います。";
+"NSMotionUsageDescription" = "センサー工房で水準器、コンパス、振動を表示するために使います。";

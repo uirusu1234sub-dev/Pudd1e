@@ -11,6 +11,7 @@
 // previous file (or records that it did not exist) inside this
 // app's container, verifies the write by reading it back, and
 // can be restored from the same screen.
+import Darwin
 import Foundation
 import PhotosUI
 import SwiftUI
@@ -232,6 +233,59 @@ enum CandidateFiles {
         }
     }
 
+    /// Reads a target file, telling "not there" apart from
+    /// "there but unreadable". contents(atPath:) returns nil
+    /// for both, and treating an unreadable existing file as
+    /// absent would record existed:false, overwrite the real
+    /// file, and make restore delete it. A directory or other
+    /// non-regular file at the target is likewise refused
+    /// before anything changes, so restore can never
+    /// recursively delete a tree that was recorded as absent.
+    static func existingData(atPath path: String) throws -> Data? {
+        var info = stat()
+        if lstat(path, &info) != 0 {
+            if errno == ENOENT { return nil }
+            throw error("対象のファイルを確認できなかったため、何も変更していません。",
+                        "The target file could not be checked, so nothing was changed.",
+                        "无法确认目标文件，因此未做任何更改。",
+                        "No se pudo comprobar el archivo de destino, así que no se cambió nada.")
+        }
+        guard (info.st_mode & S_IFMT) == S_IFREG else {
+            throw error("対象が通常のファイルではないため、何も変更していません。",
+                        "The target is not a regular file, so nothing was changed.",
+                        "目标不是普通文件，因此未做任何更改。",
+                        "El destino no es un archivo normal, así que no se cambió nada.")
+        }
+        guard let data = FileManager.default.contents(atPath: path)
+        else {
+            throw error("対象のファイルを読み取れなかったため、何も変更していません。",
+                        "The target file could not be read, so nothing was changed.",
+                        "无法读取目标文件，因此未做任何更改。",
+                        "No se pudo leer el archivo de destino, así que no se cambió nada.")
+        }
+        return data
+    }
+
+    /// Removes a target only when it is a regular file (or
+    /// already absent), never a directory tree.
+    static func removeRegularFile(atPath path: String) throws {
+        var info = stat()
+        if lstat(path, &info) != 0 {
+            if errno == ENOENT { return }
+            throw error("対象のファイルを確認できなかったため、何も変更していません。",
+                        "The target file could not be checked, so nothing was changed.",
+                        "无法确认目标文件，因此未做任何更改。",
+                        "No se pudo comprobar el archivo de destino, así que no se cambió nada.")
+        }
+        guard (info.st_mode & S_IFMT) == S_IFREG else {
+            throw error("対象が通常のファイルではないため、何も変更していません。",
+                        "The target is not a regular file, so nothing was changed.",
+                        "目标不是普通文件，因此未做任何更改。",
+                        "El destino no es un archivo normal, así que no se cambió nada.")
+        }
+        try FileManager.default.removeItem(atPath: path)
+    }
+
     /// Keeps the current bytes of every path (or records its
     /// absence) inside this app's container and verifies the
     /// copies by reading them back. Throws before any change
@@ -256,7 +310,7 @@ enum CandidateFiles {
                 let parent = (path as NSString).deletingLastPathComponent
                 PreferencesCache.flush(path: path)
                 let data: Data? = try store.withAccessPath(parent) {
-                    FileManager.default.contents(atPath: path)
+                    try existingData(atPath: path)
                 }
                 if let data {
                     let name = "\(index).bin"
@@ -297,15 +351,19 @@ enum CandidateFiles {
         let directory = root.appendingPathComponent(feature.rawValue)
         let children = (try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil)) ?? []
-        return children.compactMap { child in
+        var decoded: [CandidateBackupRecord] = []
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: children.count) { index in
+            let child = children[index]
             guard let data = try? Data(contentsOf:
                     child.appendingPathComponent("manifest.json")),
                   var record = try? JSONDecoder().decode(
                     CandidateBackupRecord.self, from: data)
-            else { return nil }
+            else { return }
             record.directory = child
-            return record
-        }.sorted { $0.date > $1.date }
+            lock.lock(); decoded.append(record); lock.unlock()
+        }
+        return decoded.sorted { $0.date > $1.date }
     }
 
     /// Restores the newest change record. The state from before
@@ -362,8 +420,8 @@ enum CandidateFiles {
                                     "无法验证恢复后的文件。",
                                     "No se pudo verificar el archivo restaurado.")
                     }
-                } else if FileManager.default.fileExists(atPath: entry.path) {
-                    try FileManager.default.removeItem(atPath: entry.path)
+                } else {
+                    try removeRegularFile(atPath: entry.path)
                     PreferencesCache.flush(path: entry.path)
                 }
             }
@@ -394,8 +452,8 @@ enum CandidateFiles {
                         // assigning nil would remove the key and
                         // a repeated path would re-read the
                         // already-written file as its original.
-                        originals[path] = .some(FileManager.default
-                            .contents(atPath: path))
+                        originals[path] = .some(
+                            try existingData(atPath: path))
                     }
                     if let data {
                         try FileManager.default.createDirectory(
@@ -410,33 +468,45 @@ enum CandidateFiles {
                                         "无法验证写入结果。正在恢复原状。",
                                         "No se pudo verificar la escritura. Restaurando el estado anterior.")
                         }
-                    } else if FileManager.default.fileExists(atPath: path) {
-                        try FileManager.default.removeItem(atPath: path)
+                    } else {
+                        try removeRegularFile(atPath: path)
                         PreferencesCache.flush(path: path)
                     }
                 }
             }
         } catch {
-            // Best-effort rollback of everything touched so far.
+            // Roll back everything touched so far, and only
+            // report "restored" when every rollback step and
+            // its read-back verification actually succeeded.
+            var restored = true
             for (path, original) in originals {
                 let parent = (path as NSString).deletingLastPathComponent
                 PreferencesCache.flush(path: path)
-                _ = try? store.withAccessPath(parent) {
+                let ok = (try? store.withAccessPath(parent) {
+                    () -> Void in
                     if let original {
-                        try? FileManager.default.createDirectory(
+                        try FileManager.default.createDirectory(
                             atPath: parent,
                             withIntermediateDirectories: true)
-                        try? original.write(to: URL(fileURLWithPath: path))
+                        try original.write(to: URL(fileURLWithPath: path))
+                        guard FileManager.default
+                            .contents(atPath: path) == original else {
+                            throw error("元の状態に戻したあとの確認ができませんでした。",
+                                        "The rollback could not be verified.",
+                                        "无法验证回滚结果。",
+                                        "No se pudo verificar la reversión.")
+                        }
                     } else {
-                        try? FileManager.default.removeItem(atPath: path)
+                        try removeRegularFile(atPath: path)
                     }
                     // The rollback write needs the same cache
                     // flush as the write it undoes, or cfprefsd
                     // can write the failed values back again.
                     PreferencesCache.flush(path: path)
-                }
+                }) != nil
+                if !ok { restored = false }
             }
-            throw localizedFailure(error, restored: true)
+            throw localizedFailure(error, restored: restored)
         }
     }
 
@@ -445,7 +515,7 @@ enum CandidateFiles {
         PreferencesCache.flush(path: path)
         let parent = (path as NSString).deletingLastPathComponent
         return try store.withAccessPath(parent) {
-            FileManager.default.contents(atPath: path)
+            try existingData(atPath: path)
         }
     }
 
@@ -514,36 +584,63 @@ enum CandidateFiles {
     }
 
     /// Bounded recursive listing under one granted root.
+    /// One enumerator pass with prefetched directory flags,
+    /// instead of a listing plus an existence check per entry.
     static func scan(store: Store, root: String, maxDepth: Int = 5,
                      limit: Int = 4000) throws -> [String] {
+        try scanDetailed(store: store, root: root,
+                         maxDepth: maxDepth, limit: limit).files
+    }
+
+    /// Like scan, but also reports whether the result is
+    /// partial: the limit was reached, a subtree could not
+    /// be read, or entries sat deeper than maxDepth.
+    /// maxDepth counts directory levels below the root, so
+    /// files inside a directory at that depth are included.
+    static func scanDetailed(store: Store, root: String,
+                             maxDepth: Int = 5, limit: Int = 4000)
+        throws -> (files: [String], truncated: Bool) {
         try checkPath(root)
         return try store.withAccessPath(root) {
             var found: [String] = []
-            func walk(_ path: String, _ depth: Int) {
-                guard depth <= maxDepth, found.count < limit else { return }
-                let names = (try? FileManager.default
-                    .contentsOfDirectory(atPath: path)) ?? []
-                for name in names.sorted() {
-                    guard found.count < limit else { return }
-                    let child = path + "/" + name
-                    var isDirectory: ObjCBool = false
-                    guard FileManager.default.fileExists(
-                        atPath: child, isDirectory: &isDirectory)
-                    else { continue }
-                    if isDirectory.boolValue {
-                        walk(child, depth + 1)
-                    } else {
-                        found.append(child)
+            var truncated = false
+            found.reserveCapacity(min(limit, 1024))
+            guard let walker = FileManager.default.enumerator(
+                at: URL(fileURLWithPath: root),
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [], errorHandler: { _, _ in
+                    truncated = true
+                    return true
+                })
+            else { return (found, true) }
+            for case let url as URL in walker {
+                if found.count >= limit {
+                    truncated = true
+                    break
+                }
+                if (try? url.resourceValues(
+                    forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                    if walker.level > maxDepth {
+                        truncated = true
+                        walker.skipDescendants()
                     }
+                } else if walker.level <= maxDepth + 1 {
+                    found.append(url.path)
+                } else {
+                    truncated = true
                 }
             }
-            walk(root, 0)
-            return found
+            return (found.sorted(), truncated)
         }
     }
 
     static func exists(store: Store, path: String) -> Bool {
-        (try? read(store: store, path: path)) != nil
+        guard (try? checkPath(path)) != nil else { return false }
+        let parent = (path as NSString).deletingLastPathComponent
+        return (try? store.withAccessPath(parent) { () -> Bool in
+            var info = stat()
+            return lstat(path, &info) == 0
+        }) ?? false
     }
 }
 
@@ -637,6 +734,7 @@ struct CandidateRestoreSection: View {
     let feature: CandidateFeature
     @State private var latest: CandidateBackupRecord?
     @State private var confirming = false
+    @State private var reloadGeneration = 0
 
     private var latestText: String {
         guard let latest else {
@@ -709,8 +807,20 @@ struct CandidateRestoreSection: View {
     }
 
     private func reload() {
-        latest = CandidateFiles.records(feature: feature)
-            .first(where: { !$0.safety })
+        // Manifest listing off the main thread, with a
+        // generation check so a slower earlier listing
+        // cannot overwrite a newer one.
+        reloadGeneration += 1
+        let generation = reloadGeneration
+        let feature = self.feature
+        Task.detached(priority: .utility) {
+            let record = CandidateFiles.records(feature: feature)
+                .first(where: { !$0.safety })
+            await MainActor.run {
+                guard generation == reloadGeneration else { return }
+                latest = record
+            }
+        }
     }
 }
 
@@ -2473,7 +2583,7 @@ struct HiddenSettingsCandidateView: View {
                                onApply: apply)
             }
         }
-        .onAppear { if loading { load() } }
+        .onAppear { if loading || changeCount == 0 { load() } }
         .onChange(of: runner.busy) { if !$0 { finished() } }
     }
 
@@ -2626,7 +2736,7 @@ struct AirDropCandidateView: View {
                     onApply: apply)
             }
         }
-        .onAppear { if loading { load() } }
+        .onAppear { if loading || alwaysEveryone == appliedAlwaysEveryone { load() } }
         .onChange(of: runner.busy) { if !$0 { finished() } }
     }
 
@@ -3264,7 +3374,7 @@ struct ProfileSwitchesCandidateView: View {
                     onApply: applyOTA)
             }
         }
-        .onAppear { if loading { load() } }
+        .onAppear { if loading || otaBlocked == appliedOtaBlocked { load() } }
         .onChange(of: runner.busy) { if !$0 { finished() } }
     }
 
@@ -3389,6 +3499,8 @@ struct ShortcutsCandidateView: View {
     @State private var selected: AppEntry?
     @State private var bannerClips: [String] = []
     @State private var loading = true
+    @State private var loadFailed = false
+    @State private var confirmRemove = false
 
     private static let webClips =
         "/private/var/mobile/Library/WebClips"
@@ -3408,6 +3520,20 @@ struct ShortcutsCandidateView: View {
                                 "正在查找…", "Buscando…"))
                             .foregroundStyle(.secondary)
                     }
+                } else if loadFailed && bannerClips.isEmpty {
+                    Text(CL("対象を確認できませんでした。権限の取得に失敗した可能性があります。",
+                            "The targets could not be checked. Access may have been refused.",
+                            "无法确认对象。可能未能取得权限。",
+                            "No se pudieron comprobar los destinos. Puede que se denegara el acceso."))
+                        .foregroundStyle(.orange)
+                    Button {
+                        load()
+                    } label: {
+                        Label(CL("もう一度探す", "Search Again",
+                                 "重新查找", "Buscar de nuevo"),
+                              systemImage: "arrow.clockwise")
+                    }
+                    .disabled(runner.busy)
                 } else if bannerClips.isEmpty {
                     Text(CL("バナーの対象になるショートカットは見つかりませんでした。",
                             "No shortcuts with a banner were found.",
@@ -3421,76 +3547,103 @@ struct ShortcutsCandidateView: View {
                             "Se encontraron \(bannerClips.count) destinos."))
                         .foregroundStyle(.secondary)
                 }
+                if loadFailed && !bannerClips.isEmpty {
+                    Text(CL("一部の対象を確認できませんでした。見つかった分だけが対象です。",
+                            "Some targets could not be checked. Only the ones found are included.",
+                            "部分对象无法确认。仅包括已找到的对象。",
+                            "Algunos destinos no se pudieron comprobar. Solo se incluyen los encontrados."))
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+                Button {
+                    confirmRemove = true
+                } label: {
+                    Label(CL("ショートカットのバナーを消す",
+                             "Remove Shortcut Banners",
+                             "移除快捷指令横幅",
+                             "Quitar banners de atajos"),
+                          systemImage: "bolt.square.fill")
+                }
+                .disabled(loading || bannerClips.isEmpty || runner.busy)
+                if runner.busy {
+                    HStack(spacing: DS.rowSpacing) {
+                        ProgressView()
+                        Text(CL("実行しています…", "Working…",
+                                "正在执行…", "Trabajando…"))
+                            .foregroundStyle(.secondary)
+                    }
+                } else if let message = runner.message {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             } header: {
                 Text(CL("通知バナー", "Notification Banner",
                         "通知横幅", "Banner de notificación"))
             } footer: {
-                Text(CL("対象が見つかったら、下のボタンを押してください。対象はホーム画面に追加したショートカットだけです。自動化の通知すべてが消えるわけではありません。",
-                        "When targets are found, tap the button below. Only shortcuts added to the Home Screen are affected. Not every automation notification disappears.",
-                        "找到对象后请点按下方按钮。仅影响已添加到主屏幕的快捷指令。并非所有自动化通知都会消失。",
-                        "Cuando se encuentren destinos, toca el botón de abajo. Solo afecta a atajos añadidos a la pantalla de inicio. No desaparecen todas las notificaciones de automatización."))
-            }
-            MoreAppPicker(selected: $selected)
-            Section {
-                Button {
-                    if let selected { store.openApp(selected.identifier) }
-                } label: {
-                    Label(CL("選んだアプリを開く", "Open the Selected App",
-                             "打开所选应用", "Abrir la app elegida"),
-                          systemImage: "app.fill")
-                }
-                .disabled(selected == nil || runner.busy)
-            } header: {
-                Text(CL("隠しシステムアプリ", "Hidden System Apps",
-                        "隐藏的系统应用", "Apps del sistema ocultas"))
-            } footer: {
-                Text(CL("開けないアプリもあります。ホーム画面への追加は、確認済みの方法がないため行いません。",
-                        "Some apps cannot be opened. Adding them to the Home Screen is not performed because no confirmed method is available.",
-                        "有些应用无法打开。由于没有已确认的方法，不会将其添加到主屏幕。",
-                        "Algunas apps no se pueden abrir. No se añaden a la pantalla de inicio porque no hay un método confirmado."))
+                Text(CL("対象はホーム画面に追加したショートカットだけです。自動化の通知すべてが消えるわけではありません。",
+                        "Only shortcuts added to the Home Screen are affected. Not every automation notification disappears.",
+                        "仅影响已添加到主屏幕的快捷指令。并非所有自动化通知都会消失。",
+                        "Solo afecta a atajos añadidos a la pantalla de inicio. No desaparecen todas las notificaciones de automatización."))
             }
             CandidateRestoreSection(runner: runner, feature: .shortcuts)
+            MoreAppPicker(selected: $selected, opensOnSelect: true)
         }
         .listStyle(.insetGrouped)
-        .safeAreaInset(edge: .bottom) {
-            CandidateActionBar(
-                visible: !bannerClips.isEmpty,
-                busy: runner.busy, message: runner.message,
-                hint: loading
-                    ? CL("対象を探しています…", "Searching…",
-                         "正在查找…", "Buscando…")
-                    : CL("バナーの対象になるショートカットが見つかりませんでした。",
-                         "No shortcuts with a banner were found.",
-                         "未找到带横幅的快捷指令。",
-                         "No se encontraron atajos con banner."),
-                primaryTitle: CL("ショートカットのバナーを消す",
-                                 "Remove Shortcut Banners",
-                                 "移除快捷指令横幅",
-                                 "Quitar banners de atajos"),
-                primarySymbol: "bolt.square.fill",
-                primaryDisabled: loading || bannerClips.isEmpty,
-                onPrimary: removeBanners)
-        }
         .onAppear(perform: load)
         .onChange(of: runner.busy) { if !$0 { load() } }
+        .confirmationDialog(
+            CL("ショートカットのバナーを消しますか？",
+               "Remove Shortcut Banners?",
+               "要移除快捷指令横幅吗？",
+               "¿Quitar los banners de atajos?"),
+            isPresented: $confirmRemove,
+            titleVisibility: .visible) {
+            Button(CL("\(bannerClips.count) 件のバナーを消す",
+                      "Remove \(bannerClips.count) Banners",
+                      "移除 \(bannerClips.count) 个横幅",
+                      "Quitar \(bannerClips.count) banners"),
+                   role: .destructive) {
+                removeBanners()
+            }
+            Button(L("キャンセル"), role: .cancel) {}
+        } message: {
+            Text(CL("ホーム画面に追加したショートカットの実行時バナーを消します。あとから下の「変更前の状態に戻す」で戻せます。",
+                    "This removes the run banner from shortcuts added to the Home Screen. You can undo it later with “Restore the Previous State” below.",
+                    "将移除已添加到主屏幕的快捷指令的运行横幅。之后可用下方的“恢复更改前的状态”还原。",
+                    "Quita el banner de ejecución de los atajos añadidos a la pantalla de inicio. Puedes deshacerlo con «Restaurar el estado anterior» abajo."))
+        }
     }
 
     private func load() {
         loading = true
         let store = self.store
         Task.detached(priority: .userInitiated) {
-            let files = (try? CandidateFiles.scan(
-                store: store, root: Self.webClips, maxDepth: 2)) ?? []
+            var failed = false
             var found: [String] = []
-            for path in files where path.hasSuffix("/Info.plist") {
-                let dict = (try? CandidateFiles.readPlist(
-                    store: store, path: path)) ?? [:]
-                if dict["ShortcutIdentifier"] != nil {
-                    found.append(path)
+            do {
+                let files = try CandidateFiles.scan(
+                    store: store, root: Self.webClips, maxDepth: 2)
+                for path in files where path.hasSuffix("/Info.plist") {
+                    do {
+                        let dict = try CandidateFiles.readPlist(
+                            store: store, path: path)
+                        if dict["ShortcutIdentifier"] != nil {
+                            found.append(path)
+                        }
+                    } catch {
+                        failed = true
+                    }
                 }
+            } catch {
+                failed = true
             }
+            let result = found.sorted()
+            let didFail = failed
             await MainActor.run {
-                bannerClips = found.sorted()
+                bannerClips = result
+                loadFailed = didFail
                 loading = false
             }
         }
@@ -3505,9 +3658,17 @@ struct ShortcutsCandidateView: View {
             "Banners de atajos eliminados. Un respring puede aplicarlo.")) { store in
             var files: [(String, Data?)] = []
             for path in targets {
+                // Re-check each target right before writing:
+                // a clip deleted or already cleaned since the
+                // list was built is skipped, never recreated
+                // as an empty plist, and only clips whose
+                // banner key is actually removed are counted.
+                // An unreadable target aborts the whole change.
                 var dict = try CandidateFiles.readPlist(
                     store: store, path: path)
-                dict.removeValue(forKey: "ShortcutIdentifier")
+                guard dict.removeValue(
+                    forKey: "ShortcutIdentifier") != nil
+                else { continue }
                 files.append((path, try CandidatePlist.data(dict)))
             }
             guard !files.isEmpty else { throw CandidateImage.notFound() }
@@ -3698,7 +3859,7 @@ struct LiquidGlassCandidateView: View {
                                onApply: apply)
             }
         }
-        .onAppear { if loading { load() } }
+        .onAppear { if loading || changeCount == 0 { load() } }
         .onChange(of: runner.busy) { if !$0 { finished() } }
     }
 

@@ -159,22 +159,32 @@ struct AppsView: View {
     @EnvironmentObject var store: Store
     @State private var apps: [AppEntry] = []
     @State private var loading = true
+    @State private var loadGeneration = 0
     @State private var query = ""
     @State private var message: String?
     @State private var messageOK = true
     @State private var sizes: [String: Int64] = [:]
     @State private var confirmClean: AppEntry?
+    @AppStorage("poth0le.appListSort") private var sortRaw = AppSort.name.rawValue
 
-    private var shown: [AppEntry] {
+    private var sort: AppSort {
+        AppSort(rawValue: sortRaw) ?? .name
+    }
+
+    private var filtered: [AppEntry] {
         query.isEmpty ? apps : apps.filter {
-            $0.name.localizedCaseInsensitiveContains(query) || $0.identifier.localizedCaseInsensitiveContains(query)
+            $0.name.localizedCaseInsensitiveContains(query)
+                || $0.identifier.localizedCaseInsensitiveContains(query)
+                || $0.developer.localizedCaseInsensitiveContains(query)
         }
     }
 
     var body: some View {
-        let shownApps = shown
         List {
             Section {
+                AppSortPicker(sort: Binding(
+                    get: { sort },
+                    set: { sortRaw = $0.rawValue }))
                 if loading {
                     HStack(spacing: DS.rowSpacing) {
                         ProgressView()
@@ -188,7 +198,7 @@ struct AppsView: View {
                         .font(.footnote)
                         .foregroundStyle(messageOK ? .green : .orange)
                 }
-                if !loading && shownApps.isEmpty {
+                if !loading && filtered.isEmpty {
                     ContentUnavailableView(
                         query.isEmpty ? L("アプリが見つかりません") : L("見つかりません"),
                         systemImage: "app.badge",
@@ -197,44 +207,29 @@ struct AppsView: View {
                             : L("検索条件を変更してください。")))
                         .listRowBackground(Color.clear)
                 }
-                ForEach(shownApps) { app in
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(app.name).lineLimit(1).truncationMode(.tail)
-                            Text(app.identifier).font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(.secondary).lineLimit(1)
-                                .truncationMode(.middle)
-                            if let size = sizes[app.identifier] {
-                                Text(L("キャッシュ約 \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"))
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .layoutPriority(1)
-                        Menu {
-                            Button { store.openApp(app.identifier) } label: {
-                                Label(L("開く"), systemImage: "arrow.up.forward.app")
-                            }
-                            Button {
-                                store.cacheSize(for: app) { sizes[app.identifier] = $0 }
-                            } label: {
-                                Label(L("容量を測る"), systemImage: "gauge")
-                            }
-                            Button(role: .destructive) { confirmClean = app } label: {
-                                Label(L("キャッシュを空にする"), systemImage: "trash")
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                                .font(.system(size: 21))
-                                .foregroundStyle(Color.accentColor)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel(L("\(app.name)の操作"))
+            } footer: {
+                Text(CL("アプリを選ぶと、そのアプリを開きます。開けないアプリもあります。キャッシュの削除は右のメニューから行い、Cachesとtmpのみを削除します。",
+                        "Choosing an app opens it. Some apps cannot be opened. Cache deletion is in the menu on the right and removes only Caches and tmp.",
+                        "选择应用即可打开它。有些应用无法打开。缓存删除在右侧菜单中，仅删除 Caches 与 tmp。",
+                        "Al elegir una app se abre. Algunas apps no se pueden abrir. La caché se borra desde el menú de la derecha y solo elimina Caches y tmp."))
+            }
+            if sort == .developer {
+                ForEach(sort.developerGroups(filtered),
+                        id: \.developer) { group in
+                    Section(group.developer.isEmpty
+                            ? CL("デベロッパ不明", "Unknown Developer",
+                                 "开发者不明",
+                                 "Desarrollador desconocido")
+                            : group.developer) {
+                        ForEach(group.apps) { app in row(app) }
                     }
                 }
-            } footer: {
-                Text(L("Cachesとtmpのみを削除します。"))
+            } else {
+                Section {
+                    ForEach(sort.sorted(filtered)) { app in
+                        row(app)
+                    }
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -266,12 +261,76 @@ struct AppsView: View {
         }
     }
 
+    private func row(_ app: AppEntry) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                open(app)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    AppRowLabel(app: app,
+                                showsDeveloper: sort != .developer,
+                                showsDate: sort == .installedDate)
+                    if let size = sizes[app.identifier] {
+                        Text(L("キャッシュ約 \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))"))
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .padding(.leading, 40 + DS.rowSpacing)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .layoutPriority(1)
+            Menu {
+                Button { open(app) } label: {
+                    Label(L("開く"), systemImage: "arrow.up.forward.app")
+                }
+                Button {
+                    store.cacheSize(for: app) { sizes[app.identifier] = $0 }
+                } label: {
+                    Label(L("容量を測る"), systemImage: "gauge")
+                }
+                Button(role: .destructive) { confirmClean = app } label: {
+                    Label(L("キャッシュを空にする"), systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 21))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(L("\(app.name)の操作"))
+        }
+    }
+
+    private func open(_ app: AppEntry) {
+        if store.openApp(app.identifier) {
+            message = nil
+        } else {
+            messageOK = false
+            message = CL(
+                "\(app.name) を開けませんでした。開けないアプリもあります。",
+                "Could not open \(app.name). Some apps cannot be opened.",
+                "无法打开 \(app.name)。有些应用无法打开。",
+                "No se pudo abrir \(app.name). Algunas apps no se pueden abrir.")
+        }
+    }
+
     private func load() {
-        guard loading else { return }
+        // Re-ask on every appearance: within a minute the
+        // shared cache answers immediately, and after that
+        // the list picks up installs, removals and renames
+        // instead of showing the first result forever.
+        loadGeneration += 1
+        let generation = loadGeneration
+        if apps.isEmpty { loading = true }
         let store = self.store
         Task.detached(priority: .userInitiated) {
             let result = store.installedApps()
-            await MainActor.run { apps = result; loading = false }
+            await MainActor.run {
+                guard generation == loadGeneration else { return }
+                apps = result
+                loading = false
+            }
         }
     }
 }

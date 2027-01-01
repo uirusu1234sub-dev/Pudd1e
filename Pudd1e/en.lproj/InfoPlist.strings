@@ -1,1 +1,8 @@
-"NFCReaderUsageDescription" = "Used to read records from NFC tags and write text or a URL to them.";
+/* Permission purpose strings. Japanese is the source language. */
+"NSCameraUsageDescription" = "Used to read settings codes and to share photos you take in Wi-Fi file sharing.";
+"NSBluetoothAlwaysUsageDescription" = "Used by Pudd1eShare to share settings with a nearby iPhone and receive settings from an iPhone brought close.";
+"NSLocalNetworkUsageDescription" = "Used in Wi-Fi file sharing to exchange files with a computer on the same Wi-Fi network.";
+"NSPhotoLibraryUsageDescription" = "Used to audit and export originals from your photo library.";
+"NSMicrophoneUsageDescription" = "Used to measure the noise level in the Sensor Workshop.";
+"NSLocationWhenInUseUsageDescription" = "Used to show GPS coordinates, speed and compass heading in the Sensor Workshop.";
+"NSMotionUsageDescription" = "Used to show the level, compass and vibration in the Sensor Workshop.";

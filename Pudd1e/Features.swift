@@ -223,16 +223,97 @@ struct FileEntry: Identifiable {
 struct AppEntry: Identifiable {
     var id: String { identifier }
     let identifier: String
+    /// Display name. Falls back to the identifier only when
+    /// neither LaunchServices nor the bundle names the app.
     let name: String
+    /// Developer (vendor) name, derived from the identifier
+    /// when LaunchServices does not provide one.
+    var developer: String = ""
+    /// When the app was installed, when known.
+    var installedDate: Date? = nil
+    var isSystem: Bool = false
+    var bundlePath: String? = nil
+}
+
+/// How the app list is ordered. Shared by the app list and
+/// every per-app picker so the choice sticks between screens.
+enum AppSort: String, CaseIterable, Identifiable {
+    case name, developer, installedDate
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .name:
+            return CL("名前順", "Name", "按名称", "Por nombre")
+        case .developer:
+            return CL("デベロッパ別", "By Developer",
+                      "按开发者", "Por desarrollador")
+        case .installedDate:
+            return CL("入れた日時", "Install Date",
+                      "安装日期", "Fecha de instalación")
+        }
+    }
+
+    func sorted(_ apps: [AppEntry]) -> [AppEntry] {
+        switch self {
+        case .name:
+            return apps.sorted {
+                let order = $0.name.localizedStandardCompare($1.name)
+                if order != .orderedSame { return order == .orderedAscending }
+                return $0.identifier < $1.identifier
+            }
+        case .developer:
+            return apps.sorted {
+                let order = $0.developer
+                    .localizedStandardCompare($1.developer)
+                if order != .orderedSame { return order == .orderedAscending }
+                let names = $0.name.localizedStandardCompare($1.name)
+                if names != .orderedSame { return names == .orderedAscending }
+                return $0.identifier < $1.identifier
+            }
+        case .installedDate:
+            return apps.sorted {
+                switch ($0.installedDate, $1.installedDate) {
+                case let (a?, b?) where a != b: return a > b
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default:
+                    return $0.name.localizedStandardCompare($1.name)
+                        == .orderedAscending
+                }
+            }
+        }
+    }
+
+    /// Developer groups in display order, for section headers.
+    func developerGroups(_ apps: [AppEntry])
+        -> [(developer: String, apps: [AppEntry])] {
+        var groups: [(developer: String, apps: [AppEntry])] = []
+        for app in sorted(apps) {
+            if groups.last?.developer == app.developer {
+                groups[groups.count - 1].apps.append(app)
+            } else {
+                groups.append((app.developer, [app]))
+            }
+        }
+        return groups
+    }
 }
 
 // MARK: - Known keys (Japanese names for search/display)
 
 enum KnownKeys {
-    private static var cachedLanguage = ""
-    private static var cachedNames: [String: String] = [:]
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var cachedLanguage = ""
+    private nonisolated(unsafe) static var cachedNames:
+        [String: String] = [:]
 
     static var names: [String: String] {
+        // Read from the UI and from automatic tests on other
+        // threads; the cache swap is locked.
+        lock.lock()
+        defer { lock.unlock() }
         let language = L10n.resolved
         if language != cachedLanguage {
             cachedLanguage = language
@@ -366,23 +447,38 @@ extension Store {
         refreshBackups()
     }
 
-    // Backups
+    // Backups. Listing the backup folders runs off the main
+    // actor so opening Home or the backup tab never waits for
+    // the scan; the list is replaced as soon as it finishes.
     func refreshBackups() {
-        var found: [BackupInfo] = []
-        for kind in [BackupKind.mobileGestalt, .globalPreferences] {
-            let files = (try? FileManager.default.contentsOfDirectory(
-                at: kind.directory,
-                includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
-            found += files.filter { $0.pathExtension == "plist" }.map { url in
-                let v = try? url.resourceValues(
-                    forKeys: [.contentModificationDateKey, .fileSizeKey])
-                return BackupInfo(name: url.lastPathComponent,
-                                  date: v?.contentModificationDate ?? .distantPast,
-                                  size: Int64(v?.fileSize ?? 0),
-                                  kind: kind)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            var found: [BackupInfo] = []
+            for kind in [BackupKind.mobileGestalt,
+                         .globalPreferences] {
+                let files = (try? FileManager.default
+                    .contentsOfDirectory(
+                        at: kind.directory,
+                        includingPropertiesForKeys: [
+                            .contentModificationDateKey,
+                            .fileSizeKey])) ?? []
+                found += files
+                    .filter { $0.pathExtension == "plist" }
+                    .map { url in
+                        let v = try? url.resourceValues(forKeys: [
+                            .contentModificationDateKey,
+                            .fileSizeKey])
+                        return BackupInfo(
+                            name: url.lastPathComponent,
+                            date: v?.contentModificationDate
+                                ?? .distantPast,
+                            size: Int64(v?.fileSize ?? 0),
+                            kind: kind)
+                    }
             }
+            let sorted = found.sorted { $0.date > $1.date }
+            await MainActor.run { self.backups = sorted }
         }
-        backups = found.sorted { $0.date > $1.date }
     }
 
     func restoreBackup(_ backup: BackupInfo) {
@@ -713,16 +809,100 @@ extension Store {
         return total
     }
 
-    // Apps + cache cleaner
+    // Apps + cache cleaner. Building the list walks the
+    // launch-services database and every app proxy, which made
+    // each app-picker screen wait for it again. The list is
+    // kept for a minute; installing or deleting an app shows
+    // up on the next visit after that, and no current value
+    // (cache size, container) is ever taken from this cache.
+    private nonisolated static let installedAppsCondition =
+        NSCondition()
+    private nonisolated(unsafe) static var installedAppsCache:
+        (date: Date, apps: [AppEntry])?
+    private nonisolated(unsafe) static var installedAppsBuilding =
+        false
+
     nonisolated func installedApps() -> [AppEntry] {
-        GXCustomizationAccess.launchApplications().compactMap { dict in
-            guard let id = dict["identifier"] else { return nil }
-            return AppEntry(identifier: id, name: dict["name"] ?? id)
+        // One builder at a time: other callers wait for the
+        // same result instead of each walking LaunchServices
+        // (and the discovery scan) in parallel.
+        Self.installedAppsCondition.lock()
+        while Self.installedAppsBuilding {
+            Self.installedAppsCondition.wait()
         }
+        if let cache = Self.installedAppsCache,
+           Date().timeIntervalSince(cache.date) < 60 {
+            let apps = cache.apps
+            Self.installedAppsCondition.unlock()
+            return apps
+        }
+        Self.installedAppsBuilding = true
+        Self.installedAppsCondition.unlock()
+        // The inventory reads the LaunchServices database, so
+        // every installed app appears with its display name,
+        // developer and install date — not only the apps whose
+        // data container could be discovered, and never with a
+        // bare bundle identifier when a name is known. The
+        // older container scan stays as a fallback.
+        var apps: [AppEntry] = []
+        let inventory = GXCustomizationAccess
+            .launchApplicationInventory(true)
+        let complete = (inventory["complete"] as? NSNumber)?
+            .boolValue == true
+        if let items = inventory["applications"]
+            as? [[String: Any]] {
+            var seen: Set<String> = []
+            for item in items {
+                guard let id = item["identifier"] as? String,
+                      seen.insert(id).inserted,
+                      (item["installed"] as? NSNumber)?.boolValue
+                        != false
+                else { continue }
+                let epoch = (item["installedDate"] as? NSNumber)?
+                    .doubleValue
+                apps.append(AppEntry(
+                    identifier: id,
+                    name: (item["name"] as? String) ?? id,
+                    developer: (item["developer"] as? String) ?? "",
+                    installedDate: epoch.map {
+                        Date(timeIntervalSince1970: $0)
+                    },
+                    isSystem: (item["system"] as? NSNumber)?
+                        .boolValue ?? false,
+                    bundlePath: item["bundle"] as? String))
+            }
+        }
+        if apps.isEmpty {
+            apps = GXCustomizationAccess.launchApplications()
+                .compactMap { dict in
+                    guard let id = dict["identifier"] else {
+                        return nil
+                    }
+                    return AppEntry(identifier: id,
+                                    name: dict["name"] ?? id)
+                }
+        }
+        apps = AppSort.name.sorted(apps)
+        Self.installedAppsCondition.lock()
+        // Only a complete roster is kept. An incomplete or
+        // empty result may be missing apps (or still list
+        // removed ones), so the next visit tries again
+        // instead of serving it as the full list for a minute.
+        if complete && apps.count > 1 {
+            Self.installedAppsCache = (Date(), apps)
+        }
+        Self.installedAppsBuilding = false
+        Self.installedAppsCondition.broadcast()
+        Self.installedAppsCondition.unlock()
+        return apps
     }
 
-    func openApp(_ identifier: String) {
-        _ = GXCustomizationAccess.openApplication(identifier)
+    /// Opens any installed app through LaunchServices.
+    /// Returns false for apps that cannot be opened (some
+    /// system apps), so the caller can say so plainly.
+    @discardableResult
+    func openApp(_ identifier: String) -> Bool {
+        GXCustomizationAccess.openApplication(identifier)
     }
 
     /// Empties only Library/Caches and tmp inside the app's data container.
@@ -730,35 +910,62 @@ extension Store {
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             let result: String
+            var didDelete = false
             do {
                 guard let container = GXCustomizationAccess.launchContainer(for: app.identifier) else {
                     throw NSError(domain: "Pudd1e", code: -9, userInfo: [
                         NSLocalizedDescriptionKey: L("アプリのデータ領域が見つかりませんでした。")])
                 }
                 var freed: Int64 = 0
+                var failed = 0
                 for sub in ["Library/Caches", "tmp"] {
                     let dir = container + "/" + sub
-                    freed += try self.withAccessPath(dir) { () -> Int64 in
-                        let size = self.directorySize(dir)
-                        let items = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+                    let outcome = try self.withAccessPath(dir)
+                        { () -> (Int64, Int) in
+                        var removed: Int64 = 0
+                        var failures = 0
+                        let items = (try? FileManager.default
+                            .contentsOfDirectory(atPath: dir)) ?? []
                         for item in items {
-                            try? FileManager.default.removeItem(atPath: dir + "/" + item)
+                            let path = dir + "/" + item
+                            let size = self.directorySize(path)
+                            do {
+                                try FileManager.default
+                                    .removeItem(atPath: path)
+                                removed += size
+                            } catch {
+                                failures += 1
+                            }
                         }
-                        return size
+                        return (removed, failures)
                     }
+                    freed += outcome.0
+                    failed += outcome.1
                 }
+                didDelete = freed > 0 || failed == 0
                 let freedText = ByteCountFormatter.string(
                     fromByteCount: freed, countStyle: .file)
-                result = CL("\(app.name) のキャッシュを削除しました（約 \(freedText)）。",
-                            "Deleted \(app.name)'s cache (approx. \(freedText)).",
-                            "已删除 \(app.name) 的缓存（约 \(freedText)）。",
-                            "Se eliminó la caché de \(app.name) (aprox. \(freedText)).")
+                if failed > 0 {
+                    result = CL("\(app.name) のキャッシュを一部削除しました（約 \(freedText)）。\(failed) 件は削除できませんでした。",
+                                "Deleted part of \(app.name)'s cache (approx. \(freedText)). \(failed) items could not be deleted.",
+                                "已删除 \(app.name) 的部分缓存（约 \(freedText)）。\(failed) 项无法删除。",
+                                "Se eliminó parte de la caché de \(app.name) (aprox. \(freedText)). \(failed) elementos no se pudieron eliminar.")
+                } else {
+                    result = CL("\(app.name) のキャッシュを削除しました（約 \(freedText)）。",
+                                "Deleted \(app.name)'s cache (approx. \(freedText)).",
+                                "已删除 \(app.name) 的缓存（约 \(freedText)）。",
+                                "Se eliminó la caché de \(app.name) (aprox. \(freedText)).")
+                }
             } catch {
                 result = CL("キャッシュを削除できませんでした。", "Couldn't delete the cache. ", "无法删除缓存。", "No se pudo eliminar la caché. ")
                     + localizedFailureText(error)
             }
+            let record = didDelete
             await MainActor.run {
-                self.recordHistory(title: L("キャッシュ整理"), detail: app.name)
+                if record {
+                    self.recordHistory(title: L("キャッシュ整理"),
+                                       detail: app.name)
+                }
                 completion(result)
             }
         }
@@ -771,11 +978,19 @@ extension Store {
                 return
             }
             var total: Int64 = 0
+            var measured = true
             for sub in ["Library/Caches", "tmp"] {
                 let dir = container + "/" + sub
-                total += (try? self.withAccessPath(dir) { self.directorySize(dir) }) ?? 0
+                if let size = try? self.withAccessPath(dir, {
+                    self.directorySize(dir)
+                }) {
+                    total += size
+                } else {
+                    measured = false
+                }
             }
-            await MainActor.run { completion(total) }
+            let result: Int64? = measured ? total : nil
+            await MainActor.run { completion(result) }
         }
     }
 }

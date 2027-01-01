@@ -279,7 +279,7 @@ struct IslandToggleRow: View {
                 title: L("Dynamic Islandを常に描画"),
                 message: CL("何も表示されていないときも、Dynamic Island自体を描画し続けます。タイマーなどを表示するものではありません。トグルを選んで、下の「適用する」を押してください。適用する前に、変更前の状態が自動でバックアップされます。反映にはリスプリングが必要です。",
                             "Keeps drawing the Dynamic Island itself even when nothing is shown in it. It does not display a timer or similar. Choose the switch, then tap Apply below. The previous state is backed up automatically before applying. A respring is needed for it to take effect.",
-                            "即使没有显示任何内容，也会持续绘制灵动岛本身。不会显示计时器等内容。请选择开关，然后点按下方的“应用”。应用前会自动备份更改前的状态。需要重新启动 SpringBoard 才能生效。",
+                            "即使没有显示任何内容，也会持续绘制Dynamic Island本身。不会显示计时器等内容。请选择开关，然后点按下方的“应用”。应用前会自动备份更改前的状态。需要重新启动 SpringBoard 才能生效。",
                             "Sigue dibujando Dynamic Island aunque no se muestre nada en ella. No muestra un temporizador ni similar. Elige el interruptor y toca Aplicar abajo. El estado anterior se copia automáticamente antes de aplicar. Se necesita un respring para que surta efecto."))
             Toggle(L("Dynamic Islandを常に描画"), isOn: $enabled)
                 .labelsHidden().fixedSize()

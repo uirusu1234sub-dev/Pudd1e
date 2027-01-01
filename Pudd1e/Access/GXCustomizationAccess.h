@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #import <Foundation/Foundation.h>
+@class UIImage;
 NS_ASSUME_NONNULL_BEGIN
 @interface GXCustomizationAccess : NSObject
 /// 0 = auto, 1 = hotd0g, 2 = worse_query.
@@ -9,6 +10,13 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable NSString *)containerForIdentifier:(NSString *)identifier NS_SWIFT_NAME(container(for:));
 + (int64_t)acquirePath:(NSString *)path;
 + (BOOL)openApplication:(NSString *)identifier;
+/// App icon from LaunchServices, falling back to the icon
+/// files inside the bundle. Nil when neither is available;
+/// callers show a placeholder. Safe to call off the main
+/// thread; results are cached by identifier.
++ (nullable UIImage *)applicationIconForIdentifier:(NSString *)identifier
+                                        bundlePath:(nullable NSString *)bundlePath
+                                             scale:(CGFloat)scale NS_SWIFT_NAME(applicationIcon(forIdentifier:bundlePath:scale:));
 + (NSArray<NSDictionary<NSString *, NSString *> *> *)launchApplications;
 + (nullable NSString *)launchContainerForIdentifier:(NSString *)identifier NS_SWIFT_NAME(launchContainer(for:));
 + (NSDictionary<NSString *, id> *)launchApplicationInventory:(BOOL)discover;

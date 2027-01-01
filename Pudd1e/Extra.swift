@@ -96,7 +96,7 @@ struct StagedChangesView: View {
         if let islandRender = store.stagedIslandRender {
             lines.append(CL("Dynamic Islandを常に描画 → \(islandRender ? "オン" : "オフ")",
                             "Always Render Dynamic Island → \(islandRender ? "On" : "Off")",
-                            "始终绘制灵动岛 → \(islandRender ? "开" : "关")",
+                            "始终绘制Dynamic Island → \(islandRender ? "开" : "关")",
                             "Dibujar siempre Dynamic Island → \(islandRender ? "Activado" : "Desactivado")"))
         }
         lines += keys.filter { !Store.identityKeys.contains($0) }.map { key in

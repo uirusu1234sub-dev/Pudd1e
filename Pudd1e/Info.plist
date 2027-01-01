@@ -11,8 +11,6 @@
 		<string>zh-Hans</string>
 		<string>es</string>
 	</array>
-	<key>NFCReaderUsageDescription</key>
-	<string>NFCタグの記録を読み取ったり、テキストやURLを書き込んだりするために使います。</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

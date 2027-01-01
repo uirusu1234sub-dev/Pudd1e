@@ -27,7 +27,7 @@ enum MoreFeature: String, CaseIterable, Identifiable {
     case watchPairing, fontProfile
     case fileEditor, wifiShare, storage, crashLogs
     case ringtones, exports, network, shortcuts
-    case nfcTag, fileVault
+    case fileVault
 
     var id: String { rawValue }
 
@@ -71,8 +71,6 @@ enum MoreFeature: String, CaseIterable, Identifiable {
             return CL("ネットワーク診断", "Network Diagnostics", "网络诊断", "Diagnóstico de red")
         case .shortcuts:
             return CL("ショートカット連携", "Shortcuts", "快捷指令", "Atajos")
-        case .nfcTag:
-            return CL("NFCタグ読み書き", "NFC Tag Reader and Writer", "NFC 标签读写", "Leer y escribir etiquetas NFC")
         case .fileVault:
             return CL("暗号化ファイル金庫", "Encrypted File Vault", "加密文件金库", "Caja fuerte de archivos cifrados")
         }
@@ -118,8 +116,6 @@ enum MoreFeature: String, CaseIterable, Identifiable {
             return CL("公開IP、DNS、ポート、TLSを確認", "Check public IP, DNS, ports and TLS", "检查公网 IP、DNS、端口与 TLS", "Comprobar IP pública, DNS, puertos y TLS")
         case .shortcuts:
             return CL("Gestalt編集も選んで実行", "Run Gestalt edits by choice", "选择并执行 Gestalt 编辑", "Ejecutar ediciones de Gestalt a elección")
-        case .nfcTag:
-            return CL("タグの記録を読む、テキストやURLを書く", "Read tag records, write text or a URL", "读取标签记录，写入文本或 URL", "Leer registros y escribir texto o una URL")
         case .fileVault:
             return CL("パスワードで暗号化してアプリ内に保管", "Encrypt with a password and keep inside the app", "用密码加密并保存在应用内", "Cifrar con contraseña y guardar en la app")
         }
@@ -146,7 +142,6 @@ enum MoreFeature: String, CaseIterable, Identifiable {
         case .exports: return "square.and.arrow.up.fill"
         case .network: return "network"
         case .shortcuts: return "bolt.square.fill"
-        case .nfcTag: return "sensor.tag.radiowaves.forward.fill"
         case .fileVault: return "lock.doc.fill"
         }
     }
@@ -155,7 +150,7 @@ enum MoreFeature: String, CaseIterable, Identifiable {
         switch self {
         case .appData, .evacuation: return .green
         case .splashAds, .screenTime, .resolution, .alertBehavior, .watchPairing, .crashLogs, .recipeImport: return .red
-        case .wifiShare, .network, .animationSpeed, .nfcTag: return .blue
+        case .wifiShare, .network, .animationSpeed: return .blue
         case .fileEditor, .storage: return .orange
         case .ringtones, .exports, .fontProfile: return .pink
         case .shortcuts, .ipadDisplay, .fileVault: return .indigo
@@ -196,7 +191,7 @@ enum MoreFeature: String, CaseIterable, Identifiable {
              .ipadDisplay, .alertBehavior, .watchPairing,
              .fontProfile, .ringtones, .shortcuts, .recipeImport:
             return CL("カスタマイズ", "Customization", "自定义", "Personalización")
-        case .fileEditor, .wifiShare, .crashLogs, .network, .nfcTag:
+        case .fileEditor, .wifiShare, .crashLogs, .network:
             return CL("ツール", "Tools", "工具", "Herramientas")
         }
     }
@@ -250,6 +245,59 @@ enum MoreFiles {
         }
     }
 
+    /// Reads a target file, telling "not there" apart from
+    /// "there but unreadable". contents(atPath:) returns nil
+    /// for both, and treating an unreadable existing file as
+    /// absent would record existed:false, overwrite the real
+    /// file, and make restore delete it. A directory or other
+    /// non-regular file at the target is likewise refused
+    /// before anything changes, so restore can never
+    /// recursively delete a tree that was recorded as absent.
+    static func existingData(atPath path: String) throws -> Data? {
+        var info = stat()
+        if lstat(path, &info) != 0 {
+            if errno == ENOENT { return nil }
+            throw error("対象のファイルを確認できなかったため、何も変更していません。",
+                        "The target file could not be checked, so nothing was changed.",
+                        "无法确认目标文件，因此未做任何更改。",
+                        "No se pudo comprobar el archivo de destino, así que no se cambió nada.")
+        }
+        guard (info.st_mode & S_IFMT) == S_IFREG else {
+            throw error("対象が通常のファイルではないため、何も変更していません。",
+                        "The target is not a regular file, so nothing was changed.",
+                        "目标不是普通文件，因此未做任何更改。",
+                        "El destino no es un archivo normal, así que no se cambió nada.")
+        }
+        guard let data = FileManager.default.contents(atPath: path)
+        else {
+            throw error("対象のファイルを読み取れなかったため、何も変更していません。",
+                        "The target file could not be read, so nothing was changed.",
+                        "无法读取目标文件，因此未做任何更改。",
+                        "No se pudo leer el archivo de destino, así que no se cambió nada.")
+        }
+        return data
+    }
+
+    /// Removes a target only when it is a regular file (or
+    /// already absent), never a directory tree.
+    static func removeRegularFile(atPath path: String) throws {
+        var info = stat()
+        if lstat(path, &info) != 0 {
+            if errno == ENOENT { return }
+            throw error("対象のファイルを確認できなかったため、何も変更していません。",
+                        "The target file could not be checked, so nothing was changed.",
+                        "无法确认目标文件，因此未做任何更改。",
+                        "No se pudo comprobar el archivo de destino, así que no se cambió nada.")
+        }
+        guard (info.st_mode & S_IFMT) == S_IFREG else {
+            throw error("対象が通常のファイルではないため、何も変更していません。",
+                        "The target is not a regular file, so nothing was changed.",
+                        "目标不是普通文件，因此未做任何更改。",
+                        "El destino no es un archivo normal, así que no se cambió nada.")
+        }
+        try FileManager.default.removeItem(atPath: path)
+    }
+
     struct Entry: Codable {
         var path: String
         var existed: Bool
@@ -285,7 +333,7 @@ enum MoreFiles {
                 let parent = (path as NSString).deletingLastPathComponent
                 PreferencesCache.flush(path: path)
                 let data: Data? = try store.withAccessPath(parent) {
-                    FileManager.default.contents(atPath: path)
+                    try existingData(atPath: path)
                 }
                 if let data {
                     let name = "\(index).bin"
@@ -322,14 +370,21 @@ enum MoreFiles {
         let directory = root.appendingPathComponent(feature)
         let children = (try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil)) ?? []
-        return children.compactMap { child in
+        // Manifests are independent small files; decode them
+        // in parallel so a long backup history does not make
+        // every restore section wait on serial reads.
+        var decoded: [Record] = []
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: children.count) { index in
+            let child = children[index]
             guard let data = try? Data(contentsOf:
                     child.appendingPathComponent("manifest.json")),
                   var record = try? JSONDecoder().decode(Record.self, from: data)
-            else { return nil }
+            else { return }
             record.directory = child
-            return record
-        }.sorted { $0.date > $1.date }
+            lock.lock(); decoded.append(record); lock.unlock()
+        }
+        return decoded.sorted { $0.date > $1.date }
     }
 
     @discardableResult
@@ -353,7 +408,13 @@ enum MoreFiles {
                 // back into a folder that was made read-only.
                 try? FileManager.default.setAttributes(
                     [.posixPermissions: 0o755], ofItemAtPath: parent)
-                if entry.existed, let name = entry.fileName {
+                if entry.existed {
+                    guard let name = entry.fileName else {
+                        throw error("バックアップの記録が読み取れなかったため、何も変更していません。",
+                                    "The backup record could not be read, so nothing was changed.",
+                                    "无法读取备份记录，因此未做任何更改。",
+                                    "No se pudo leer el registro de la copia, así que no se cambió nada.")
+                    }
                     let data = try Data(contentsOf:
                         record.directory.appendingPathComponent(name))
                     try FileManager.default.createDirectory(
@@ -367,8 +428,8 @@ enum MoreFiles {
                                     "无法验证恢复后的文件。",
                                     "No se pudo verificar el archivo restaurado.")
                     }
-                } else if FileManager.default.fileExists(atPath: entry.path) {
-                    try FileManager.default.removeItem(atPath: entry.path)
+                } else {
+                    try removeRegularFile(atPath: entry.path)
                     PreferencesCache.flush(path: entry.path)
                 }
             }
@@ -382,16 +443,27 @@ enum MoreFiles {
                     .deletingLastPathComponent
                 PreferencesCache.flush(path: entry.path)
                 let ok = (try? store.withAccessPath(parent) { () -> Void in
-                    if entry.existed, let name = entry.fileName {
+                    if entry.existed {
+                        guard let name = entry.fileName else {
+                            throw error("バックアップの記録が読み取れなかったため、何も変更していません。",
+                                        "The backup record could not be read, so nothing was changed.",
+                                        "无法读取备份记录，因此未做任何更改。",
+                                        "No se pudo leer el registro de la copia, así que no se cambió nada.")
+                        }
                         let data = try Data(contentsOf:
                             safety.directory
                                 .appendingPathComponent(name))
                         try data.write(
                             to: URL(fileURLWithPath: entry.path))
-                    } else if FileManager.default
-                        .fileExists(atPath: entry.path) {
-                        try FileManager.default
-                            .removeItem(atPath: entry.path)
+                        guard FileManager.default
+                            .contents(atPath: entry.path) == data else {
+                            throw error("復元後の確認ができませんでした。",
+                                        "The restored file could not be verified.",
+                                        "无法验证恢复后的文件。",
+                                        "No se pudo verificar el archivo restaurado.")
+                        }
+                    } else {
+                        try removeRegularFile(atPath: entry.path)
                     }
                     PreferencesCache.flush(path: entry.path)
                 }) != nil
@@ -416,8 +488,8 @@ enum MoreFiles {
                         // .some(nil) records "did not exist";
                         // assigning nil would drop the key and
                         // rollback would leave a created file.
-                        originals[path] = .some(FileManager.default
-                            .contents(atPath: path))
+                        originals[path] = .some(
+                            try existingData(atPath: path))
                     }
                     if let data {
                         try FileManager.default.createDirectory(
@@ -430,29 +502,44 @@ enum MoreFiles {
                                         "无法验证写入结果。正在恢复原状。",
                                         "No se pudo verificar la escritura. Restaurando el estado anterior.")
                         }
-                    } else if FileManager.default.fileExists(atPath: path) {
-                        try FileManager.default.removeItem(atPath: path)
+                    } else {
+                        try removeRegularFile(atPath: path)
                         PreferencesCache.flush(path: path)
                     }
                 }
             }
         } catch {
+            // Only report "restored" when every rollback step
+            // and its read-back verification succeeded.
+            var restored = true
             for (path, original) in originals {
                 let parent = (path as NSString).deletingLastPathComponent
                 PreferencesCache.flush(path: path)
-                _ = try? store.withAccessPath(parent) {
+                let ok = (try? store.withAccessPath(parent) {
+                    () -> Void in
                     if let original {
-                        try? original.write(to: URL(fileURLWithPath: path))
+                        try FileManager.default.createDirectory(
+                            atPath: parent,
+                            withIntermediateDirectories: true)
+                        try original.write(to: URL(fileURLWithPath: path))
+                        guard FileManager.default
+                            .contents(atPath: path) == original else {
+                            throw error("元の状態に戻したあとの確認ができませんでした。",
+                                        "The rollback could not be verified.",
+                                        "无法验证回滚结果。",
+                                        "No se pudo verificar la reversión.")
+                        }
                     } else {
-                        try? FileManager.default.removeItem(atPath: path)
+                        try removeRegularFile(atPath: path)
                     }
                     // The rollback is a write too: without this
                     // flush cfprefsd could put the failed value
                     // back over the restored one.
                     PreferencesCache.flush(path: path)
-                }
+                }) != nil
+                if !ok { restored = false }
             }
-            throw localizedFailure(error, restored: true)
+            throw localizedFailure(error, restored: restored)
         }
     }
 
@@ -466,7 +553,7 @@ enum MoreFiles {
         PreferencesCache.flush(path: path)
         let parent = (path as NSString).deletingLastPathComponent
         return try store.withAccessPath(parent) {
-            FileManager.default.contents(atPath: path)
+            try existingData(atPath: path)
         }
     }
 
@@ -516,33 +603,58 @@ enum MoreFiles {
     }
 
     /// Bounded recursive file listing under one granted root.
+    /// One enumerator pass with prefetched resource values:
+    /// the old walk paid a directory listing, an existence
+    /// check and an attribute lookup for every single entry,
+    /// which dominated storage, crash-log and export scans.
     static func scan(store: Store, root: String, maxDepth: Int = 6,
                      limit: Int = 6000) throws -> [(path: String, size: Int64)] {
+        try scanDetailed(store: store, root: root,
+                         maxDepth: maxDepth, limit: limit).files
+    }
+
+    /// Like scan, but also reports whether the result is
+    /// partial: the limit was reached, a subtree could not
+    /// be read, or entries sat deeper than maxDepth.
+    /// maxDepth counts directory levels below the root, so
+    /// files inside a directory at that depth are included.
+    static func scanDetailed(store: Store, root: String,
+                             maxDepth: Int = 6, limit: Int = 6000)
+        throws -> (files: [(path: String, size: Int64)],
+                   truncated: Bool) {
         try checkPath(root)
         return try store.withAccessPath(root) {
             var found: [(path: String, size: Int64)] = []
-            func walk(_ path: String, _ depth: Int) {
-                guard depth <= maxDepth, found.count < limit else { return }
-                let names = (try? FileManager.default
-                    .contentsOfDirectory(atPath: path)) ?? []
-                for name in names.sorted() {
-                    guard found.count < limit else { return }
-                    let child = path + "/" + name
-                    var isDirectory: ObjCBool = false
-                    guard FileManager.default.fileExists(
-                        atPath: child, isDirectory: &isDirectory) else { continue }
-                    if isDirectory.boolValue {
-                        walk(child, depth + 1)
-                    } else {
-                        let size = (try? FileManager.default
-                            .attributesOfItem(atPath: child)[.size] as? NSNumber)?
-                            .int64Value ?? 0
-                        found.append((child, size))
+            var truncated = false
+            found.reserveCapacity(min(limit, 1024))
+            guard let walker = FileManager.default.enumerator(
+                at: URL(fileURLWithPath: root),
+                includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
+                options: [], errorHandler: { _, _ in
+                    truncated = true
+                    return true
+                })
+            else { return (found, true) }
+            for case let url as URL in walker {
+                if found.count >= limit {
+                    truncated = true
+                    break
+                }
+                let values = try? url.resourceValues(
+                    forKeys: [.isDirectoryKey, .fileSizeKey])
+                if values?.isDirectory == true {
+                    if walker.level > maxDepth {
+                        truncated = true
+                        walker.skipDescendants()
                     }
+                } else if walker.level <= maxDepth + 1 {
+                    found.append((url.path,
+                                  Int64(values?.fileSize ?? 0)))
+                } else {
+                    truncated = true
                 }
             }
-            walk(root, 0)
-            return found
+            return (found.sorted { $0.path < $1.path }, truncated)
         }
     }
 
@@ -551,23 +663,24 @@ enum MoreFiles {
         try checkPath(root)
         return try store.withAccessPath(root) {
             var found: [String] = []
-            func walk(_ path: String, _ depth: Int) {
-                guard depth <= maxDepth, found.count < limit else { return }
-                let names = (try? FileManager.default
-                    .contentsOfDirectory(atPath: path)) ?? []
-                for name in names.sorted() {
-                    guard found.count < limit else { return }
-                    let child = path + "/" + name
-                    var isDirectory: ObjCBool = false
-                    guard FileManager.default.fileExists(
-                        atPath: child, isDirectory: &isDirectory),
-                          isDirectory.boolValue else { continue }
-                    found.append(child)
-                    walk(child, depth + 1)
+            guard let walker = FileManager.default.enumerator(
+                at: URL(fileURLWithPath: root),
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [], errorHandler: { _, _ in true })
+            else { return found }
+            for case let url as URL in walker {
+                if found.count >= limit { break }
+                guard (try? url.resourceValues(
+                    forKeys: [.isDirectoryKey]))?.isDirectory == true
+                else { continue }
+                if walker.level <= maxDepth + 1 {
+                    found.append(url.path)
+                }
+                if walker.level > maxDepth {
+                    walker.skipDescendants()
                 }
             }
-            walk(root, 0)
-            return found
+            return found.sorted()
         }
     }
 }
@@ -738,19 +851,137 @@ struct MoreActionBar: View {
     }
 }
 
-/// App picker shared by the per-app tools.
+/// One app's real icon, loaded lazily per row and cached by
+/// the access layer, so a long list never waits for icons.
+/// Apps whose icon cannot be read show a plain placeholder.
+struct AppIconView: View {
+    let app: AppEntry
+    var size: CGFloat = 40
+    @State private var icon: UIImage?
+
+    var body: some View {
+        Group {
+            if let icon {
+                Image(uiImage: icon)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                RoundedRectangle(cornerRadius: size * 0.22,
+                                 style: .continuous)
+                    .fill(Color.secondary.opacity(0.18))
+                    .overlay {
+                        Image(systemName: "app.fill")
+                            .foregroundStyle(.secondary)
+                    }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.22,
+                                    style: .continuous))
+        .task(id: app.identifier + "|" + (app.bundlePath ?? "")) {
+            // A reused row for a different app (or an updated
+            // bundle) must not keep the previous icon, and a
+            // slow load finishing after the row changed must
+            // not overwrite the new app's icon.
+            icon = nil
+            let identifier = app.identifier
+            let bundlePath = app.bundlePath
+            let loaded = await Task.detached(priority: .utility) {
+                GXCustomizationAccess.applicationIcon(
+                    forIdentifier: identifier,
+                    bundlePath: bundlePath, scale: 3)
+            }.value
+            guard !Task.isCancelled,
+                  app.identifier == identifier,
+                  app.bundlePath == bundlePath else { return }
+            icon = loaded
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Icon, display name and details for one app row, shared by
+/// the app list and every per-app picker.
+struct AppRowLabel: View {
+    let app: AppEntry
+    var showsDeveloper = true
+    var showsDate = false
+
+    var body: some View {
+        HStack(spacing: DS.rowSpacing) {
+            AppIconView(app: app)
+            VStack(alignment: .leading, spacing: DS.textSpacing) {
+                Text(app.name)
+                    .foregroundStyle(.primary).lineLimit(1)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary).lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var detail: String {
+        var parts: [String] = []
+        if showsDeveloper, !app.developer.isEmpty {
+            parts.append(app.developer)
+        }
+        if showsDate, let date = app.installedDate {
+            parts.append(date.localizedFormatted(
+                date: .abbreviated, time: .omitted))
+        }
+        parts.append(app.identifier)
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Sort order menu shared by the app list and the pickers.
+/// The choice is kept between screens.
+struct AppSortPicker: View {
+    @Binding var sort: AppSort
+
+    var body: some View {
+        Picker(selection: $sort) {
+            ForEach(AppSort.allCases) { order in
+                Text(order.title).tag(order)
+            }
+        } label: {
+            Label(CL("並び順", "Sort Order", "排序方式",
+                     "Ordenar por"),
+                  systemImage: "arrow.up.arrow.down")
+        }
+        .pickerStyle(.menu)
+    }
+}
+
+/// App picker shared by the per-app tools. Every installed
+/// app is listed with its icon and display name; the order
+/// can be switched between name, developer and install date.
+/// With `opensOnSelect`, tapping a row also opens that app
+/// (the hidden-system-apps screen); other tools only select.
 struct MoreAppPicker: View {
     @EnvironmentObject var store: Store
     @Binding var selected: AppEntry?
+    var opensOnSelect = false
     @State private var apps: [AppEntry] = []
+    @State private var loading = false
+    @State private var loadGeneration = 0
     @State private var query = ""
+    @State private var openMessage: String?
+    @AppStorage("poth0le.appListSort") private var sortRaw = AppSort.name.rawValue
 
-    private var shown: [AppEntry] {
-        let base = query.isEmpty ? apps : apps.filter {
+    private var sort: AppSort {
+        AppSort(rawValue: sortRaw) ?? .name
+    }
+
+    private var filtered: [AppEntry] {
+        query.isEmpty ? apps : apps.filter {
             $0.name.localizedCaseInsensitiveContains(query)
                 || $0.identifier.localizedCaseInsensitiveContains(query)
+                || $0.developer.localizedCaseInsensitiveContains(query)
         }
-        return Array(base.prefix(80))
     }
 
     var body: some View {
@@ -759,52 +990,98 @@ struct MoreAppPicker: View {
                       text: $query)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            if apps.isEmpty {
+            AppSortPicker(sort: Binding(
+                get: { sort },
+                set: { sortRaw = $0.rawValue }))
+            if loading {
                 HStack(spacing: DS.rowSpacing) {
                     ProgressView()
                     Text(CL("アプリ一覧を取得中…", "Loading apps…",
                             "正在获取应用列表…", "Cargando apps…"))
                         .foregroundStyle(.secondary)
                 }
+            } else if filtered.isEmpty {
+                Text(CL("アプリが見つかりませんでした。",
+                        "No apps were found.",
+                        "未找到应用。",
+                        "No se encontraron apps."))
+                    .foregroundStyle(.secondary)
             }
-            ForEach(shown) { app in
-                Button {
-                    selected = app
-                } label: {
-                    HStack(spacing: DS.rowSpacing) {
-                        VStack(alignment: .leading, spacing: DS.textSpacing) {
-                            Text(app.name).foregroundStyle(.primary).lineLimit(1)
-                            Text(app.identifier)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(.secondary).lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if selected?.identifier == app.identifier {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(Color.accentColor)
-                        }
-                    }
-                    .contentShape(Rectangle())
+            if sort == .developer {
+                ForEach(sort.developerGroups(filtered),
+                        id: \.developer) { group in
+                    Text(group.developer.isEmpty
+                         ? CL("デベロッパ不明", "Unknown Developer",
+                              "开发者不明", "Desarrollador desconocido")
+                         : group.developer)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ForEach(group.apps) { app in row(app) }
                 }
-                .buttonStyle(.plain)
+            } else {
+                ForEach(sort.sorted(filtered)) { app in row(app) }
+            }
+            if let openMessage {
+                Label(openMessage,
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote).foregroundStyle(.orange)
             }
         } header: {
             Text(CL("対象のアプリ", "Target App", "目标应用", "App de destino"))
         } footer: {
-            Text(CL("対象のアプリは閉じてから実行してください。",
-                    "Close the target app before running this.",
-                    "执行前请关闭目标应用。",
-                    "Cierra la app de destino antes de ejecutarlo."))
+            Text(opensOnSelect
+                 ? CL("アプリを選ぶと、そのアプリを開きます。開けないアプリもあります。",
+                      "Choosing an app opens it. Some apps cannot be opened.",
+                      "选择应用即可打开它。有些应用无法打开。",
+                      "Al elegir una app se abre. Algunas apps no se pueden abrir.")
+                 : CL("対象のアプリは閉じてから実行してください。",
+                      "Close the target app before running this.",
+                      "执行前请关闭目标应用。",
+                      "Cierra la app de destino antes de ejecutarlo."))
         }
         .onAppear {
-            guard apps.isEmpty else { return }
+            // Re-ask on every appearance; the shared
+            // one-minute cache keeps this cheap while it is
+            // fresh, and stale names, developers, dates and
+            // bundle paths are replaced after it expires.
+            loadGeneration += 1
+            let generation = loadGeneration
+            if apps.isEmpty { loading = true }
             let store = self.store
             Task.detached(priority: .userInitiated) {
                 let result = store.installedApps()
-                await MainActor.run { apps = result }
+                await MainActor.run {
+                    guard generation == loadGeneration else { return }
+                    apps = result
+                    loading = false
+                }
             }
         }
+    }
+
+    private func row(_ app: AppEntry) -> some View {
+        Button {
+            selected = app
+            openMessage = nil
+            if opensOnSelect, !store.openApp(app.identifier) {
+                openMessage = CL(
+                    "\(app.name) を開けませんでした。開けないアプリもあります。",
+                    "Could not open \(app.name). Some apps cannot be opened.",
+                    "无法打开 \(app.name)。有些应用无法打开。",
+                    "No se pudo abrir \(app.name). Algunas apps no se pueden abrir.")
+            }
+        } label: {
+            HStack(spacing: DS.rowSpacing) {
+                AppRowLabel(app: app,
+                            showsDeveloper: sort != .developer,
+                            showsDate: sort == .installedDate)
+                if selected?.identifier == app.identifier {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -899,7 +1176,6 @@ struct MoreDetailView: View {
             case .exports: MoreExportsView()
             case .network: MoreNetworkView()
             case .shortcuts: MoreShortcutsView()
-            case .nfcTag: NFCTagView()
             case .fileVault: FileVaultView()
             }
         }
@@ -913,62 +1189,97 @@ struct MoreDetailView: View {
 enum MoreTree {
     /// Copies a directory tree. With clone=true each file first
     /// tries APFS clonefile, which shares storage until either
-    /// side changes; plain copying is the fallback.
+    /// side changes; plain copying is the fallback. One
+    /// enumerator pass with prefetched directory flags, and
+    /// Caches/tmp subtrees are skipped without descending.
     @discardableResult
     static func copy(from source: String, to destination: String,
                      clone: Bool = false, limit: Int = 8000) throws -> Int {
+        try FileManager.default.createDirectory(
+            atPath: destination, withIntermediateDirectories: true)
+        var walkFailed = false
+        guard let walker = FileManager.default.enumerator(
+            at: URL(fileURLWithPath: source),
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [], errorHandler: { _, _ in
+                walkFailed = true
+                return true
+            })
+        else {
+            throw MoreFiles.error("コピー元のフォルダを読み取れなかったため、何も変更していません。",
+                                  "The source folder could not be read, so nothing was changed.",
+                                  "无法读取源文件夹，因此未做任何更改。",
+                                  "No se pudo leer la carpeta de origen, así que no se cambió nada.")
+        }
+        let prefix = source.hasSuffix("/") ? source : source + "/"
         var count = 0
-        func walk(_ src: String, _ dst: String) throws {
-            guard count < limit else { return }
-            try FileManager.default.createDirectory(
-                atPath: dst, withIntermediateDirectories: true)
-            let names = (try? FileManager.default
-                .contentsOfDirectory(atPath: src)) ?? []
-            for name in names.sorted() {
-                guard count < limit else { return }
-                if name == "Caches" || name == "tmp" { continue }
-                let childSrc = src + "/" + name
-                let childDst = dst + "/" + name
-                var isDirectory: ObjCBool = false
-                guard FileManager.default.fileExists(
-                    atPath: childSrc, isDirectory: &isDirectory) else { continue }
-                if isDirectory.boolValue {
-                    try walk(childSrc, childDst)
-                } else {
-                    PreferencesCache.flush(path: childDst)
-                    if FileManager.default.fileExists(atPath: childDst) {
-                        try FileManager.default.removeItem(atPath: childDst)
+        for case let url as URL in walker {
+            let isDirectory = (try? url.resourceValues(
+                forKeys: [.isDirectoryKey]))?.isDirectory == true
+            guard url.path.hasPrefix(prefix) else { continue }
+            let relative = String(url.path.dropFirst(prefix.count))
+            // Only the expected cache locations are skipped:
+            // Library/Caches inside a Library tree, a Caches
+            // directory at the top of the copied tree, and a
+            // top-level tmp directory. A regular file or a
+            // deeper folder that happens to share the name
+            // is copied like anything else.
+            if isDirectory
+                && (relative == "Caches" || relative == "tmp"
+                    || relative == "Library/Caches") {
+                walker.skipDescendants()
+                continue
+            }
+            if !isDirectory && count >= limit {
+                throw MoreFiles.error("ファイル数が多すぎるため、途中で止めました。コピーは完了していません。",
+                                      "There were too many files, so copying stopped part-way. The copy is not complete.",
+                                      "文件过多，已中途停止。复制未完成。",
+                                      "Había demasiados archivos y la copia se detuvo. No está completa.")
+            }
+            let childDst = destination + "/" + relative
+            if isDirectory {
+                try FileManager.default.createDirectory(
+                    atPath: childDst, withIntermediateDirectories: true)
+                continue
+            }
+            PreferencesCache.flush(path: childDst)
+            if FileManager.default.fileExists(atPath: childDst) {
+                try FileManager.default.removeItem(atPath: childDst)
+            }
+            var done = false
+            if clone {
+                done = url.path.withCString { s in
+                    childDst.withCString { d in
+                        clonefile(s, d, 0) == 0
                     }
-                    var done = false
-                    if clone {
-                        done = childSrc.withCString { s in
-                            childDst.withCString { d in
-                                clonefile(s, d, 0) == 0
-                            }
-                        }
-                    }
-                    if !done {
-                        try FileManager.default.copyItem(
-                            atPath: childSrc, toPath: childDst)
-                    }
-                    PreferencesCache.flush(path: childDst)
-                    count += 1
                 }
             }
+            if !done {
+                try FileManager.default.copyItem(
+                    atPath: url.path, toPath: childDst)
+            }
+            PreferencesCache.flush(path: childDst)
+            count += 1
         }
-        try walk(source, destination)
+        if walkFailed {
+            throw MoreFiles.error("一部のフォルダを読み取れなかったため、コピーは完了していません。",
+                                  "Some folders could not be read, so the copy is not complete.",
+                                  "部分文件夹无法读取，复制未完成。",
+                                  "Algunas carpetas no se pudieron leer, así que la copia no está completa.")
+        }
         return count
     }
 
     static func fileCount(_ path: String) -> Int {
         var count = 0
-        guard let walker = FileManager.default.enumerator(atPath: path)
+        guard let walker = FileManager.default.enumerator(
+            at: URL(fileURLWithPath: path),
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [], errorHandler: { _, _ in true })
         else { return 0 }
-        for case let name as String in walker {
-            var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(
-                atPath: path + "/" + name, isDirectory: &isDirectory),
-               !isDirectory.boolValue {
+        for case let url as URL in walker {
+            if (try? url.resourceValues(
+                forKeys: [.isDirectoryKey]))?.isDirectory != true {
                 count += 1
             }
         }
@@ -1117,22 +1428,53 @@ enum MoreZip {
     }
 
     /// Collects a directory tree as ZIP entries under a prefix.
+    /// Prefetched directory flags and no descent into Caches,
+    /// instead of stat-ing every path the walker produced.
     static func entries(root: String, prefix: String,
-                        limit: Int = 4000) -> [Entry] {
+                        limit: Int = 4000) throws -> [Entry] {
         var result: [Entry] = []
-        guard let walker = FileManager.default.enumerator(atPath: root)
+        var walkFailed = false
+        guard let walker = FileManager.default.enumerator(
+            at: URL(fileURLWithPath: root),
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [], errorHandler: { _, _ in
+                walkFailed = true
+                return true
+            })
         else { return result }
-        for case let name as String in walker {
-            guard result.count < limit else { break }
-            if name.contains("/Caches/") || name.hasPrefix("Caches/") { continue }
-            let path = root + "/" + name
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(
-                atPath: path, isDirectory: &isDirectory),
-                  !isDirectory.boolValue,
-                  let data = FileManager.default.contents(atPath: path)
-            else { continue }
-            result.append(Entry(name: prefix + "/" + name, data: data))
+        let base = root.hasSuffix("/") ? root : root + "/"
+        for case let url as URL in walker {
+            let isDirectory = (try? url.resourceValues(
+                forKeys: [.isDirectoryKey]))?.isDirectory == true
+            guard url.path.hasPrefix(base) else { continue }
+            let relative = String(url.path.dropFirst(base.count))
+            if isDirectory
+                && (relative == "Caches"
+                    || relative == "Library/Caches") {
+                walker.skipDescendants()
+                continue
+            }
+            guard !isDirectory else { continue }
+            guard result.count < limit else {
+                throw MoreFiles.error("ファイル数が多すぎるため、ZIPを作成できませんでした。",
+                                      "There were too many files, so the ZIP could not be created.",
+                                      "文件过多，无法创建 ZIP。",
+                                      "Había demasiados archivos y no se pudo crear el ZIP.")
+            }
+            guard let data = FileManager.default
+                .contents(atPath: url.path) else {
+                throw MoreFiles.error("一部のファイルを読み取れなかったため、ZIPを作成できませんでした。",
+                                      "Some files could not be read, so the ZIP could not be created.",
+                                      "部分文件无法读取，无法创建 ZIP。",
+                                      "Algunos archivos no se pudieron leer y no se pudo crear el ZIP.")
+            }
+            result.append(Entry(name: prefix + "/" + relative, data: data))
+        }
+        if walkFailed {
+            throw MoreFiles.error("一部のフォルダを読み取れなかったため、ZIPを作成できませんでした。",
+                                  "Some folders could not be read, so the ZIP could not be created.",
+                                  "部分文件夹无法读取，无法创建 ZIP。",
+                                  "Algunas carpetas no se pudieron leer y no se pudo crear el ZIP.")
         }
         return result
     }
@@ -1422,8 +1764,9 @@ struct MoreAppDataView: View {
                   "Se guardaron \(total) archivos de \(app.name).")
     }
 
+    @discardableResult
     private static func safetyCopy(store: Store, app: AppEntry,
-                                   container: String) throws {
+                                   container: String) throws -> URL {
         let stamp = ISO8601DateFormatter().string(from: Date())
             .replacingOccurrences(of: ":", with: "-")
         let destination = Store.supportDirectory
@@ -1442,24 +1785,61 @@ struct MoreAppDataView: View {
             "date": stamp, "files": String(total), "safety": "true",
         ]).write(to: destination.appendingPathComponent("manifest.json"),
                  options: .atomic)
+        return destination
+    }
+
+    /// Puts a safety copy back after a failed restore, so a
+    /// part-way failure never leaves the app with a half
+    /// replaced tree. Returns whether it fully succeeded.
+    private static func rollbackToSafety(
+        store: Store, container: String, safety: URL) -> Bool {
+        var ok = true
+        for sub in ["Documents", "Library"] {
+            let source = safety.appendingPathComponent(sub).path
+            guard FileManager.default.fileExists(atPath: source)
+            else { continue }
+            let done = (try? store.withAccessPath(container) {
+                let destination = container + "/" + sub
+                MoreFiles.flushTree(destination)
+                if FileManager.default.fileExists(atPath: destination) {
+                    try FileManager.default.removeItem(
+                        atPath: destination)
+                }
+                _ = try MoreTree.copy(from: source, to: destination)
+            }) != nil
+            if !done { ok = false }
+        }
+        return ok
     }
 
     private static func restore(store: Store, app: AppEntry,
                                 backup manifest: URL) throws {
         let container = try container(app)
-        try safetyCopy(store: store, app: app, container: container)
+        let safety = try safetyCopy(store: store, app: app,
+                                    container: container)
         let base = manifest.deletingLastPathComponent()
-        for sub in ["Documents", "Library"] {
-            let source = base.appendingPathComponent(sub).path
-            guard FileManager.default.fileExists(atPath: source) else { continue }
-            try store.withAccessPath(container) {
-                let destination = container + "/" + sub
-                MoreFiles.flushTree(destination)
-                if FileManager.default.fileExists(atPath: destination) {
-                    try FileManager.default.removeItem(atPath: destination)
+        do {
+            for sub in ["Documents", "Library"] {
+                let source = base.appendingPathComponent(sub).path
+                guard FileManager.default.fileExists(atPath: source)
+                else { continue }
+                try store.withAccessPath(container) {
+                    let destination = container + "/" + sub
+                    MoreFiles.flushTree(destination)
+                    if FileManager.default
+                        .fileExists(atPath: destination) {
+                        try FileManager.default.removeItem(
+                            atPath: destination)
+                    }
+                    _ = try MoreTree.copy(from: source,
+                                          to: destination)
                 }
-                _ = try MoreTree.copy(from: source, to: destination)
             }
+        } catch {
+            let restored = rollbackToSafety(
+                store: store, container: container, safety: safety)
+            throw MoreFiles.localizedFailure(error,
+                                             restored: restored)
         }
     }
 
@@ -1492,8 +1872,9 @@ struct MoreAppDataView: View {
         let base = manifest.deletingLastPathComponent()
         var entries: [MoreZip.Entry] = []
         for sub in ["Documents", "Library"] {
-            entries += MoreZip.entries(
-                root: base.appendingPathComponent(sub).path, prefix: sub)
+            entries += (try? MoreZip.entries(
+                root: base.appendingPathComponent(sub).path,
+                prefix: sub)) ?? []
         }
         if let data = try? Data(contentsOf: manifest) {
             entries.append(MoreZip.Entry(name: "manifest.json", data: data))
@@ -1698,6 +2079,12 @@ struct MoreEvacuationView: View {
     }
 
     private static func evacuate(store: Store, app: AppEntry) throws -> String {
+        try evacuateWithDestination(store: store, app: app).message
+    }
+
+    private static func evacuateWithDestination(
+        store: Store, app: AppEntry)
+        throws -> (message: String, destination: URL) {
         let container = try container(app)
         let stamp = ISO8601DateFormatter().string(from: Date())
             .replacingOccurrences(of: ":", with: "-")
@@ -1714,28 +2101,60 @@ struct MoreEvacuationView: View {
                     clone: true)
             }
         }
-        return CL("\(app.name)のデータを\(total)件退避しました。",
+        return (CL("\(app.name)のデータを\(total)件退避しました。",
                   "Evacuated \(total) files from \(app.name).",
                   "已暂存 \(app.name) 的 \(total) 个文件。",
-                  "Se resguardaron \(total) archivos de \(app.name).")
+                  "Se resguardaron \(total) archivos de \(app.name)."),
+                destination)
     }
 
     private static func restore(store: Store, app: AppEntry,
                                 snapshot: URL) throws {
-        _ = try evacuate(store: store, app: app)
+        let safety = try evacuateWithDestination(
+            store: store, app: app).destination
         let container = try container(app)
-        for sub in ["Documents", "Library"] {
-            let source = snapshot.appendingPathComponent(sub).path
-            guard FileManager.default.fileExists(atPath: source) else { continue }
-            try store.withAccessPath(container) {
-                let destination = container + "/" + sub
-                MoreFiles.flushTree(destination)
-                if FileManager.default.fileExists(atPath: destination) {
-                    try FileManager.default.removeItem(atPath: destination)
+        do {
+            for sub in ["Documents", "Library"] {
+                let source = snapshot.appendingPathComponent(sub).path
+                guard FileManager.default.fileExists(atPath: source)
+                else { continue }
+                try store.withAccessPath(container) {
+                    let destination = container + "/" + sub
+                    MoreFiles.flushTree(destination)
+                    if FileManager.default
+                        .fileExists(atPath: destination) {
+                        try FileManager.default.removeItem(
+                            atPath: destination)
+                    }
+                    _ = try MoreTree.copy(from: source,
+                                          to: destination,
+                                          clone: true)
                 }
-                _ = try MoreTree.copy(from: source, to: destination,
-                                      clone: true)
             }
+        } catch {
+            // Put the just-evacuated current data back rather
+            // than leaving a half-replaced tree.
+            var restored = true
+            for sub in ["Documents", "Library"] {
+                let source = safety.appendingPathComponent(sub).path
+                guard FileManager.default.fileExists(atPath: source)
+                else { continue }
+                let ok = (try? store.withAccessPath(container) {
+                    let destination = container + "/" + sub
+                    MoreFiles.flushTree(destination)
+                    if FileManager.default
+                        .fileExists(atPath: destination) {
+                        try FileManager.default.removeItem(
+                            atPath: destination)
+                    }
+                    _ = try MoreTree.copy(from: source,
+                                          to: destination,
+                                          clone: true)
+                }) != nil
+                if !ok { restored = false }
+            }
+            throw MoreFiles.localizedFailure(error,
+                                             restored: restored)
         }
     }
 }
@@ -2727,16 +3146,25 @@ final class MoreWiFiServer: ObservableObject {
     @Published var endsAt: Date?
 
     private var listener: NWListener?
+    private var starting = false
     private var stopTimer: Timer?
     private let port: UInt16 = 18080
 
-    var folder: URL {
+    nonisolated var folder: URL {
         Store.supportDirectory.appendingPathComponent(
             "WiFiShare", isDirectory: true)
     }
+    /// Serialises choosing a free name and writing the file,
+    /// so an upload and a locally added file cannot pick the
+    /// same destination.
+    private nonisolated static let folderLock = NSLock()
 
     func start() {
-        guard !running else { return }
+        // `running` only turns true once the listener is
+        // ready, so guard the whole starting phase too:
+        // rapid taps must not create several listeners.
+        guard !running, !starting else { return }
+        starting = true
         try? FileManager.default.createDirectory(
             at: folder, withIntermediateDirectories: true)
         pin = String(format: "%06d", Int.random(in: 0...999_999))
@@ -2750,15 +3178,23 @@ final class MoreWiFiServer: ObservableObject {
             listener.newConnectionHandler = { [weak self] connection in
                 Task { @MainActor in self?.handle(connection) }
             }
-            listener.stateUpdateHandler = { [weak self] state in
+            listener.stateUpdateHandler = { [weak self, weak listener] state in
                 Task { @MainActor in
+                    // A late failure from a listener that was
+                    // already replaced must not stop the
+                    // current server.
+                    guard let self, self.listener === listener
+                    else { return }
                     switch state {
                     case .ready:
-                        self?.running = true
-                        self?.address = Self.localAddress() ?? ""
+                        self.starting = false
+                        self.running = true
+                        self.address = Self.localAddress() ?? ""
                     case .failed(let error):
-                        self?.message = localizedFailureText(error)
-                        self?.stop()
+                        self.message = localizedFailureText(error)
+                        self.stop()
+                    case .cancelled:
+                        self.starting = false
                     default:
                         break
                     }
@@ -2775,6 +3211,7 @@ final class MoreWiFiServer: ObservableObject {
                 Task { @MainActor in self?.stop() }
             }
         } catch {
+            starting = false
             message = localizedFailureText(error)
         }
     }
@@ -2782,6 +3219,7 @@ final class MoreWiFiServer: ObservableObject {
     func stop() {
         listener?.cancel()
         listener = nil
+        starting = false
         stopTimer?.invalidate()
         stopTimer = nil
         running = false
@@ -2793,7 +3231,7 @@ final class MoreWiFiServer: ObservableObject {
     /// A destination inside the shared folder that never
     /// overwrites a file already there: "name 2.ext",
     /// "name 3.ext", and so on.
-    func uniqueDestination(for preferredName: String) -> URL {
+    nonisolated func uniqueDestination(for preferredName: String) -> URL {
         try? FileManager.default.createDirectory(
             at: folder, withIntermediateDirectories: true)
         let safe = (preferredName as NSString).lastPathComponent
@@ -2820,7 +3258,7 @@ final class MoreWiFiServer: ObservableObject {
     /// everything in the shared folder can be opened or
     /// downloaded from the computer as one file.
     @discardableResult
-    func addFile(at source: URL) throws -> String {
+    nonisolated func addFile(at source: URL) throws -> String {
         let values = try source.resourceValues(
             forKeys: [.isDirectoryKey])
         guard values.isDirectory != true else {
@@ -2830,6 +3268,8 @@ final class MoreWiFiServer: ObservableObject {
                 "不能共享文件夹。请选择其中的文件。",
                 "No se pueden compartir carpetas. Elige los archivos de dentro.")
         }
+        Self.folderLock.lock()
+        defer { Self.folderLock.unlock() }
         let destination = uniqueDestination(
             for: source.lastPathComponent)
         try FileManager.default.copyItem(at: source, to: destination)
@@ -2837,10 +3277,17 @@ final class MoreWiFiServer: ObservableObject {
     }
 
     @discardableResult
-    func addData(_ data: Data, preferredName: String) throws -> String {
+    nonisolated func addData(_ data: Data, preferredName: String) throws -> String {
+        Self.folderLock.lock()
+        defer { Self.folderLock.unlock() }
         let destination = uniqueDestination(for: preferredName)
         try data.write(to: destination, options: .atomic)
         return destination.lastPathComponent
+    }
+
+    nonisolated func addUpload(_ data: Data,
+                               preferredName: String) throws {
+        _ = try addData(data, preferredName: preferredName)
     }
 
     private func handle(_ connection: NWConnection) {
@@ -2861,11 +3308,31 @@ final class MoreWiFiServer: ObservableObject {
                         encoding: .utf8) ?? ""
                     let length = Self.contentLength(header)
                     let bodyStart = headerEnd.upperBound
-                    if all.count - bodyStart >= length || isComplete {
-                        let body = Data(all[bodyStart...])
+                    // Refuse oversized uploads from the header
+                    // alone, before the body is received, and
+                    // never buffer more than the declared
+                    // length plus the header.
+                    guard length >= 0, length <= 200_000_000 else {
+                        self.send(connection,
+                                  status: "413 Content Too Large",
+                                  body: Data())
+                        return
+                    }
+                    if all.count - bodyStart >= length {
+                        let body = Data(
+                            all[bodyStart..<(bodyStart + length)])
                         self.respond(connection, header: header, body: body)
                         return
                     }
+                    if isComplete {
+                        connection.cancel()
+                        return
+                    }
+                } else if all.count > 65_536 {
+                    // No header terminator within a sane size.
+                    self.send(connection, status: "400 Bad Request",
+                              body: Data())
+                    return
                 }
                 if isComplete {
                     connection.cancel()
@@ -2882,7 +3349,7 @@ final class MoreWiFiServer: ObservableObject {
             if parts.count == 2,
                parts[0].lowercased() == "content-length" {
                 return Int(parts[1].trimmingCharacters(
-                    in: .whitespaces)) ?? 0
+                    in: .whitespaces)) ?? -1
             }
         }
         return 0
@@ -2911,9 +3378,16 @@ final class MoreWiFiServer: ObservableObject {
         }
         let path = components?.path ?? "/"
         if method == "GET", path == "/" {
-            send(connection, status: "200 OK",
-                 contentType: "text/html; charset=utf-8",
-                 body: Data(indexHTML().utf8))
+            let folder = self.folder
+            let pin = self.pin
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let html = Self.indexHTML(folder: folder, pin: pin)
+                await MainActor.run {
+                    self?.send(connection, status: "200 OK",
+                               contentType: "text/html; charset=utf-8",
+                               body: Data(html.utf8))
+                }
+            }
         } else if method == "GET",
                   path == "/download" || path == "/open",
                   let name = query["name"] {
@@ -2926,7 +3400,10 @@ final class MoreWiFiServer: ObservableObject {
             let url = folder.appendingPathComponent(safe)
             let isDirectory = (try? url.resourceValues(
                 forKeys: [.isDirectoryKey]))?.isDirectory == true
-            if !isDirectory, let data = try? Data(contentsOf: url) {
+            let fileSize = (try? url.resourceValues(
+                forKeys: [.fileSizeKey]))?.fileSize
+            if !isDirectory, let fileSize,
+               let handle = FileHandle(forReadingAtPath: url.path) {
                 let disposition = path == "/open" ? "inline" : "attachment"
                 let allowed = CharacterSet.alphanumerics
                     .union(CharacterSet(charactersIn: "-._~"))
@@ -2935,9 +3412,9 @@ final class MoreWiFiServer: ObservableObject {
                 let mime = UTType(
                     filenameExtension: url.pathExtension)?
                     .preferredMIMEType ?? "application/octet-stream"
-                send(connection, status: "200 OK",
-                     contentType: mime, body: data,
-                     extra: "Content-Disposition: \(disposition); filename*=UTF-8''\(encoded)\r\n")
+                sendFile(connection, handle: handle,
+                         contentType: mime, size: fileSize,
+                         extra: "Content-Disposition: \(disposition); filename*=UTF-8''\(encoded)\r\n")
             } else {
                 send(connection, status: "404 Not Found", body: Data())
             }
@@ -2948,16 +3425,30 @@ final class MoreWiFiServer: ObservableObject {
                 send(connection, status: "400 Bad Request", body: Data())
                 return
             }
-            do {
-                // Never overwrite a file already shared from
-                // this device; the new one gets its own name.
-                try body.write(to: uniqueDestination(for: safe),
-                               options: .atomic)
-                revision += 1
-                send(connection, status: "200 OK", body: Data("OK".utf8))
-            } catch {
-                send(connection, status: "500 Internal Server Error",
-                     body: Data())
+            // Never overwrite a file already shared from
+            // this device; the new one gets its own name.
+            // Writing up to 200 MB happens off the main actor.
+            Task.detached(priority: .userInitiated) { [weak self] in
+                var ok = false
+                if let self {
+                    ok = (try? self.addUpload(
+                        body, preferredName: safe)) != nil
+                }
+                await MainActor.run {
+                    guard let self else {
+                        connection.cancel()
+                        return
+                    }
+                    if ok {
+                        self.revision += 1
+                        self.send(connection, status: "200 OK",
+                                  body: Data("OK".utf8))
+                    } else {
+                        self.send(connection,
+                                  status: "500 Internal Server Error",
+                                  body: Data())
+                    }
+                }
             }
         } else {
             send(connection, status: "404 Not Found", body: Data())
@@ -2975,13 +3466,19 @@ final class MoreWiFiServer: ObservableObject {
     /// opened in the browser or downloaded, and files can be
     /// sent back the other way, several at once. Labels use
     /// the language selected in the app.
-    private func indexHTML() -> String {
-        let names = ((try? FileManager.default.contentsOfDirectory(
-            atPath: folder.path)) ?? []).filter { name in
-            let url = folder.appendingPathComponent(name)
-            return (try? url.resourceValues(
-                forKeys: [.isDirectoryKey]))?.isDirectory != true
-        }.sorted()
+    private nonisolated static func indexHTML(folder: URL,
+                                              pin: String) -> String {
+        let listed = ((try? FileManager.default.contentsOfDirectory(
+            at: folder,
+            includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey]))
+            ?? []).compactMap { url -> (name: String, size: Int)? in
+            let values = try? url.resourceValues(
+                forKeys: [.isDirectoryKey, .fileSizeKey])
+            guard values?.isDirectory != true else { return nil }
+            return (url.lastPathComponent, values?.fileSize ?? 0)
+        }.sorted { $0.name < $1.name }
+        let names = listed.map(\.name)
+        let sizes = Dictionary(uniqueKeysWithValues: listed.map { ($0.name, $0.size) })
         let openLabel = CL("開く", "Open", "打开", "Abrir")
         let downloadLabel = CL("ダウンロード", "Download",
                                "下载", "Descargar")
@@ -2990,9 +3487,7 @@ final class MoreWiFiServer: ObservableObject {
                 .union(CharacterSet(charactersIn: "-._~"))
             let encoded = name.addingPercentEncoding(
                 withAllowedCharacters: allowed) ?? name
-            let size = (try? folder.appendingPathComponent(name)
-                .resourceValues(forKeys: [.fileSizeKey]))?
-                .fileSize ?? 0
+            let size = sizes[name] ?? 0
             let sizeText = ByteCountFormatter.string(
                 fromByteCount: Int64(size), countStyle: .file)
             return "<li><span class=\"name\">\(Self.htmlEscaped(name))</span>"
@@ -3048,6 +3543,46 @@ final class MoreWiFiServer: ObservableObject {
         })
     }
 
+    /// Streams a file in chunks instead of loading it whole
+    /// (and copying it again into the send payload).
+    private func sendFile(_ connection: NWConnection,
+                          handle: FileHandle,
+                          contentType: String, size: Int,
+                          extra: String) {
+        var head = "HTTP/1.1 200 OK\r\n"
+        head += "Content-Type: \(contentType)\r\n"
+        head += "Content-Length: \(size)\r\n"
+        head += extra
+        head += "Connection: close\r\n\r\n"
+        connection.send(content: Data(head.utf8),
+                        completion: .contentProcessed { [weak self] _ in
+            Task { @MainActor in
+                self?.sendNextChunk(connection, handle: handle)
+            }
+        })
+    }
+
+    private func sendNextChunk(_ connection: NWConnection,
+                               handle: FileHandle) {
+        let chunk = (try? handle.read(upToCount: 1_048_576)) ?? nil
+        guard let chunk, !chunk.isEmpty else {
+            try? handle.close()
+            connection.cancel()
+            return
+        }
+        connection.send(content: chunk,
+                        completion: .contentProcessed { [weak self] error in
+            Task { @MainActor in
+                if error != nil {
+                    try? handle.close()
+                    connection.cancel()
+                } else {
+                    self?.sendNextChunk(connection, handle: handle)
+                }
+            }
+        })
+    }
+
     private static func localAddress() -> String? {
         var interfaces: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&interfaces) == 0, let first = interfaces
@@ -3082,6 +3617,7 @@ struct MoreWiFiShareView: View {
     @State private var resultText = ""
     @State private var addressCopied = false
     @State private var confirmingClear = false
+    @State private var reloadGeneration = 0
 
     private var shareAddress: String {
         "http://\(server.address):18080/?pin=\(server.pin)"
@@ -3346,7 +3882,7 @@ struct MoreWiFiShareView: View {
             isPresented: $confirmingClear, titleVisibility: .visible) {
             Button(CL("空にする", "Empty", "清空", "Vaciar"),
                    role: .destructive) {
-                for file in files { remove(file.name) }
+                removeAll()
             }
             Button(CL("キャンセル", "Cancel", "取消", "Cancelar"),
                    role: .cancel) {}
@@ -3359,22 +3895,52 @@ struct MoreWiFiShareView: View {
     }
 
     private func reload() {
-        let names = ((try? FileManager.default.contentsOfDirectory(
-            atPath: server.folder.path)) ?? [])
-        files = names.compactMap { name -> (name: String, size: Int64)? in
-            let url = server.folder.appendingPathComponent(name)
-            let values = try? url.resourceValues(
-                forKeys: [.isDirectoryKey, .fileSizeKey])
-            guard values?.isDirectory != true else { return nil }
-            return (name, Int64(values?.fileSize ?? 0))
-        }.sorted { $0.name < $1.name }
+        reloadGeneration += 1
+        let generation = reloadGeneration
+        let folder = server.folder
+        Task.detached(priority: .userInitiated) {
+            let urls = (try? FileManager.default
+                .contentsOfDirectory(
+                    at: folder,
+                    includingPropertiesForKeys: [.isDirectoryKey,
+                                                 .fileSizeKey]))
+                ?? []
+            let listed = urls.compactMap {
+                url -> (name: String, size: Int64)? in
+                let values = try? url.resourceValues(
+                    forKeys: [.isDirectoryKey, .fileSizeKey])
+                guard values?.isDirectory != true else { return nil }
+                return (url.lastPathComponent,
+                        Int64(values?.fileSize ?? 0))
+            }.sorted { $0.name < $1.name }
+            await MainActor.run {
+                guard generation == reloadGeneration else { return }
+                files = listed
+            }
+        }
     }
 
     private func remove(_ name: String) {
-        let safe = (name as NSString).lastPathComponent
-        try? FileManager.default.removeItem(
-            at: server.folder.appendingPathComponent(safe))
-        reload()
+        let folder = server.folder
+        Task.detached(priority: .userInitiated) {
+            let safe = (name as NSString).lastPathComponent
+            try? FileManager.default.removeItem(
+                at: folder.appendingPathComponent(safe))
+            await MainActor.run { reload() }
+        }
+    }
+
+    private func removeAll() {
+        let folder = server.folder
+        let names = files.map(\.name)
+        Task.detached(priority: .userInitiated) {
+            for name in names {
+                let safe = (name as NSString).lastPathComponent
+                try? FileManager.default.removeItem(
+                    at: folder.appendingPathComponent(safe))
+            }
+            await MainActor.run { reload() }
+        }
     }
 
     /// One plain sentence after adding, saying what to do
@@ -3402,29 +3968,39 @@ struct MoreWiFiShareView: View {
 
     private func addFiles(_ urls: [URL],
                           alreadyAccessible: Bool = false) {
-        var added = 0
-        var failed = 0
-        var folderRefused = false
-        for url in urls {
-            let scoped = !alreadyAccessible
-                && url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            do {
-                try server.addFile(at: url)
-                added += 1
-            } catch {
-                failed += 1
-                if (error as NSError).domain == "Pudd1e" {
-                    folderRefused = true
+        busy = true
+        let server = self.server
+        Task.detached(priority: .userInitiated) {
+            var added = 0
+            var failed = 0
+            var folderRefused = false
+            for url in urls {
+                let scoped = !alreadyAccessible
+                    && url.startAccessingSecurityScopedResource()
+                do {
+                    try server.addFile(at: url)
+                    added += 1
+                } catch {
+                    failed += 1
+                    if (error as NSError).domain == "Pudd1e" {
+                        folderRefused = true
+                    }
+                }
+                if scoped {
+                    url.stopAccessingSecurityScopedResource()
                 }
             }
-        }
-        report(added: added, failed: failed)
-        if folderRefused {
-            resultText += CL("フォルダは共有できません。中のファイルを選んでください。",
-                             " Folders cannot be shared. Choose the files inside.",
-                             "不能共享文件夹。请选择其中的文件。",
-                             " No se pueden compartir carpetas. Elige los archivos de dentro.")
+            let result = (added, failed, folderRefused)
+            await MainActor.run {
+                busy = false
+                report(added: result.0, failed: result.1)
+                if result.2 {
+                    resultText += CL("フォルダは共有できません。中のファイルを選んでください。",
+                                     " Folders cannot be shared. Choose the files inside.",
+                                     "不能共享文件夹。请选择其中的文件。",
+                                     " No se pueden compartir carpetas. Elige los archivos de dentro.")
+                }
+            }
         }
     }
 
@@ -3459,9 +4035,17 @@ struct MoreWiFiShareView: View {
             report(added: 0, failed: 1)
             return
         }
-        let added = (try? server.addData(
-            data, preferredName: "\(Self.captureName()).jpg")) != nil
-        report(added: added ? 1 : 0, failed: added ? 0 : 1)
+        busy = true
+        let server = self.server
+        let name = "\(Self.captureName()).jpg"
+        Task.detached(priority: .userInitiated) {
+            let added = (try? server.addData(
+                data, preferredName: name)) != nil
+            await MainActor.run {
+                busy = false
+                report(added: added ? 1 : 0, failed: added ? 0 : 1)
+            }
+        }
     }
 
     /// Neutral file names that survive any computer:
@@ -3561,10 +4145,18 @@ struct MoreStorageView: View {
     @State private var breakdown: [(name: String, size: Int64)] = []
     @State private var largest: [(path: String, size: Int64)] = []
     @State private var duplicates: [String] = []
+    @State private var partial = false
 
     var body: some View {
         List {
             Section {
+                if partial && !breakdown.isEmpty {
+                    Text(CL("件数が多い、または読めない場所があったため、一部だけの集計です。実際の容量はこれより大きい場合があります。",
+                            "This covers only part of the storage, because there were too many files or some places could not be read. Actual usage may be larger.",
+                            "由于文件过多或部分位置无法读取，这只是部分统计。实际占用可能更大。",
+                            "Esto cubre solo una parte, porque había demasiados archivos o algunos lugares no se pudieron leer. El uso real puede ser mayor."))
+                        .font(.footnote).foregroundStyle(.orange)
+                }
                 if breakdown.isEmpty && !runner.busy {
                     Text(CL("下の「分析」を押してください。",
                             "Tap Analyze below.",
@@ -3642,6 +4234,7 @@ struct MoreStorageView: View {
                             breakdown = result.breakdown
                             largest = result.largest
                             duplicates = result.duplicates
+                            partial = result.partial
                         }
                         return CL("重複の候補が\(result.duplicates.count)件見つかりました。",
                                   "Found \(result.duplicates.count) duplicate candidates.",
@@ -3655,7 +4248,7 @@ struct MoreStorageView: View {
     private static func analyze(store: Store) throws
         -> (breakdown: [(name: String, size: Int64)],
             largest: [(path: String, size: Int64)],
-            duplicates: [String]) {
+            duplicates: [String], partial: Bool) {
         let roots = [
             ("Library", "/private/var/mobile/Library"),
             ("Media", "/private/var/mobile/Media"),
@@ -3663,9 +4256,14 @@ struct MoreStorageView: View {
         ]
         var breakdown: [(name: String, size: Int64)] = []
         var all: [(path: String, size: Int64)] = []
+        var partial = false
         for (name, root) in roots {
-            let files = (try? MoreFiles.scan(
-                store: store, root: root, maxDepth: 6, limit: 6000)) ?? []
+            let result = try? MoreFiles.scanDetailed(
+                store: store, root: root, maxDepth: 6, limit: 6000)
+            let files = result?.files ?? []
+            if result == nil || result?.truncated == true {
+                partial = true
+            }
             breakdown.append((name, files.reduce(0) { $0 + $1.size }))
             all += files
         }
@@ -3676,22 +4274,67 @@ struct MoreStorageView: View {
         for file in all where file.size > 0 && file.size <= 50_000_000 {
             bySize[file.size, default: []].append(file.path)
         }
-        var byHash: [String: [String]] = [:]
-        var hashed = 0
-        for (_, paths) in bySize where paths.count > 1 {
-            for path in paths {
-                guard hashed < 400 else { break }
-                hashed += 1
-                guard let data = try? MoreFiles.read(store: store, path: path) else { continue }
-                let digest = SHA256.hash(data: data)
-                    .map { String(format: "%02x", $0) }.joined()
-                byHash[digest, default: []].append(path)
+        // Hash candidates in parallel, streaming each file in
+        // chunks instead of loading up to 50 MB per file into
+        // memory one at a time. One access grant covers all
+        // three roots; values are still read fresh.
+        // Deterministic order (by size, then path) and a
+        // group-wise cap, so the same groups are checked on
+        // every run and a group is never split by the limit.
+        var candidates: [String] = []
+        for size in bySize.keys.sorted() {
+            let paths = (bySize[size] ?? []).sorted()
+            guard paths.count > 1 else { continue }
+            if candidates.count + paths.count > 400 {
+                partial = true
+                continue
             }
+            candidates += paths
+        }
+        var byHash: [String: [String]] = [:]
+        let hashLock = NSLock()
+        let hashGate = DispatchSemaphore(value: 4)
+        let hashAll = {
+            DispatchQueue.concurrentPerform(
+                iterations: candidates.count) { index in
+                hashGate.wait()
+                defer { hashGate.signal() }
+                let path = candidates[index]
+                guard let handle = FileHandle(
+                    forReadingAtPath: path) else { return }
+                defer { try? handle.close() }
+                var hasher = SHA256()
+                var readFailed = false
+                while true {
+                    do {
+                        guard let chunk = try handle.read(
+                            upToCount: 1_048_576),
+                              !chunk.isEmpty else { break }
+                        hasher.update(data: chunk)
+                    } catch {
+                        // A hash of only part of the file must
+                        // never be treated as the file's hash.
+                        readFailed = true
+                        break
+                    }
+                }
+                guard !readFailed else { return }
+                let digest = hasher.finalize()
+                    .map { String(format: "%02x", $0) }.joined()
+                hashLock.lock()
+                byHash[digest, default: []].append(path)
+                hashLock.unlock()
+            }
+        }
+        if (try? store.withAccessPath("/private/var/mobile/") {
+            hashAll()
+        }) == nil {
+            hashAll()
         }
         let duplicates = byHash.values.filter { $0.count > 1 }
             .map { $0.sorted().joined(separator: "\n") }
             .sorted()
-        return (breakdown, largest, duplicates)
+        return (breakdown, largest, duplicates, partial)
     }
 }
 
@@ -4190,7 +4833,7 @@ struct MoreExportsView: View {
                 status: searched
                     ? CL("メモ\(memos.count)件・ブックマーク\(bookmarks.count)件",
                          "\(memos.count) Memos, \(bookmarks.count) Bookmarks",
-                         "备忘录 \(memos.count) 个・书签 \(bookmarks.count) 个",
+                         "备忘录 \(memos.count) 个·书签 \(bookmarks.count) 个",
                          "\(memos.count) notas, \(bookmarks.count) marcadores")
                     : CL("まだ探していません", "Not Searched Yet",
                          "尚未查找", "Aún sin buscar"),

@@ -22,7 +22,7 @@ struct Poth0leApp: App {
 
 /// Row icon: an SF Symbol itself (Apple's internal system symbol,
 /// the same glyphs shown in the SF Symbols app), centered in a
-/// flat coloured rounded square like the Settings app. No
+/// gradient coloured rounded square like the Settings app. No
 /// bundled app-icon pack, no
 /// hand-drawn artwork. Geometry follows the iOS 27.1 Settings
 /// measurements in sparrowcode/SettingsIconGenerator (MIT):
@@ -60,7 +60,7 @@ struct RowIcon: View {
         Image(systemName: symbol)
             .font(.system(size: size * 0.62 * glyphScale, weight: .semibold))
             .imageScale(.medium)
-            .symbolRenderingMode(.monochrome)
+            .liquidGlassSymbolStyle()
             .foregroundStyle(.white)
             .frame(width: size, height: size, alignment: .center)
             .rowIconPlate(color: color.color,
@@ -245,9 +245,6 @@ struct ContentView: View {
 
     var body: some View {
         Group { contentWithApplyBar }
-        // System components (pickers, search field, sheets)
-        // follow the language chosen in the app.
-        .environment(\.locale, L10n.locale)
         .keyboardDismissBar()
         .id(languageRaw) // rebuild the UI when the language changes
         .tint((AccentChoice(rawValue: accentRaw) ?? .cyan).color)
@@ -298,6 +295,12 @@ struct ContentView: View {
                 router.openTool(.profilesAndCode)
             }
         }
+        // Outermost, so presented content (alert, full-screen
+        // covers) inherits them too: system components follow
+        // the language chosen in the app, and every symbol in
+        // the hierarchy shares the Liquid Glass symbol style.
+        .environment(\.locale, L10n.locale)
+        .liquidGlassSymbolStyle()
     }
 
     @ViewBuilder

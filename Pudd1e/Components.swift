@@ -89,8 +89,14 @@ final class KeyboardDismissBar {
     func makeToolbar() -> UIToolbar {
         let bar = UIToolbar()
         bar.barStyle = .default
+        // The one UIKit symbol in the app uses the same
+        // SF Symbols gradient rendering as SwiftUI below;
+        // the toolbar tint still follows light/dark mode.
+        let symbolConfiguration = UIImage.SymbolConfiguration(
+            colorRenderingMode: .gradient)
         let button = UIBarButtonItem(
-            image: UIImage(systemName: "chevron.down"),
+            image: UIImage(systemName: "chevron.down",
+                           withConfiguration: symbolConfiguration),
             style: .plain, target: self,
             action: #selector(dismissKeyboard))
         button.accessibilityLabel = CL(
@@ -105,6 +111,37 @@ final class KeyboardDismissBar {
         UIApplication.shared.sendAction(
             #selector(UIResponder.resignFirstResponder),
             to: nil, from: nil, for: nil)
+    }
+}
+
+extension View {
+    /// The app-wide SF Symbols appearance for the Liquid
+    /// Glass design language. Hierarchical rendering gives
+    /// a symbol's layers depth from its one system colour,
+    /// and gradient colour rendering (SF Symbols 7 and
+    /// later) adds the smooth light-to-shade fill across
+    /// every rendering mode. Applied once at the root, the
+    /// environment carries it to row icons, labels, buttons,
+    /// empty states and other symbol images in the hierarchy.
+    /// The glass material itself stays where Apple puts it:
+    /// the tab bar, toolbars, sheets and floating controls
+    /// adopt it from the system, and custom floating controls
+    /// use .glassEffect() / the glass button styles. List
+    /// content does not get a glass disc behind every symbol.
+    func liquidGlassSymbolStyle() -> some View {
+        symbolRenderingMode(.hierarchical)
+            .symbolColorRenderingMode(.gradient)
+    }
+}
+
+extension Image {
+    /// Image-returning form, for places whose icon type is
+    /// fixed to Image (Label and ContentUnavailableView):
+    /// the View form above returns an opaque modified view,
+    /// which does not fit those slots.
+    func liquidGlassSymbolStyle() -> Image {
+        symbolRenderingMode(.hierarchical)
+            .symbolColorRenderingMode(.gradient)
     }
 }
 
@@ -214,20 +251,22 @@ struct SettingsActionRow: View {
 }
 
 extension View {
-    /// Row-icon plate: a flat coloured rounded square, the same
-    /// size and corner radius for every row, like the Settings
-    /// app. Liquid Glass belongs to the floating bars and
+    /// Row-icon plate: a coloured rounded square with the
+    /// system gradient of its colour, the same size and
+    /// corner radius for every row, like the Settings app.
+    /// Liquid Glass itself belongs to the floating bars and
     /// controls; a glass surface on every scrolling row made
-    /// scrolling and tab switching stutter and ghost on device.
+    /// scrolling and tab switching stutter and ghost on device,
+    /// so the plate keeps the dimension without the material.
     func rowIconPlate(color: Color, cornerRadius: CGFloat) -> some View {
-        background(color,
+        background(color.gradient,
                    in: RoundedRectangle(cornerRadius: cornerRadius,
                                         style: .continuous))
     }
 
-    /// Accent-colour disc.
+    /// Accent-colour disc, with the same colour gradient.
     func accentDisc(color: Color) -> some View {
-        background(color, in: .circle)
+        background(color.gradient, in: .circle)
     }
 
     /// Apply-bar buttons: glass styles, one-line labels.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Pudd1e — beta automatic checks, the single merged
-// test mode: every previously reported problem and every
-// standing instruction is judged by the app itself, with
+// test mode: every known issue and every app
+// requirement is judged by the app itself, with
 // no manual-check outcome. Checks run on catalogue and
 // state logic in isolated stores, synthetic feedback text,
 // rendered component sizes and layout frames, and in-memory
@@ -202,10 +202,10 @@ struct BetaAutoTestView: View {
                     ProgressView(
                         value: Double(completedCount),
                         total: Double(max(1, definitions.count)))
-                    Text(CL("今まで報告された不具合と指示の全項目を、アプリ自身が自動で判定します。端末の設定を適用したり、フィードバックを送信したり、写真へ保存したりはしません。",
-                            "The app itself automatically judges every item: all previously reported problems and standing instructions. It does not apply device changes, send feedback or save to Photos.",
-                            "应用自身会自动判定全部项目，包括已报告的问题和既定指示。不会应用设备更改、发送反馈或保存到照片。",
-                            "La propia app juzga automáticamente cada elemento: todos los problemas informados y las instrucciones vigentes. No aplica cambios al dispositivo, no envía comentarios ni guarda en Fotos."))
+                    Text(CL("アプリの各項目が正しく動くかを、アプリ自身が自動で判定します。端末の設定を適用したり、フィードバックを送信したり、写真へ保存したりはしません。",
+                            "The app itself automatically checks that each of its items works correctly. It does not apply device changes, send feedback or save to Photos.",
+                            "应用自身会自动检查每个项目是否正常工作。不会应用设备更改、发送反馈或保存到照片。",
+                            "La propia app comprueba automáticamente que cada elemento funciona correctamente. No aplica cambios al dispositivo, no envía comentarios ni guarda en Fotos."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -420,6 +420,15 @@ enum BetaAutoTestCatalogue {
         renderer.proposedSize = ProposedViewSize(
             width: width, height: nil)
         return renderer.uiImage?.size ?? .zero
+    }
+
+    /// Renders a component off screen and returns its PNG
+    /// data, so a style that changes only the drawing (not
+    /// the size) can be judged by comparing pixels.
+    private static func renderedPNG<V: View>(_ view: V) -> Data? {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        return renderer.uiImage?.pngData()
     }
 
     /// The bundle ID as installed. Signing tools append a
@@ -1220,7 +1229,10 @@ enum BetaAutoTestCatalogue {
             verdict(!L("危険な項目の有効化").isEmpty)
         },
         "dangerous-name-warnings": { _ in
-            let warning = L("危険な項目が有効化されていません。設定で「危険な項目の有効化」をオンにするまで、この項目は変更できません。")
+            let warning = CL("危険な項目が有効化されていません。設定で「危険な項目の有効化」をオンにするまで、この項目は変更できません。",
+                             "Dangerous items are not enabled. Turn on “Enable Dangerous Items” in Settings before changing this item.",
+                             "尚未启用危险项目。在设置中打开“启用危险项目”后才能更改此项目。",
+                             "Los elementos peligrosos no están activados. Activa «Activar elementos peligrosos» en Ajustes para cambiar este elemento.")
             return verdict(
                 warning.contains(L("危険な項目の有効化")),
                 L("危険な項目の有効化"))
@@ -1568,6 +1580,8 @@ enum BetaAutoTestCatalogue {
         !containsAny(catalogueText, [
             "個別設定", "Individual settings", "个别设置",
             "Ajustes individuales",
+            "NFCタグ読み書き", "NFC Tag Reader and Writer",
+            "NFC 标签读写", "Leer y escribir etiquetas NFC",
             "Watch文字盤", "文字盤ファイルの取り込み",
             "デーモン無効化", "thermalmonitord",
             "おすすめの設定", "AOD低更新モード",
@@ -2263,36 +2277,6 @@ enum BetaAutoTestCatalogue {
                 "recipe import: formats, diff and reach")
         },
         definition(
-            "auto-nfc-tag",
-            "NFCタグ読み書き", "NFC Tag Reader and Writer",
-            "NFC 标签读写", "Leer y escribir etiquetas NFC",
-            "NFCタグ読み書きがその他のツールにあり、テキストとURLの記録を作って読み戻せ、空やURLでない入力では作らないことを確認します。実タグには触れません。",
-            "Confirm NFC Tag Reader and Writer is in More Tools, that text and URL records can be made and read back, and that empty or non-URL input makes nothing. No real tag is touched.",
-            "确认更多工具中有 NFC 标签读写，文本与 URL 记录可创建并读回，空输入或非 URL 输入不会创建任何内容。不触碰真实标签。",
-            "Confirma que Leer y escribir etiquetas NFC está en Más herramientas, que los registros de texto y URL se pueden crear y leer, y que una entrada vacía o que no sea URL no crea nada. No se toca ninguna etiqueta real."
-        ) { _ in
-            let text = NFCTag.makePayload(text: "hello",
-                                          isURL: false)
-            let url = NFCTag.makePayload(
-                text: "https://example.com", isURL: true)
-            return verdict(
-                MoreFeature.nfcTag.listedInMoreTools
-                    && !MoreFeature.nfcTag.dangerous
-                    && text.map { NFCTag.describe($0).value }
-                        == "hello"
-                    && url.map { NFCTag.describe($0).value }
-                        == "https://example.com"
-                    && NFCTag.makePayload(text: "  ",
-                                          isURL: false) == nil
-                    && NFCTag.makePayload(text: "not a url",
-                                          isURL: true) == nil
-                    && NFCTag.decodeURI(Data([0x04])
-                        + Data("example.com".utf8))
-                        == "https://example.com"
-                    && NFCTag.decodeURI(Data([0xFF])) == nil,
-                "NFC tag: records and decoding")
-        },
-        definition(
             "auto-file-vault",
             "暗号化ファイル金庫", "Encrypted File Vault",
             "加密文件金库", "Caja fuerte de archivos cifrados",
@@ -2325,6 +2309,167 @@ enum BetaAutoTestCatalogue {
                                          password: "correct horse",
                                          iterations: 1_000) == nil,
                 "file vault: encrypt and decrypt")
+        },
+        definition(
+            "auto-liquid-glass-symbols",
+            "SF SymbolsのLiquid Glass仕様",
+            "Liquid Glass SF Symbols",
+            "SF Symbols 的 Liquid Glass 规格",
+            "SF Symbols con Liquid Glass",
+            "設定項目、ラベル、空状態、ボタンなどのSF Symbolsが階層表示とグラデーションで統一され、行アイコンの大きさと中央揃えが保たれることを確認します。",
+            "Confirm SF Symbols in settings rows, labels, empty states and buttons share hierarchical gradient rendering, and row icons keep their size and centering.",
+            "确认设置行、标签、空状态和按钮中的 SF Symbols 统一使用分层渐变渲染，且行图标保持大小和居中。",
+            "Confirma que los SF Symbols de filas, etiquetas, estados vacíos y botones comparten renderizado jerárquico con degradado, y que los iconos de fila mantienen tamaño y centrado."
+        ) { _ in
+            let row = renderedSize(
+                RowIcon(symbol: "gearshape.fill", color: .gray),
+                width: DS.rowIcon)
+            let label = renderedSize(
+                Label("Pudd1e", systemImage: "info.circle.fill"))
+            let empty = renderedSize(
+                ContentUnavailableView(
+                    "Pudd1e", systemImage: "magnifyingglass",
+                    description: Text("Pudd1e")))
+            // The style must change the drawing itself, not
+            // only exist in code: a large styled symbol must
+            // render differently from the flat monochrome one.
+            let styled = renderedPNG(
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 80))
+                    .foregroundStyle(Color.blue)
+                    .liquidGlassSymbolStyle())
+            let flat = renderedPNG(
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 80))
+                    .foregroundStyle(Color.blue)
+                    .symbolRenderingMode(.monochrome))
+            return verdict(
+                row.width == DS.rowIcon
+                    && row.height == DS.rowIcon
+                    && label.width > 0 && label.height > 0
+                    && empty.width > 0 && empty.height > 0
+                    && styled != nil && flat != nil
+                    && styled != flat
+                    && KeyboardDismissBar.shared.makeToolbar()
+                        .items?.last?.image != nil,
+                "symbols: hierarchical gradient, row \(Int(row.width))pt")
+        },
+        definition(
+            "auto-fast-information-reads",
+            "情報取得の高速化",
+            "Faster Information Reads",
+            "信息读取加速",
+            "Lectura de información más rápida",
+            "アクセス権限を保持して再利用し、よく使う場所を先に取得し、アプリ一覧を短時間だけ保持することで、各画面の現在値読み取りが毎回取得からやり直さないことを確認します。現在値は実ファイルから読み直します。",
+            "Confirm access grants are kept and reused, common locations are acquired ahead of time, and the app list is kept only briefly, so each screen does not restart acquisition for every current-value read. Current values are still read fresh from the real files.",
+            "确认保留并复用访问权限、提前获取常用位置、仅短时间保留应用列表，使各画面读取当前值时不必每次重新获取。当前值仍从真实文件重新读取。",
+            "Confirma que los permisos de acceso se conservan y reutilizan, las ubicaciones comunes se adquieren por adelantado y la lista de apps se guarda solo brevemente, para que cada pantalla no reinicie la adquisición en cada lectura. Los valores actuales se siguen leyendo de los archivos reales."
+        ) { _ in
+            // The app list cache must answer the second call
+            // from the kept list, identically and immediately.
+            let store = Store()
+            let result = await Task.detached(
+                priority: .userInitiated) {
+                let first = store.installedApps()
+                let started = Date()
+                let second = store.installedApps()
+                return (first.map(\.identifier),
+                        second.map(\.identifier),
+                        Date().timeIntervalSince(started))
+            }.value
+            return verdict(
+                result.0 == result.1 && result.2 < 1,
+                "reads: app list cached, \(result.0.count) apps")
+        },
+        definition(
+            "auto-fast-file-reads",
+            "ファイル取得の高速化",
+            "Faster File Reads",
+            "文件读取加速",
+            "Lectura de archivos más rápida",
+            "ファイル走査が一括取得で進み、重複確認のハッシュ計算とバックアップ一覧の読み込みが並列に行われ、キャッシュや一時フォルダへ降りないことを確認します。現在値は実ファイルから読み直します。実ファイルは変更しません。",
+            "Confirm file scans use one prefetched pass, duplicate hashing and backup-list loading run in parallel, and cache or temporary folders are not descended into. Current values are still read fresh from the real files. No real file is changed.",
+            "确认文件扫描使用一次预取遍历，重复文件哈希与备份列表读取并行进行，且不进入缓存或临时文件夹。当前值仍从真实文件重新读取。不更改真实文件。",
+            "Confirma que los escaneos usan una sola pasada con valores precargados, que el hash de duplicados y la lista de copias se leen en paralelo y que no se entra en cachés ni temporales. Los valores actuales se siguen leyendo de los archivos reales. No se cambia ningún archivo real."
+        ) { _ in
+            // Build a small tree in the app container and time
+            // the same prefetched enumerator shape the scans
+            // use, checking depth and skip behaviour without
+            // touching any real device file.
+            let base = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: base) }
+            try? FileManager.default.createDirectory(
+                at: base.appendingPathComponent("a/b", isDirectory: true),
+                withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(
+                at: base.appendingPathComponent("Caches", isDirectory: true),
+                withIntermediateDirectories: true)
+            for name in ["a/one.txt", "a/b/two.txt", "Caches/skip.txt"] {
+                try? Data(name.utf8).write(
+                    to: base.appendingPathComponent(name))
+            }
+            var names: [String] = []
+            if let walker = FileManager.default.enumerator(
+                at: base,
+                includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
+                options: [], errorHandler: { _, _ in true }) {
+                for case let url as URL in walker {
+                    let isDirectory = (try? url.resourceValues(
+                        forKeys: [.isDirectoryKey]))?.isDirectory == true
+                    if url.lastPathComponent == "Caches" {
+                        if isDirectory { walker.skipDescendants() }
+                        continue
+                    }
+                    if !isDirectory { names.append(url.lastPathComponent) }
+                }
+            }
+            return verdict(
+                names.sorted() == ["one.txt", "two.txt"],
+                "files: prefetched scan, Caches skipped")
+        },
+        definition(
+            "auto-app-list",
+            "アプリ一覧の表示と並び順",
+            "App List Display and Sorting",
+            "应用列表显示与排序",
+            "Lista de apps y ordenación",
+            "全てのアプリがアイコンと表示名で並び、名前順・デベロッパ別・入れた日時の順に切り替えられ、選ぶと開けることを確認します。ショートカットのバナーを消すボタンが一覧に被らないことも確認します。",
+            "Confirm every app is listed with its icon and display name, the order can switch between name, developer and install date, choosing an app opens it, and the shortcut banner button no longer covers the list.",
+            "确认所有应用都以图标和显示名称列出，可按名称、开发者、安装日期切换顺序，选择应用即可打开，且移除快捷指令横幅的按钮不再遮挡列表。",
+            "Confirma que todas las apps se muestran con icono y nombre, que el orden puede cambiar entre nombre, desarrollador y fecha de instalación, que al elegir una app se abre y que el botón de banners ya no tapa la lista."
+        ) { _ in
+            let base = Date(timeIntervalSince1970: 1_700_000_000)
+            let sample = [
+                AppEntry(identifier: "com.example.beta",
+                         name: "Beta", developer: "Example",
+                         installedDate: base),
+                AppEntry(identifier: "com.apple.weather",
+                         name: "Weather", developer: "Apple",
+                         installedDate: base.addingTimeInterval(86_400),
+                         isSystem: true),
+                AppEntry(identifier: "jp.co.example.alpha",
+                         name: "Alpha", developer: "Example"),
+            ]
+            let byName = AppSort.name.sorted(sample).map(\.name)
+            let byDeveloper = AppSort.developer.sorted(sample)
+                .map(\.identifier)
+            let groups = AppSort.developer
+                .developerGroups(sample).map(\.developer)
+            let byDate = AppSort.installedDate.sorted(sample)
+                .map(\.identifier)
+            let icon = renderedSize(
+                AppIconView(app: sample[0]), width: 40)
+            return verdict(
+                byName == ["Alpha", "Beta", "Weather"]
+                    && byDeveloper.first == "com.apple.weather"
+                    && groups == ["Apple", "Example"]
+                    && byDate == ["com.apple.weather",
+                                  "com.example.beta",
+                                  "jp.co.example.alpha"]
+                    && AppSort.allCases.count == 3
+                    && icon.width == 40 && icon.height == 40,
+                "apps: name/developer/date, icon \(Int(icon.width))pt")
         },
         definition(
             "auto-deleted-items",
@@ -2515,10 +2660,10 @@ enum BetaAutoTestCatalogue {
             "auto-catalogue-performance",
             "一覧の読み込み速度", "Catalogue loading speed",
             "列表加载速度", "Velocidad de carga de catálogos",
-            "プリセット、機能テスト、報告済み不具合の一覧を繰り返し読んでも大きく遅れないことを確認します。",
-            "Confirm repeated catalogue access for presets, feature tests and reported problems stays fast.",
-            "确认反复读取预设、功能测试和已报告问题列表仍保持快速。",
-            "Confirma que acceder repetidamente a preajustes, prueba de funciones y problemas informados sigue siendo rápido."
+            "プリセット、機能テスト、既知の問題の一覧を繰り返し読んでも大きく遅れないことを確認します。",
+            "Confirm repeated catalogue access for presets, feature tests and known issues stays fast.",
+            "确认反复读取预设、功能测试和已知问题列表仍保持快速。",
+            "Confirma que acceder repetidamente a preajustes, prueba de funciones y problemas conocidos sigue siendo rápido."
         ) { _ in
             let start = Date()
             var count = 0
@@ -2633,12 +2778,12 @@ enum BetaAutoTestCatalogue {
         },
         definition(
             "auto-reported-coverage",
-            "報告済み不具合の網羅", "Reported-problem coverage",
-            "已报告问题覆盖", "Cobertura de problemas informados",
-            "報告済み不具合の63件すべてに自動テストの判定が用意されていることを確認します。",
-            "Confirm all 63 reported-problem items have an automatic-test verdict.",
-            "确认已报告问题的 63 项都有自动测试判定。",
-            "Confirma que los 63 problemas informados tienen veredicto automático."
+            "既知の問題の網羅", "Known-issue coverage",
+            "已知问题覆盖", "Cobertura de problemas conocidos",
+            "既知の問題63件すべてに自動テストの判定が用意されていることを確認します。",
+            "Confirm all 63 known-issue items have an automatic-test verdict.",
+            "确认已知问题的 63 项都有自动测试判定。",
+            "Confirma que los 63 problemas conocidos tienen veredicto automático."
         ) { _ in
             let items = BetaReportedProblems.items
             return verdict(

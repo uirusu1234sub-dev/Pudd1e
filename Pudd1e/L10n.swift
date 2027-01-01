@@ -291,14 +291,20 @@ extension LabeledContent where Label == Text, Content: View {
 }
 extension Label where Title == Text, Icon == Image {
     init(_ title: String, systemImage: String) {
-        self.init { Text(title) } icon: { Image(systemName: systemImage) }
+        self.init { Text(title) } icon: {
+            Image(systemName: systemImage).liquidGlassSymbolStyle()
+        }
     }
 }
 extension ContentUnavailableView where Label == SwiftUI.Label<Text, Image>,
     Description == Text, Actions == EmptyView {
     init(_ title: String, systemImage: String, description: Text) {
-        self.init(label: { SwiftUI.Label { Text(title) } icon: { Image(systemName: systemImage) } },
-                  description: { description })
+        self.init(label: {
+            SwiftUI.Label { Text(title) } icon: {
+                Image(systemName: systemImage)
+                    .liquidGlassSymbolStyle()
+            }
+        }, description: { description })
     }
 }
 extension Link where Label == Text {

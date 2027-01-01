@@ -29,10 +29,11 @@ struct ToolsView: View {
     /// in every view initializer re-localized every title,
     /// detail and search keyword whenever the tab content was
     /// rebuilt, which stuttered while scrolling.
-    private static var cachedLanguage = ""
-    private static var cachedBetaVisible: Bool?
-    private static var cachedItems: [Item] = []
-    private static var cachedSections: [String] = []
+    private static let catalogueLock = NSLock()
+    private nonisolated(unsafe) static var cachedLanguage = ""
+    private nonisolated(unsafe) static var cachedBetaVisible: Bool?
+    private nonisolated(unsafe) static var cachedItems: [Item] = []
+    private nonisolated(unsafe) static var cachedSections: [String] = []
     private var items: [Item] { Self.catalogue().items }
     private var sections: [String] { Self.catalogue().sections }
     /// Titles, details and search keywords, for the beta
@@ -44,6 +45,9 @@ struct ToolsView: View {
         }.joined(separator: "\n")
     }
     private static func catalogue() -> (items: [Item], sections: [String]) {
+        // Also read by automatic tests off the main thread.
+        catalogueLock.lock()
+        defer { catalogueLock.unlock() }
         let language = L10n.resolved
         let betaVisible = BetaFeatures.shared.isVisible
         if language != cachedLanguage
@@ -115,7 +119,8 @@ struct ToolsView: View {
         Item(route: .files, section: L("閲覧"), title: L("ファイルブラウザ"), symbol: "folder.fill", color: .blue,
              detail: CL("閲覧と編集（plist、SQLite、Hex、ZIP）", "Browse and edit (plist, SQLite, Hex, ZIP)", "浏览与编辑（plist、SQLite、Hex、ZIP）", "Explorar y editar (plist, SQLite, Hex, ZIP)"),
              keywords: CL("Library Media Containers フォルダ ファイル編集 plist SQLite Hex ZIP 圧縮 展開 テキスト", "Library Media Containers folders File Editor plist SQLite Hex ZIP compress extract text", "Library Media Containers 文件夹 文件编辑 plist SQLite Hex ZIP 压缩 解压 文本", "Library Media Containers carpetas Editor de archivos plist SQLite Hex ZIP comprimir extraer texto")),
-        Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理")),
+        Item(route: .apps, section: L("閲覧"), title: L("アプリとキャッシュ"), symbol: "app.badge.fill", color: .indigo, detail: L("キャッシュ整理"),
+             keywords: CL("アプリ一覧 アイコン 表示名 名前順 デベロッパ別 入れた日時 並び順 開く キャッシュ", "app list icon display name sort name developer install date open cache", "应用列表 图标 显示名称 排序 名称 开发者 安装日期 打开 缓存", "lista de apps icono nombre ordenar desarrollador fecha de instalación abrir caché")),
         Item(route: .wallpaper, section: L("作成"), title: L("壁紙"), symbol: "photo.on.rectangle.angled", color: .cyan, detail: L("内容の確認と壁紙の作成"),
              keywords: CL("壁紙 tendies batter 常時表示", "wallpaper tendies batter always-on display", "壁纸 tendies batter 全天候显示", "fondo tendies batter pantalla siempre activa")),
         Item(route: .fontProfile, section: L("作成"),
@@ -133,7 +138,7 @@ struct ToolsView: View {
              title: CL("その他のツール", "More Tools", "更多工具", "Más herramientas"),
              symbol: "wrench.and.screwdriver.fill", color: .orange,
              detail: CL("アプリデータ、共有、診断など", "App data, sharing, diagnostics and more", "应用数据、共享、诊断等", "Datos de apps, uso compartido, diagnóstico y más"),
-             keywords: CL("スクリーンタイムの無効化 解像度変更 iPad向け表示調整 フローティングタブバー Stage Manager Dock ウィンドウ アニメーション速度 警告と共有の挙動 アプリデータのバックアップ・移行 証明書が切れる前のアプリデータ退避 Wi-Fiファイル共有 ストレージ分析と重複ファイル探し クラッシュログの確認 ボイスメモとSafariブックマークの書き出し ネットワーク診断 ショートカット連携 NFCタグ読み書き タグ テキスト URL 暗号化ファイル金庫 パスワード 暗号化 保管", "Disable Screen Time Display Resolution iPad Display Settings floating tab bar Stage Manager Dock windows Animation Speed Alerts and Sharing Behaviour App Data Backup and Transfer Evacuate App Data Before Signing Expires Wi-Fi File Sharing Storage Analysis and Duplicates Crash Logs Export Voice Memos and Safari Bookmarks Network Diagnostics Shortcuts NFC Tag Reader and Writer tag text URL Encrypted File Vault password encrypt keep", "禁用屏幕使用时间 分辨率更改 iPad 显示设置 浮动标签栏 台前调度 程序坞 窗口 动画速度 警告与共享行为 应用数据备份与迁移 签名到期前暂存应用数据 Wi-Fi 文件共享 存储分析与重复文件 崩溃日志 导出语音备忘录与 Safari 书签 网络诊断 快捷指令 NFC 标签读写 标签 文本 URL 加密文件金库 密码 加密 保管", "Desactivar Tiempo de uso Resolución de pantalla Ajustes de pantalla del iPad barra de pestañas flotante Organizador visual Dock ventanas Velocidad de animación Comportamiento de avisos y uso compartido Copia y transferencia de datos de apps Resguardar datos antes de que caduque la firma Compartir archivos por Wi-Fi Análisis de almacenamiento y duplicados Registros de fallos Exportar notas de voz y marcadores de Safari Diagnóstico de red Atajos Leer y escribir etiquetas NFC etiqueta texto URL Caja fuerte de archivos cifrados contraseña cifrar guardar")),
+             keywords: CL("スクリーンタイムの無効化 解像度変更 iPad向け表示調整 フローティングタブバー Stage Manager Dock ウィンドウ アニメーション速度 警告と共有の挙動 アプリデータのバックアップ・移行 証明書が切れる前のアプリデータ退避 Wi-Fiファイル共有 ストレージ分析と重複ファイル探し クラッシュログの確認 ボイスメモとSafariブックマークの書き出し ネットワーク診断 ショートカット連携 暗号化ファイル金庫 パスワード 暗号化 保管", "Disable Screen Time Display Resolution iPad Display Settings floating tab bar Stage Manager Dock windows Animation Speed Alerts and Sharing Behaviour App Data Backup and Transfer Evacuate App Data Before Signing Expires Wi-Fi File Sharing Storage Analysis and Duplicates Crash Logs Export Voice Memos and Safari Bookmarks Network Diagnostics Shortcuts Encrypted File Vault password encrypt keep", "禁用屏幕使用时间 分辨率更改 iPad 显示设置 浮动标签栏 台前调度 程序坞 窗口 动画速度 警告与共享行为 应用数据备份与迁移 签名到期前暂存应用数据 Wi-Fi 文件共享 存储分析与重复文件 崩溃日志 导出语音备忘录与 Safari 书签 网络诊断 快捷指令 加密文件金库 密码 加密 保管", "Desactivar Tiempo de uso Resolución de pantalla Ajustes de pantalla del iPad barra de pestañas flotante Organizador visual Dock ventanas Velocidad de animación Comportamiento de avisos y uso compartido Copia y transferencia de datos de apps Resguardar datos antes de que caduque la firma Compartir archivos por Wi-Fi Análisis de almacenamiento y duplicados Registros de fallos Exportar notas de voz y marcadores de Safari Diagnóstico de red Atajos Caja fuerte de archivos cifrados contraseña cifrar guardar")),
         Item(route: .workshops, section: CL("カスタマイズ", "Customization", "自定义", "Personalización"),
              title: CL("工房と監査", "Workshops and Audit", "工坊与审计", "Talleres y auditoría"),
              symbol: "hammer.fill", color: .indigo,

@@ -486,7 +486,7 @@ struct IPadDisplayView: View {
                            onClear: { states = appliedStates },
                            onApply: apply)
         }
-        .onAppear { if loading { load() } }
+        .onAppear { if loading || changeCount == 0 { load() } }
         .onChange(of: runner.busy) { if !$0 { finished() } }
     }
 

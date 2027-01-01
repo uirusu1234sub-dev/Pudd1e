@@ -19,6 +19,7 @@
 #include <dirent.h>
 #include <string.h>
 #include <stdarg.h>
+#import <objc/message.h>
 
 static void GXAccessLog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 static void GXAccessLog(NSString *format, ...) {
@@ -205,6 +206,69 @@ static void GXDiscoverLaunchPaths(void) {
     }
 }
 
+
+// MARK: - App list metadata (display name, developer, date, icon)
+
+static NSString *GXProxyString(id proxy, SEL selector) {
+    if (!proxy || ![proxy respondsToSelector:selector]) return nil;
+    @try {
+        id value = ((id (*)(id, SEL))objc_msgSend)(proxy, selector);
+        if ([value isKindOfClass:NSString.class] &&
+            [value stringByTrimmingCharactersInSet:
+                NSCharacterSet.whitespaceAndNewlineCharacterSet].length)
+            return value;
+    } @catch (NSException *exception) {}
+    return nil;
+}
+
+static NSDate *GXProxyDate(id proxy, SEL selector) {
+    if (!proxy || ![proxy respondsToSelector:selector]) return nil;
+    @try {
+        id value = ((id (*)(id, SEL))objc_msgSend)(proxy, selector);
+        if ([value isKindOfClass:NSDate.class] &&
+            [value timeIntervalSince1970] > 0) return value;
+        if ([value isKindOfClass:NSNumber.class] &&
+            [value doubleValue] > 0)
+            return [NSDate dateWithTimeIntervalSince1970:
+                        [value doubleValue]];
+    } @catch (NSException *exception) {}
+    return nil;
+}
+
+/// When a directory was created. For a data container this is
+/// when the app was installed; for a bundle it is when this
+/// copy of the app arrived. Either is the closest honest
+/// "installed" date LaunchServices does not hand out.
+static NSDate *GXBirthDate(NSString *path) {
+    if (!path.length) return nil;
+    struct stat info;
+    if (lstat(path.fileSystemRepresentation, &info)) return nil;
+    if (info.st_birthtimespec.tv_sec > 0)
+        return [NSDate dateWithTimeIntervalSince1970:
+                    (NSTimeInterval)info.st_birthtimespec.tv_sec];
+    return nil;
+}
+
+/// Developer name derived from the reverse-domain identifier
+/// when LaunchServices does not provide a vendor name, so
+/// grouping by developer still works: com.apple.* is Apple,
+/// jp.co.example.* groups under Example, and so on.
+static NSString *GXDeveloperFromIdentifier(NSString *identifier) {
+    NSArray<NSString *> *parts =
+        [identifier componentsSeparatedByString:@"."];
+    if (parts.count < 2) return @"";
+    NSUInteger index = 1;
+    NSSet<NSString *> *middle = [NSSet setWithArray:
+        @[@"co", @"com", @"ne", @"or", @"ac", @"go", @"ed", @"gr"]];
+    if (parts.count > 2 &&
+        [middle containsObject:parts[1].lowercaseString])
+        index = 2;
+    NSString *label = parts[index];
+    if (!label.length) return @"";
+    return [[[label substringToIndex:1] uppercaseString]
+        stringByAppendingString:[label substringFromIndex:1]];
+}
+
 @implementation GXCustomizationAccess
 + (NSDictionary<NSString *,NSString *> *)applicationGroupContainersForIdentifier:(NSString *)identifier {
     if(!GXLaunchIdentifier(identifier))return @{};
@@ -280,7 +344,7 @@ static void GXDiscoverLaunchPaths(void) {
             BOOL haveProxy=NO;
             @try {
                 id proxy=proxies[identifier];
-                if(!proxy&&[proxyClass respondsToSelector:@selector(applicationProxyForIdentifier:)])proxy=[proxyClass applicationProxyForIdentifier:identifier];
+                if(!proxy&&bulk.count>1&&[proxyClass respondsToSelector:@selector(applicationProxyForIdentifier:)]){proxy=[proxyClass applicationProxyForIdentifier:identifier];if(proxy)proxies[identifier]=proxy;}
                 haveProxy=proxy!=nil;
                 if(!proxy&&bulk.count>1)item[@"installed"]=@NO;
                 if(proxy){
@@ -314,6 +378,47 @@ static void GXDiscoverLaunchPaths(void) {
                 path=NSHomeDirectory();bundle=NSBundle.mainBundle.bundlePath;
                 version=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"]?:@"";
                 item[@"installed"]=@YES;
+            }
+            // Developer, install date and system/user split for
+            // the app list. Vendor name and dates come from the
+            // LaunchServices proxy when it answers; otherwise the
+            // developer is derived from the identifier and the
+            // date from when the container or bundle was created.
+            NSString *developer=nil,*applicationType=nil;
+            NSDate *installedDate=nil;
+            @try {
+                id proxy=proxies[identifier];
+                developer=GXProxyString(proxy,@selector(vendorName));
+                applicationType=GXProxyString(proxy,@selector(applicationType));
+                installedDate=GXProxyDate(proxy,@selector(registeredDate))
+                    ?:GXProxyDate(proxy,@selector(installDate));
+            }@catch(NSException *exception){}
+            if(!developer.length)
+                developer=GXDeveloperFromIdentifier(identifier);
+            if([identifier isEqualToString:own])developer=@"Planet Mantis";
+            item[@"developer"]=developer?:@"";
+            if(!installedDate)installedDate=GXBirthDate(path);
+            if(!installedDate&&bundle.length)installedDate=GXBirthDate(bundle);
+            if(installedDate)
+                item[@"installedDate"]=@(installedDate.timeIntervalSince1970);
+            if(bundle.length)item[@"bundle"]=bundle;
+            item[@"system"]=@([applicationType isEqualToString:@"System"]
+                ||[bundle hasPrefix:@"/Applications/"]
+                ||[bundle hasPrefix:@"/System/"]);
+            // Display name from the bundle itself when neither the
+            // database nor LaunchServices named the app, so the
+            // list never shows a bare bundle identifier if the
+            // bundle can be read.
+            if([item[@"name"]isEqualToString:identifier]&&bundle.length){
+                @try {
+                    NSBundle *appBundle=[NSBundle bundleWithPath:bundle];
+                    NSDictionary *info=appBundle.localizedInfoDictionary
+                        ?:appBundle.infoDictionary;
+                    NSString *display=info[@"CFBundleDisplayName"]
+                        ?:info[@"CFBundleName"];
+                    if([display isKindOfClass:NSString.class]&&display.length)
+                        item[@"name"]=display;
+                }@catch(NSException *exception){}
             }
             item[@"size"]=@(MIN(size,(uint64_t)INT64_MAX));
             if(GXApplicationPath(path))item[@"container"]=path;
@@ -476,11 +581,39 @@ static int64_t GXAcquireViaWorseQuery(NSString *path) {
     return handle;
 }
 
-+ (int64_t)acquirePath:(NSString *)path {
-    if ([GXSandboxToken hasTokenCoverageForPath:path]) {
-        return GXSandboxTokenLeaseHandle;
+// Grant lease cache. Acquiring access is the slow part of every
+// information read: hotd0g resolves a forged bookmark over XPC and
+// the MobileGestalt route runs an App Group race, yet every screen
+// used to acquire, read one plist, and release, so opening each
+// tool paid that cost again and parallel reads queued behind the
+// access layer's lock. A consumed sandbox extension stays valid
+// until it is released, so successful grants are kept for the
+// life of the process and handed out as the same lease sentinel
+// the saved-token route already uses (releasing it is a no-op).
+// Current values are still read from the real files every time;
+// only the permission to reach them is reused. A cached grant is
+// dropped and re-acquired when the path is no longer reachable,
+// and the cache is keyed by the selected route so switching
+// routes never reuses a grant from the other route.
+static NSMutableDictionary<NSString *, NSNumber *> *GXGrantCache(void) {
+    static NSMutableDictionary *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = NSMutableDictionary.new; });
+    return cache;
+}
+
+static NSString *GXGrantCacheKey(NSString *path, GXAccessRoute route) {
+    NSString *canonical = [path hasPrefix:@"/var/"]
+        ? [@"/private" stringByAppendingString:path] : path;
+    canonical = canonical.stringByStandardizingPath;
+    while (canonical.length > 1 && [canonical hasSuffix:@"/"]) {
+        canonical = [canonical substringToIndex:canonical.length - 1];
     }
-    GXAccessRoute route = GXAccessRouteSelected();
+    return [NSString stringWithFormat:@"%ld|%@",
+            (long)route, canonical ?: @""];
+}
+
++ (int64_t)acquirePathUncached:(NSString *)path route:(GXAccessRoute)route {
     if ([GXMGTokenAccess handlesPath:path]) {
         return [GXMGTokenAccess acquireForPath:path route:route];
     }
@@ -500,6 +633,103 @@ static int64_t GXAcquireViaWorseQuery(NSString *path) {
         if (hot >= 0) return hot;
     }
     return GXAcquireViaWorseQuery(path);
+}
+
++ (int64_t)acquirePath:(NSString *)path {
+    if ([GXSandboxToken hasTokenCoverageForPath:path]) {
+        return GXSandboxTokenLeaseHandle;
+    }
+    GXAccessRoute route = GXAccessRouteSelected();
+    NSString *key = GXGrantCacheKey(path, route);
+    NSString *canonical = [key substringFromIndex:
+        [key rangeOfString:@"|"].location + 1];
+    NSMutableDictionary<NSString *, NSNumber *> *cache = GXGrantCache();
+    static NSCondition *condition;
+    static NSMutableDictionary<NSString *, NSThread *> *inFlight;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        condition = NSCondition.new;
+        inFlight = NSMutableDictionary.new;
+    });
+    // The slow acquisition itself runs outside the lock, so a
+    // cache hit never waits behind another screen's hotd0g
+    // resolve or MobileGestalt race. Only callers asking for
+    // the very same path wait, and only until that one
+    // acquisition finishes; later callers reuse the kept grant.
+    [condition lock];
+    while (YES) {
+        NSNumber *staleExact = nil;
+        for (NSString *cachedKey in cache.allKeys) {
+            NSString *cachedPath = [cachedKey substringFromIndex:
+                [cachedKey rangeOfString:@"|"].location + 1];
+            BOOL sameRoute = [cachedKey hasPrefix:
+                [NSString stringWithFormat:@"%ld|", (long)route]];
+            if (!sameRoute) continue;
+            BOOL exact = [canonical isEqualToString:cachedPath];
+            BOOL ancestor = !exact && [canonical hasPrefix:
+                [cachedPath stringByAppendingString:@"/"]];
+            if (!exact && !ancestor) continue;
+            // An ancestor grant can read a descendant yet be
+            // refused on write, so it only counts when the
+            // path is writable through it; otherwise fall
+            // through and acquire the path itself. An exact
+            // grant only needs the path to still be there,
+            // so read-only bundles keep their fast path.
+            int mode = ancestor ? (R_OK | W_OK) : F_OK;
+            if (access(canonical.fileSystemRepresentation,
+                       mode) == 0) {
+                [condition unlock];
+                return GXSandboxTokenLeaseHandle;
+            }
+            if (exact) staleExact = cache[cachedKey];
+        }
+        if (staleExact) {
+            // The kept grant for this exact path no longer
+            // reaches it. Drop it instead of handing it out
+            // again on every retry. Ancestor entries are
+            // kept: they may still cover other paths.
+            [cache removeObjectForKey:key];
+            worse_query_release(staleExact.longLongValue);
+        }
+        NSThread *owner = inFlight[key];
+        if (!owner) break;
+        if (owner == NSThread.currentThread) {
+            // Re-entrant acquisition of the same path from
+            // inside an acquisition: do not wait on ourselves.
+            [condition unlock];
+            return [self acquirePathUncached:path route:route];
+        }
+        [condition wait];
+    }
+    inFlight[key] = NSThread.currentThread;
+    [condition unlock];
+
+    int64_t handle = [self acquirePathUncached:path route:route];
+
+    [condition lock];
+    [inFlight removeObjectForKey:key];
+    int64_t result = handle;
+    if (handle >= 0 && handle != GXSandboxTokenLeaseHandle) {
+        if (cache.count >= 64 && !cache[key]) {
+            // Never release kept grants here: another thread
+            // may be reading or writing through one right
+            // now, and callers only hold the lease sentinel,
+            // so there is no reference count to check. Hand
+            // this grant out uncached instead; the caller
+            // releases it as it always has.
+            result = handle;
+        } else {
+            NSNumber *previous = cache[key];
+            if (previous) {
+                worse_query_release(previous.longLongValue);
+            }
+            cache[key] = @(handle);
+            result = GXSandboxTokenLeaseHandle;
+        }
+    }
+    [condition broadcast];
+    [condition unlock];
+    return result;
 }
 + (NSString *)containerForIdentifier:(NSString *)identifier {
     if (![GXAllowedApplications() containsObject:identifier]) return nil;
@@ -571,6 +801,98 @@ static int64_t GXAcquireViaWorseQuery(NSString *path) {
     id shared = [workspace defaultWorkspace];
     return [shared respondsToSelector:@selector(openApplicationWithBundleID:)] &&
            [shared openApplicationWithBundleID:identifier];
+}
+
++ (UIImage *)applicationIconForIdentifier:(NSString *)identifier
+                               bundlePath:(NSString *)bundlePath
+                                    scale:(CGFloat)scale {
+    if (!GXLaunchIdentifier(identifier)) return nil;
+    static NSCache<NSString *, UIImage *> *cache;
+    static NSMutableDictionary<NSString *, NSDate *> *missing;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        cache = NSCache.new;
+        cache.countLimit = 512;
+        missing = NSMutableDictionary.new;
+    });
+    // Keyed by bundle path and scale as well as identifier,
+    // so an updated app (new bundle) or a different scale
+    // never reuses a stale icon. A failure is only remembered
+    // for a minute: a first attempt without a bundle path or
+    // during a transient failure must not pin the placeholder
+    // for the life of the process.
+    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@|%.1f",
+        identifier, bundlePath ?: @"", (double)scale];
+    @synchronized (cache) {
+        UIImage *hit = [cache objectForKey:cacheKey];
+        if (hit) return hit;
+        NSDate *failedAt = missing[cacheKey];
+        if (failedAt
+            && [failedAt timeIntervalSinceNow] > -60) return nil;
+        if (failedAt) [missing removeObjectForKey:cacheKey];
+    }
+    UIImage *icon = nil;
+    @try {
+        // LaunchServices renders the real icon, including
+        // asset-catalog icons with no file in the bundle.
+        SEL selector = NSSelectorFromString(
+            @"_applicationIconImageForBundleIdentifier:format:scale:");
+        if ([UIImage respondsToSelector:selector]) {
+            for (int format = 0; format < 3 && !icon; format++) {
+                id candidate = ((id (*)(id, SEL, id, int, double))objc_msgSend)(
+                    UIImage.class, selector, identifier, format,
+                    (double)(scale > 0 ? scale : 3));
+                if ([candidate isKindOfClass:UIImage.class] &&
+                    ((UIImage *)candidate).size.width > 0)
+                    icon = candidate;
+            }
+        }
+    } @catch (NSException *exception) {}
+    if (!icon && bundlePath.length) {
+        // Fall back to icon files named in the bundle's
+        // Info.plist (older apps and some system apps).
+        @try {
+            int64_t handle = [self acquirePath:bundlePath];
+            NSDictionary *info = [NSDictionary
+                dictionaryWithContentsOfFile:
+                    [bundlePath stringByAppendingPathComponent:
+                        @"Info.plist"]];
+            NSMutableArray<NSString *> *names = NSMutableArray.new;
+            NSDictionary *icons = info[@"CFBundleIcons"];
+            NSDictionary *primary = icons[@"CFBundlePrimaryIcon"];
+            for (id name in primary[@"CFBundleIconFiles"] ?: @[])
+                if ([name isKindOfClass:NSString.class])
+                    [names addObject:name];
+            for (id name in info[@"CFBundleIconFiles"] ?: @[])
+                if ([name isKindOfClass:NSString.class])
+                    [names addObject:name];
+            if (info[@"CFBundleIconFile"])
+                [names addObject:info[@"CFBundleIconFile"]];
+            for (NSString *name in names) {
+                NSString *base = name.pathExtension.length
+                    ? name.stringByDeletingPathExtension : name;
+                for (NSString *suffix in
+                     @[@"@3x.png", @"@2x.png", @".png"]) {
+                    NSString *file = [bundlePath
+                        stringByAppendingPathComponent:
+                            [base stringByAppendingString:suffix]];
+                    icon = [UIImage imageWithContentsOfFile:file];
+                    if (icon) break;
+                }
+                if (icon) break;
+            }
+            if (handle >= 0) worse_query_release(handle);
+        } @catch (NSException *exception) {}
+    }
+    @synchronized (cache) {
+        if (icon) {
+            [cache setObject:icon forKey:cacheKey];
+            [missing removeObjectForKey:cacheKey];
+        } else if (missing.count < 1024) {
+            missing[cacheKey] = NSDate.date;
+        }
+    }
+    return icon;
 }
 
 // General-purpose data-container resolver used by Dialer Themer (Phone) and any
