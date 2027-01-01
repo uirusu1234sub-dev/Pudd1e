@@ -2691,19 +2691,19 @@ enum TemporalPixelCode {
     /// clearest background available.
     private static let orderedSlots: [Int] = {
         let pilots = Set(pilotSlots)
-        return (0..<slotCount)
-            .filter { !pilots.contains($0) }
-            .map { slot in
-                (tier: qualityTier(cell: slot / 2),
-                 hash: hash64(UInt64(slot)
-                              &+ 0x6A09_E667_F3BC_C909),
-                 slot: slot)
-            }
-            .sorted {
-                $0.tier != $1.tier
-                    ? $0.tier < $1.tier : $0.hash < $1.hash
-            }
-            .map { $0.slot }
+        var entries: [(tier: Int, hash: UInt64, slot: Int)] = []
+        entries.reserveCapacity(slotCount)
+        for slot in 0..<slotCount where !pilots.contains(slot) {
+            let tier: Int = qualityTier(cell: slot / 2)
+            let hash: UInt64 = hash64(UInt64(slot)
+                                      &+ 0x6A09_E667_F3BC_C909)
+            entries.append((tier: tier, hash: hash, slot: slot))
+        }
+        entries.sort { lhs, rhs in
+            if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
+            return lhs.hash < rhs.hash
+        }
+        return entries.map { $0.slot }
     }()
 
     static let headerSlots: [Int] =
