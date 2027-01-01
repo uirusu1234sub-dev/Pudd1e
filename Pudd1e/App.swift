@@ -1965,7 +1965,32 @@ struct LogView: View {
 
 struct AboutView: View {
     @ObservedObject private var updates = UpdateChecker.shared
+    @ObservedObject private var betaFeatures = BetaFeatures.shared
     @EnvironmentObject var store: Store
+    /// Five quick taps on the creator name reveal the
+    /// beta features for this launch only. The count
+    /// resets when taps are more than a second apart,
+    /// and the reveal itself is never saved, so the
+    /// next launch starts hidden again.
+    @State private var creatorTapCount = 0
+    @State private var lastCreatorTap: Date?
+    @State private var revealFeedbackCount = 0
+
+    private func creatorNameTapped() {
+        let now = Date()
+        if let lastCreatorTap,
+           now.timeIntervalSince(lastCreatorTap) <= 1 {
+            creatorTapCount += 1
+        } else {
+            creatorTapCount = 1
+        }
+        lastCreatorTap = now
+        guard creatorTapCount >= 5 else { return }
+        creatorTapCount = 0
+        lastCreatorTap = nil
+        betaFeatures.revealForSession()
+        revealFeedbackCount += 1
+    }
 
     /// Displayed version only. The build number stays internal and
     /// is used solely for software-update detection.
@@ -2037,7 +2062,8 @@ struct AboutView: View {
                 SettingsValueRow(title: L("対応"), symbol: "iphone", color: .gray,
                                  value: L("iOS 26以降"))
                 SettingsValueRow(title: L("製作者"), symbol: "person.fill", color: .gray,
-                                 value: L("プラネット・マンティス"))
+                                 value: L("プラネット・マンティス"),
+                                 valueTapAction: creatorNameTapped)
             } footer: {
                 Text(L("ご自身の端末でのみご利用ください。MobileGestaltのplistは、外部に共有しないでください。"))
             }
@@ -2045,5 +2071,6 @@ struct AboutView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("情報"))
         .tabRootSettingsButton()
+        .sensoryFeedback(.success, trigger: revealFeedbackCount)
     }
 }

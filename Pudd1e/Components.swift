@@ -146,6 +146,9 @@ struct SettingsValueRow: View {
     var symbol: String? = nil
     var color: IconColor = .cyan
     let value: String
+    /// Optional tap handler for the value text itself,
+    /// used by the creator row in Info.
+    var valueTapAction: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -163,6 +166,9 @@ struct SettingsValueRow: View {
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: true, vertical: false)
                 .layoutPriority(1)
+                .frame(minHeight: valueTapAction == nil ? 0 : 36)
+                .contentShape(Rectangle())
+                .onTapGesture { valueTapAction?() }
         }
         .accessibilityElement(children: .combine)
     }

@@ -9,6 +9,7 @@ import UIKit
 struct ToolsView: View {
     @EnvironmentObject var router: Router
     @EnvironmentObject var store: Store
+    @ObservedObject private var betaFeatures = BetaFeatures.shared
     @State private var query = ""
 
     private struct Item: Identifiable {
@@ -29,6 +30,7 @@ struct ToolsView: View {
     /// detail and search keyword whenever the tab content was
     /// rebuilt, which stuttered while scrolling.
     private static var cachedLanguage = ""
+    private static var cachedBetaVisible: Bool?
     private static var cachedItems: [Item] = []
     private static var cachedSections: [String] = []
     private var items: [Item] { Self.catalogue().items }
@@ -43,8 +45,11 @@ struct ToolsView: View {
     }
     private static func catalogue() -> (items: [Item], sections: [String]) {
         let language = L10n.resolved
-        if language != cachedLanguage {
+        let betaVisible = BetaFeatures.shared.isVisible
+        if language != cachedLanguage
+            || betaVisible != cachedBetaVisible {
             cachedLanguage = language
+            cachedBetaVisible = betaVisible
             cachedItems = makeItems()
             cachedSections = [L("管理"), L("閲覧"), L("作成"),
                               CL("カスタマイズ", "Customization", "自定义", "Personalización"),
@@ -121,21 +126,22 @@ struct ToolsView: View {
              keywords: CL("アクセントカラー 言語 テーマ", "accent color language theme", "强调色 语言 主题", "color de acento idioma tema")),
         Item(route: .log, section: L("その他"), title: L("ログ"), symbol: "terminal.fill", color: .gray, detail: L("アクセス層の記録")),
         ]
-        // Beta builds only: the automatic tests, which
-        // judge every reported problem and standing
-        // instruction in the app itself. A release version
-        // name has no "Beta", so this item never appears
-        // there.
-        if BetaBuild.isBeta {
+        // Beta features: the automatic tests, which judge
+        // every reported problem and standing instruction
+        // in the app itself. They appear in beta builds,
+        // and in a release build only after the creator
+        // name in Info has been tapped five times in a
+        // row during this launch.
+        if BetaFeatures.shared.isVisible {
             let autoItem = Item(
                 route: .betaAutoTest, section: L("その他"),
                 title: CL("自動テスト", "Automatic Tests",
                           "自动测试", "Pruebas automáticas"),
                 symbol: "checkmark.shield.fill", color: .green,
-                detail: CL("ベータ版のみ。アプリ自身が全項目を自動で確認します",
-                           "Beta only. The app checks every item automatically",
-                           "仅限测试版。应用自动确认全部项目",
-                           "Solo beta. La app comprueba cada elemento automáticamente"),
+                detail: CL("アプリ自身が全項目を自動で確認します",
+                           "The app checks every item automatically",
+                           "应用自动确认全部项目",
+                           "La app comprueba cada elemento automáticamente"),
                 keywords: CL("自動 テスト ベータ 全項目 確認 不具合",
                              "automatic tests beta reported problems check",
                              "自动 测试 测试版 全项目 确认 问题",
@@ -1599,11 +1605,13 @@ struct FeedbackView: View {
     @Environment(\.openURL) private var openURL
     @EnvironmentObject var store: Store
     @ObservedObject private var network = NetworkStatus.shared
+    @ObservedObject private var betaFeatures = BetaFeatures.shared
     /// The feature-test records, so recorded results can ride
     /// along automatically whenever feedback is sent.
     @AppStorage("poth0le.featureTests") private var rawFeatureTests = "{}"
-    /// Beta-only automatic-test records, attached the same
-    /// way in beta builds. Never present in a release.
+    /// Beta automatic-test records, attached the same way
+    /// while beta features are visible. Hidden again on
+    /// the next launch of a release build.
     @AppStorage(BetaAutoTest.storageKey)
     private var rawBetaAutoTest = "{}"
     @State private var name = ""
@@ -1702,15 +1710,15 @@ struct FeedbackView: View {
                                    "Abre cada función, anota resultados y envíalos"),
                         symbol: "checklist", color: .green)
                 }
-                if BetaBuild.isBeta {
+                if betaFeatures.isVisible {
                     NavigationLink(destination: BetaAutoTestView()) {
                         RowLabel(
                             title: CL("自動テスト", "Automatic Tests",
                                       "自动测试", "Pruebas automáticas"),
-                            detail: CL("ベータ版のみ。アプリ自身が全項目を自動で確認します",
-                                       "Beta only. The app checks every item automatically",
-                                       "仅限测试版。应用自动确认全部项目",
-                                       "Solo beta. La app comprueba cada elemento automáticamente"),
+                            detail: CL("アプリ自身が全項目を自動で確認します",
+                                       "The app checks every item automatically",
+                                       "应用自动确认全部项目",
+                                       "La app comprueba cada elemento automáticamente"),
                             symbol: "checkmark.shield.fill", color: .green)
                     }
                 }

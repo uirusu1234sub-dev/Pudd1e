@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Pudd1e — the catalogue of every problem reported so far,
-// numbered, feeding the beta-only automatic tests: the app
+// numbered, feeding the beta automatic tests: the app
 // judges each item itself, so there is no separate manual
 // checklist screen any more. Item details state the
-// condition that must hold. Beta gating is by version
-// name: a release version (27, 27.2.3, …) never shows the
-// automatic tests, while every beta (27 Beta 12,
-// 27.2.3 Beta 4, …) does.
+// condition that must hold. Beta features are shown in
+// beta builds. In a release build they stay hidden until
+// the creator name in Info is tapped five times in a row;
+// that reveal lives only in memory, so relaunching the
+// app hides them again.
 import SwiftUI
 
 enum BetaBuild {
@@ -17,6 +18,29 @@ enum BetaBuild {
     static var isBeta: Bool { isBeta(version: version) }
     static func isBeta(version: String) -> Bool {
         version.localizedCaseInsensitiveContains("beta")
+    }
+}
+
+/// Whether beta features are visible right now. Beta
+/// builds always show them. A release build hides them
+/// until the creator name is tapped five times in a row
+/// in Info. The reveal is deliberately not persisted:
+/// it is plain in-memory state, so every app relaunch
+/// starts hidden again.
+final class BetaFeatures: ObservableObject {
+    static let shared = BetaFeatures()
+
+    @Published private(set) var isRevealedForSession = false
+
+    private init() {}
+
+    var isVisible: Bool {
+        BetaBuild.isBeta || isRevealedForSession
+    }
+
+    func revealForSession() {
+        guard !isRevealedForSession else { return }
+        isRevealedForSession = true
     }
 }
 

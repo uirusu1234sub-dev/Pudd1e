@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Pudd1e — beta-only automatic checks, the single merged
+// Pudd1e — beta automatic checks, the single merged
 // test mode: every previously reported problem and every
 // standing instruction is judged by the app itself, with
 // no manual-check outcome. Checks run on catalogue and
@@ -103,7 +103,7 @@ enum BetaAutoTest {
     }
 
     static func hasResults(rawRecords: String) -> Bool {
-        BetaBuild.isBeta && !load(rawRecords).isEmpty
+        BetaFeatures.shared.isVisible && !load(rawRecords).isEmpty
     }
 
     @MainActor
@@ -149,6 +149,7 @@ enum BetaAutoTest {
 }
 
 struct BetaAutoTestView: View {
+    @ObservedObject private var betaFeatures = BetaFeatures.shared
     @AppStorage(BetaAutoTest.storageKey) private var rawRecords = "{}"
     @State private var running = false
     @State private var currentID: String?
@@ -167,16 +168,18 @@ struct BetaAutoTestView: View {
 
     var body: some View {
         Group {
-            if BetaBuild.isBeta {
+            if betaFeatures.isVisible {
                 content
             } else {
-                // Release builds (for example 27) expose no
-                // beta item at all, even if this route is
+                // A release build exposes no beta item at
+                // all until the creator name in Info has
+                // been tapped five times in a row during
+                // this launch, even if this route is
                 // reached from restored navigation state.
                 EmptyView()
             }
         }
-        .navigationTitle(BetaBuild.isBeta
+        .navigationTitle(betaFeatures.isVisible
             ? CL("自動テスト", "Automatic Tests",
                  "自动测试", "Pruebas automáticas")
             : "")
@@ -335,7 +338,7 @@ struct BetaAutoTestView: View {
     }
 
     private func start() {
-        guard BetaBuild.isBeta, !running else { return }
+        guard betaFeatures.isVisible, !running else { return }
         running = true
         rawRecords = "{}"
         let definitions = definitions
@@ -1466,14 +1469,14 @@ enum BetaAutoTestCatalogue {
     private static var additionalDefinitions: [BetaAutoTestDefinition] { [
         definition(
             "auto-beta-gate",
-            "ベータ版だけに表示される", "Shown only in beta builds",
-            "仅在测试版显示", "Solo se muestra en betas",
-            "正式版のバージョン名では自動テストが出ず、ベータ版では出ることを確認します。",
-            "Confirm automatic tests are hidden for release version names and shown for beta names.",
-            "确认正式版版本号不显示自动测试，测试版则显示。",
-            "Confirma que las pruebas automáticas se ocultan en versiones finales y se muestran en betas."
+            "ベータ機能の表示", "Beta feature visibility",
+            "测试功能的显示", "Visibilidad de funciones beta",
+            "ベータ版では自動テストが表示され、正式版では製作者名を5回続けてタップした起動中だけ表示されることを確認します。",
+            "Confirm automatic tests are shown in beta builds, and in a release build only during the launch in which the creator name was tapped five times in a row.",
+            "确认测试版显示自动测试，正式版仅在连续点按五次制作者名称的那次启动期间显示。",
+            "Confirma que las pruebas automáticas se muestran en betas y, en una versión final, solo durante el inicio en el que se tocó cinco veces seguidas el nombre del creador."
         ) { _ in
-            verdict(BetaBuild.isBeta
+            verdict(BetaFeatures.shared.isVisible
                     && BetaBuild.isBeta(version: "27 Release Beta 1")
                     && BetaBuild.isBeta(version: "27 Beta 12")
                     && BetaBuild.isBeta(version: "27.2.3 Beta 4")

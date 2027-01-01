@@ -4,7 +4,7 @@
 
 A MobileGestalt customization app for iPhone and iPad. Switch feature flags without a jailbreak and try settings and features that are normally hidden. Applying changes, backing up, and restoring all happen entirely on the device.
 
-The first public release is **27**, planned for January 1, 2027. The current test build is **27 Release Beta 1** and has not been published yet.
+The first public release is **27**, planned for January 1, 2027. Release **27** is being prepared and has not been published yet.
 
 The interface is available in Japanese, English, Simplified Chinese, and Spanish, and can follow the system language. Light and dark modes follow the system setting, icons are SF Symbols, and the app icon has a transparent background in both light and dark variants.
 
@@ -76,7 +76,7 @@ On screens with text input, the down-chevron button above the keyboard hides the
 
 Translation mistakes and wording fixes can be sent from Language Feedback, a separate item from ordinary feedback. Write the language, the place or screen, the current wording, the suggested wording and any details, review the full text, and send it anonymously. Logs, analysis and feature-test results are not attached.
 
-Beta builds also contain Automatic Tests. The app itself automatically judges every item: all previously reported problems and standing instructions. The results are sent along whenever feedback is sent. They do not appear in release versions.
+Automatic Tests are also included. The app itself automatically judges every item: all previously reported problems and standing instructions. The results are sent along whenever feedback is sent. They do not appear on the ordinary screens.
 
 
 Feedback also contains Feature Tests. Every feature can be opened and marked (not checked, works, or problem) with a memo; the progress, every result, and every memo can be reviewed before sending them anonymously through the same route. Logs and analysis can be attached the same way. Sending just the results is unavailable until at least one result or memo has been recorded, and recorded results and memos are also sent along automatically whenever feedback is sent.
