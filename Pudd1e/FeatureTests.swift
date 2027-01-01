@@ -123,7 +123,7 @@ enum FeatureTestTarget {
     case home, presets, packs, individual, keys, island, tools
     case files, apps, wallpaper, spoof, appearance, alternateIcon
     case respring, profiles, history, diagnostics, log
-    case developer, quickStart, effectPlayback, photoReadTest, autoTest, deviceInfo
+    case developer, quickStart, effectPlayback, photoReadTest, autoTest, deviceInfo, betaChecklist
     case backups, about, feedback, languageFeedback, update, language, settings
     case candidate(CandidateFeature)
     case more(MoreFeature)
@@ -282,6 +282,10 @@ enum FeatureTestCatalogue {
                  CL("自動テスト", "Automatic Tests", "自动测试", "Pruebas automáticas"),
                  CL("アプリ自身が全項目を自動で確認します", "The app checks every item automatically", "应用自动确认全部项目", "La app comprueba cada elemento automáticamente"),
                  "checkmark.shield.fill", .green, .autoTest),
+            item("betaChecklist", developerSection,
+                 BetaChecklistView.title,
+                 BetaChecklistView.detail,
+                 "list.clipboard.fill", .orange, .betaChecklist),
             item("deviceInfo", developerSection, L("デバイス情報"),
                  L("機種、OS、容量"),
                  "iphone", .gray, .deviceInfo),
@@ -807,6 +811,11 @@ struct FeatureTestDetailView: View {
             }
         case .autoTest:
             NavigationLink(destination: BetaAutoTestView()) {
+                RowLabel(title: item.title, detail: item.detail,
+                         symbol: item.symbol, color: item.color)
+            }
+        case .betaChecklist:
+            NavigationLink(destination: BetaChecklistView()) {
                 RowLabel(title: item.title, detail: item.detail,
                          symbol: item.symbol, color: item.color)
             }

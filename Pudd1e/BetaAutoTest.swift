@@ -2472,6 +2472,51 @@ enum BetaAutoTestCatalogue {
                 "apps: name/developer/date, icon \(Int(icon.width))pt")
         },
         definition(
+            "auto-beta-checklist",
+            "ベータ版チェック表",
+            "Beta Checklist",
+            "测试版检查表",
+            "Lista de comprobación beta",
+            "ベータ版だけに表示されるチェック表に、このベータ版の変更点と実機で確認するところが番号付きで入り、結果とメモを保存して共有できることを確認します。実ファイルは変更しません。",
+            "Confirm the beta-only checklist lists this beta's changes and points to check on a device, numbered, with results and memos that save and share. No real file is changed.",
+            "确认仅在测试版显示的检查表中，以编号列出此测试版的变更点与需要在真机确认的地方，且结果与备注可保存和分享。不更改真实文件。",
+            "Confirma que la lista, visible solo en la beta, enumera los cambios de esta beta y los puntos a comprobar en el dispositivo, con resultados y notas que se guardan y comparten. No se cambia ningún archivo real."
+        ) { _ in
+            guard let release = BetaChecklistData.current else {
+                return verdict(false, "checklist: no release data")
+            }
+            let ids = release.changes.map(\.id)
+                + release.checks.map(\.id)
+            var records: [String: BetaChecklistRecord] = [:]
+            if let first = release.checks.first {
+                records[first.id] = BetaChecklistRecord(
+                    result: FeatureTestResult.passed.rawValue,
+                    memo: "memo")
+            }
+            let roundTrip = BetaChecklistStore.load(
+                BetaChecklistStore.save(records))
+            let text = BetaChecklistStore.text(
+                release: release, records: roundTrip)
+            return verdict(
+                !release.version.isEmpty
+                    && release.changes.count >= 1
+                    && release.checks.count >= 1
+                    && Set(ids).count == ids.count
+                    && release.changes.allSatisfy {
+                        !$0.title.isEmpty && !$0.detail.isEmpty }
+                    && release.checks.allSatisfy {
+                        !$0.title.isEmpty && !$0.detail.isEmpty }
+                    && roundTrip == records
+                    && text.contains(release.version)
+                    && text.contains("1. ")
+                    && DeveloperView.keywords.contains(
+                        BetaChecklistView.title)
+                    && DeveloperView.catalogueTextForAutomaticTests
+                        .contains(BetaChecklistView.title),
+                "checklist: \(release.changes.count) changes, "
+                    + "\(release.checks.count) checks")
+        },
+        definition(
             "auto-deleted-items",
             "削除済み項目が戻っていない",
             "Deleted items have not returned",

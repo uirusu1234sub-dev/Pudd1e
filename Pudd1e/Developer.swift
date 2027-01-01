@@ -29,10 +29,11 @@ struct DeveloperView: View {
     /// for any item inside finds this one item instead of
     /// listing the developer items in Tools themselves.
     static var keywords: String {
-        CL("デベロッパー 開発者 ベータ 自動テスト 機能テスト 診断 ログ デバイス情報 クイックスタート 青い粒子 青い粒の球 背景の細かい画素 カメラで読み取る エフェクト再生 読み取りテスト",
-           "developer beta automatic tests feature tests diagnostics log device information Quick Start blue particles blue-grain sphere fine background pixels Read with the Camera Effect Playback Reading Test",
-           "开发者 测试版 自动测试 功能测试 诊断 日志 设备信息 快速开始 蓝色粒子 蓝色粒子球 细小背景像素 用相机读取 效果播放 读取测试",
-           "desarrollador beta pruebas automáticas prueba de funciones diagnóstico registro información del dispositivo Inicio rápido partículas azules esfera de granos azules píxeles finos de fondo Leer con la cámara Reproducción de efectos Prueba de lectura")
+        CL("デベロッパー 開発者 ベータ 自動テスト 機能テスト 診断 ログ デバイス情報 クイックスタート 青い粒子 青い粒の球 背景の細かい画素 カメラで読み取る エフェクト再生 読み取りテスト ",
+           "developer beta automatic tests feature tests diagnostics log device information Quick Start blue particles blue-grain sphere fine background pixels Read with the Camera Effect Playback Reading Test ",
+           "开发者 测试版 自动测试 功能测试 诊断 日志 设备信息 快速开始 蓝色粒子 蓝色粒子球 细小背景像素 用相机读取 效果播放 读取测试 ",
+           "desarrollador beta pruebas automáticas prueba de funciones diagnóstico registro información del dispositivo Inicio rápido partículas azules esfera de granos azules píxeles finos de fondo Leer con la cámara Reproducción de efectos Prueba de lectura ")
+            + BetaChecklistView.title + " " + BetaChecklistView.keywords
     }
 
     /// Titles and details inside, for the automatic tests
@@ -55,6 +56,8 @@ struct DeveloperView: View {
                "自动测试", "Pruebas automáticas"),
             CL("機能テスト", "Feature Tests",
                "功能测试", "Prueba de funciones"),
+            BetaChecklistView.title,
+            BetaChecklistView.detail,
             L("診断と設定"),
             L("ログ"),
             L("デバイス情報"),
@@ -131,6 +134,20 @@ struct DeveloperView: View {
                                    "打开全部功能，记录并发送结果",
                                    "Abre cada función, anota resultados y envíalos"),
                         symbol: "checklist", color: .green)
+                }
+                // Beta builds only: the checklist of this
+                // beta's changes and points to check never
+                // appears in a release build.
+                if BetaBuild.isBeta {
+                    NavigationLink {
+                        BetaChecklistView()
+                    } label: {
+                        RowLabel(
+                            title: BetaChecklistView.title,
+                            detail: BetaChecklistView.detail,
+                            symbol: "list.clipboard.fill",
+                            color: .orange)
+                    }
                 }
             } header: {
                 Text(CL("テスト", "Tests", "测试", "Pruebas"))
